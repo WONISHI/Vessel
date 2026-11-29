@@ -10,7 +10,7 @@ import Layout from "@/components/layout/index"
 import { Button } from "@/components/ui/button"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable-panels"
 import { DiffViewer } from "@/pages/git/components/diff-viewer"
-import { AlertCircle } from "lucide-react"
+import { AlertCircle, Download } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import "@/pages/git/dark.css"
 import { useGitFilePicker } from "@/pages/git/hooks/use-git-file-picker"
@@ -108,15 +108,24 @@ export default function SourceTreePage() {
             {!isRepo ? (
               <div className="flex flex-1 flex-col items-center justify-center p-6 text-center text-xs text-stone-500">
                 <AlertCircle className="size-10 text-stone-300 mb-2" />
-                <p className="text-sm font-semibold text-stone-700 mb-1">当前目录还不是 Git 仓库</p>
-                <p className="text-stone-400 mb-4 max-w-sm">您可以将当前工作区初始化为 Git 仓库以开启版本控制。</p>
-                <Button
-                  size="sm"
-                  onClick={handleInitRepo}
-                  className="bg-green-600 text-white hover:bg-green-700"
-                >
-                  初始化为 Git 仓库
-                </Button>
+                {g.repoPath ? (
+                  <>
+                    <p className="text-sm font-semibold text-stone-700 mb-1">当前目录还不是 Git 仓库</p>
+                    <p className="text-stone-400 mb-4 max-w-sm">您可以将当前工作区初始化为 Git 仓库以开启版本控制。</p>
+                    <Button size="sm" onClick={handleInitRepo} className="bg-green-600 text-white hover:bg-green-700">
+                      初始化为 Git 仓库
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm font-semibold text-stone-700 mb-1">还没有选择仓库</p>
+                    <p className="text-stone-400 mb-4 max-w-sm">克隆一个远程仓库到本地，或在右上角选择已有的项目。</p>
+                    <Button size="sm" onClick={() => void g.startClone()} className="bg-green-600 text-white hover:bg-green-700">
+                      <Download className="size-3.5" />
+                      克隆仓库
+                    </Button>
+                  </>
+                )}
               </div>
             ) : activeTab === "search" ? (
               <GitSearchPanel key={g.repoPath} g={g} />

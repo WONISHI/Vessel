@@ -1,4 +1,4 @@
-import { CaseSensitive, Binary, Code, Languages, Link, Palette, Waypoints } from "lucide-react"
+import { CaseSensitive, Binary, Code, Database, Languages, Link, Palette, Terminal, Waypoints } from "lucide-react"
 export const groups = [
   {
     title: "数据与颜色",
@@ -14,6 +14,13 @@ export const groups = [
       { id: "base64", title: "Base64", icon: Binary },
       { id: "url", title: "URL 编解码", icon: Link },
       { id: "translate", title: "翻译", icon: Languages }
+    ]
+  },
+  {
+    title: "远程连接",
+    items: [
+      { id: "ssh", title: "SSH 连接", icon: Terminal },
+      { id: "database", title: "数据库", icon: Database }
     ]
   }
 ]

@@ -57,3 +57,13 @@ it.each(["#ffffff", "#f8f9fa", "#eeeeee", "#808080", "#000000", "white", undefin
 it("retains chromatic Google blue", () => {
   expect(effectiveSiteColor("#4285f4")).toBe("#4285f4")
 })
+
+it("keeps muted brand colors and darkens pale ones so white menu text stays readable", () => {
+  expect(effectiveSiteColor("#8a6fd1")).toBe("#8a6fd1")
+  expect(effectiveSiteColor("#9a8fc0")).toBe("#9a8fc0")
+  const pale = effectiveSiteColor("#ffe66d")
+  expect(pale).not.toBe("#ffe66d")
+  expect(pale).not.toBe(DEFAULT_SITE_COLOR)
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(pale.slice(i, i + 2), 16))
+  expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeGreaterThan(24)
+})

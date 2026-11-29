@@ -1,15 +1,36 @@
+import { toast } from '@/components/ui/sonner'
+import { useState } from 'react'
+import type { WorkspaceData } from '@vessel/type'
+import { enterLocalSession } from '@/router/startup-entry'
 import { useSearchParams } from 'react-router-dom'
 import { useRouter } from '@vessel/react-router'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { EntryShell } from '@/components/entry-shell'
+import { Database, RefreshCw, ShieldCheck } from 'lucide-react'
 import { DatabaseSyncSettings } from '@/pages/settings/components/database-sync-settings'
-import '@/pages/settings/settings.css'
 
 export default function LoginPage() {
   const router = useRouter()
+  const [entering, setEntering] = useState(false)
+  const enterLocal = async () => {
+    if (entering) return
+    setEntering(true)
+    try {
+      // A fresh login page already uses the local domain; do not wait for remote preconnection.
+      const workspace = await window.electronAPI.getAppState<WorkspaceData>('workspace-last')
+        ?? await window.electronAPI.getAppState<WorkspaceData>('welcome:lastWorkspace')
+      enterLocalSession()
+      if (typeof workspace?.path === 'string' && workspace.path.trim()) {
+        localStorage.setItem('app_current_workspace', JSON.stringify(workspace))
+        await router.replace('/editor')
+      } else {
+        localStorage.removeItem('app_current_workspace')
+        await router.replace('/')
+      }
+    } catch (error) { toast.error('进入本地工作区失败', { description: String(error) }) }
+    finally { setEntering(false) }
+  }
   const [params] = useSearchParams()
-  return <ScrollArea className="vessel-settings h-dvh w-full bg-background text-foreground">
-    <main style={{ minHeight: "calc(100dvh - var(--app-titlebar-height, 0px))" }} className="mx-auto flex w-full max-w-5xl flex-col justify-center p-6 md:p-12">
-      <DatabaseSyncSettings standaloneLogin initialMode={params.get("mode") === "register" ? "register" : "login"} onAddUserDomain={() => { void router.push("/login/user-domain") }} onAuthenticated={() => { void router.replace("/") }} />
-    </main>
-  </ScrollArea>
+  return <EntryShell tagline="本地优先，按需同步" chips={[{ icon: ShieldCheck, text: "按账号与设备隔离" }, { icon: Database, text: "数据保存在你选择的地方" }, { icon: RefreshCw, text: "按需同步" }]}>
+    <DatabaseSyncSettings standaloneLogin onUseLocal={() => { void enterLocal() }} localEntering={entering} initialMode={params.get("mode") === "register" ? "register" : "login"} onAddUserDomain={() => { void router.push("/login/user-domain") }} onAuthenticated={() => { void router.replace("/") }} />
+  </EntryShell>
 }

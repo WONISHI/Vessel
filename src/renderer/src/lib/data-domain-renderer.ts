@@ -17,6 +17,7 @@ export async function prepareDataDomainRenderer() {
     Object.defineProperty(window, 'sessionStorage', { configurable: true, value: new MemoryStorage() })
   }
   await api.ready()
+  return status
 }
 export function reloadDataDomainRenderer(destination = "/", synchronized = false) {
   const url = new URL(window.location.href)

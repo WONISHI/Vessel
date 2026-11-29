@@ -1,6 +1,7 @@
 import { FitAddon } from "@xterm/addon-fit"
 import { Terminal } from "@xterm/xterm"
 import "@xterm/xterm/css/xterm.css"
+import { followAppTheme, TERMINAL_OPTIONS } from "@/lib/terminal-theme"
 import { useEffect, useRef } from "react"
 
 interface CachedSession {
@@ -68,23 +69,8 @@ export function TerminalSession({
       hostElement.appendChild(container)
 
       const pending = new Map<string, string[]>()
-      const terminal = new Terminal({
-        cursorBlink: true,
-        fontSize: 12,
-        fontFamily: "Menlo, Consolas, monospace",
-        scrollback: 5000,
-        theme: { background: "#faf9f7", foreground: "#292524", cursor: "#15803d", selectionBackground: "#bbf7d0" }
-      })
-
-      /** Updates terminal colors without restarting its shell session. */
-      const updateTheme = () => {
-        terminal.options.theme = document.documentElement.classList.contains("dark")
-          ? { background: "#22272E", foreground: "#cdd9e5", cursor: "#4ade80", selectionBackground: "#34704c" }
-          : { background: "#faf9f7", foreground: "#292524", cursor: "#15803d", selectionBackground: "#bbf7d0" }
-      }
-      updateTheme()
-      const themeObserver = new MutationObserver(updateTheme)
-      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] })
+      const terminal = new Terminal({ ...TERMINAL_OPTIONS })
+      const stopThemeFollow = followAppTheme(terminal)
 
       const fit = new FitAddon()
       terminal.loadAddon(fit)
@@ -102,7 +88,7 @@ export function TerminalSession({
         /** Releases xterm resources and closes the main process pty session. */
         dispose: () => {
           createdEntry.disposed = true
-          themeObserver.disconnect()
+          stopThemeFollow()
           unsubscribe()
           input.dispose()
           terminal.dispose()

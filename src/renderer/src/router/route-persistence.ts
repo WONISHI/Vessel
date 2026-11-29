@@ -12,10 +12,12 @@ function internalRoute(value: unknown): value is string {
 export function installRoutePersistence(router: AppRouter) {
   let initial = true
   let lastWritten = ""
+  let writes = Promise.resolve()
   savedStartupRoute = false
   router.beforeEach(async to => {
     if (!initial) return true
     initial = false
+    if (new URLSearchParams(window.location.search).has('dataDomain') || to.fullPath !== '/') return true
     try {
       const saved = await window.electronAPI.getAppState<unknown>(LAST_ROUTE_KEY)
       if (typeof saved === "string" && /^\/login(\/|\?|$)/.test(saved)) return true
@@ -28,14 +30,14 @@ export function installRoutePersistence(router: AppRouter) {
     }
     return true
   })
-  router.afterEach(async (to, _from, failure) => {
+  router.afterEach((to, _from, failure) => {
     if (/^\/login(\/|$)/.test(to.path)) return
     if (failure || !to.matched.length || !internalRoute(to.fullPath) || lastWritten === to.fullPath) return
-    try {
-      await window.electronAPI.setAppState(LAST_ROUTE_KEY, to.fullPath)
-      lastWritten = to.fullPath
-    } catch (error) {
+    lastWritten = to.fullPath
+    // Router readiness must never await a remote write. Preserve navigation order in the background.
+    writes = writes.then(() => window.electronAPI.setAppState(LAST_ROUTE_KEY, to.fullPath)).catch(error => {
+      if (lastWritten === to.fullPath) lastWritten = ''
       console.error("保存当前页面失败", error)
-    }
+    })
   })
 }

@@ -28,9 +28,11 @@ export function wakeBrowserTab(tab: Tab, now = Date.now()): Tab {
 }
 
 /** Unmounting the guest releases its renderer; selecting the retained tab recreates it. */
-export function useTabFreezing(active: string, setTabs: Dispatch<SetStateAction<Tab[]>>, views: RefObject<Map<string, WebviewTag>>) {
+export function useTabFreezing(active: string, setTabs: Dispatch<SetStateAction<Tab[]>>, views: RefObject<Map<string, WebviewTag>>, keep: string[] = []) {
+  const kept = keep.join(",")
   useEffect(() => {
     const check = () => setTabs((tabs) => freezeIdleTabs(tabs, active, (id) => {
+      if (kept.split(",").includes(id)) return false
       const view = views.current.get(id)
       if (!view?.isConnected) return false
       try { return !view.isDevToolsOpened() } catch { return false }
@@ -39,5 +41,5 @@ export function useTabFreezing(active: string, setTabs: Dispatch<SetStateAction<
     // Also sweep after the machine wakes or the app returns from the background.
     window.addEventListener("focus", check)
     return () => { window.clearInterval(timer); window.removeEventListener("focus", check) }
-  }, [active, setTabs, views])
+  }, [active, setTabs, views, kept])
 }

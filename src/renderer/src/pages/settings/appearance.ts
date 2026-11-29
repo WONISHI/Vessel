@@ -12,7 +12,6 @@ function commitAppearance(settings: AppSettings, dark: boolean) {
   root.dataset.vesselAppearance = "true"
   root.dataset.markdownBackground = settings.markdownBackground === "dots" ? "dots" : "default"
   root.classList.toggle("dark", dark)
-  void window.electronAPI?.setWindowAppearance?.(dark)?.catch(() => {})
   root.style.fontSize = `${(16 * settings.fontSize) / 14}px`
   root.style.setProperty("--font-sans", `${settings.font}, system-ui, sans-serif`)
   document.body.style.fontFamily = `${settings.font}, system-ui, sans-serif`
@@ -30,6 +29,11 @@ function commitAppearance(settings: AppSettings, dark: boolean) {
   root.style.setProperty("--accent-color", `${h} ${s * 100}% ${l * 100}%`)
 }
 
+/** The native window colour change can repaint the whole window, so it never runs while a theme animation is playing. */
+function syncNativeAppearance(dark: boolean) {
+  void window.electronAPI?.setWindowAppearance?.(dark)?.catch(() => {})
+}
+
 /** Merge repeated settings notifications and finish each whole-page reveal before the next switch. */
 export function applyAppearance(settings: AppSettings) {
   setEditorAppearance(settings)
@@ -44,6 +48,7 @@ export function applyAppearance(settings: AppSettings) {
   const update = () => commitAppearance(settings, dark)
   if (!root.dataset.vesselAppearance || !themeChanged || reducedMotion || !document.startViewTransition) {
     update()
+    syncNativeAppearance(dark)
     return
   }
   themeTransitionActive = true
@@ -51,6 +56,7 @@ export function applyAppearance(settings: AppSettings) {
   const finish = () => {
     root.classList.remove("vessel-theme-transition")
     themeTransitionActive = false
+    syncNativeAppearance(dark)
     // The final notification may include updated sync metadata or another requested theme.
     if (latestAppearance && latestAppearance !== settings) applyAppearance(latestAppearance)
   }

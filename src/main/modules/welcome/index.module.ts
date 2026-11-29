@@ -1,4 +1,5 @@
-import { assertDataClient, isRemoteDataActive, readDataState, runDataOperation } from "@main/database/data-domain"
+import { slimLastWorkspace } from "./last-workspace"
+import { assertDataClient, isRemoteDataActive, onDataDomainChanged, readDataState, writeDataState, runDataOperation } from "@main/database/data-domain"
 import { STORAGE_DATABASES } from "@main/database/storage-browser"
 import { attachmentFolderOffset } from "@main/modules/files/attachment-library"
 import { collectPerformanceSources, createMainMemoryReader } from "./performance-resources"
@@ -36,6 +37,8 @@ import { basename, extname, isAbsolute, join, relative, resolve } from "path"
 export class WelcomeModule extends BaseModule {
   /** 当前模块持有的数据库实例，模块未激活或已销毁时为 null。 */
   private database: AppDatabase | null = null
+  private stopSessionPrune: (() => void) | null = null
+  private sessionPruneTimer: ReturnType<typeof setTimeout> | null = null
 
   /**
    * 保存本模块成功注册的 IPC channel。
@@ -59,6 +62,15 @@ export class WelcomeModule extends BaseModule {
        * preload 中的 dialog:openDirectory 会调用这里；
        * 此处只负责选择和扫描，不负责写入数据库。
        */
+      /** Folder chooser that neither scans files nor touches the database, for callers that only need a path. */
+      this.registerHandler("dialog:pickDirectory", async (event) => {
+        const parentWindow = BrowserWindow.fromWebContents(event.sender)
+        const options: Electron.OpenDialogOptions = { title: "选择项目文件夹", buttonLabel: "选择文件夹", properties: ["openDirectory", "createDirectory"] }
+        const result = parentWindow ? await dialog.showOpenDialog(parentWindow, options) : await dialog.showOpenDialog(options)
+        if (result.canceled || result.filePaths.length === 0) return null
+        return { name: basename(result.filePaths[0]), path: result.filePaths[0] }
+      })
+
       this.registerHandler("dialog:openDirectory", async (event) => {
         const parentWindow = BrowserWindow.fromWebContents(event.sender)
 
@@ -202,6 +214,16 @@ export class WelcomeModule extends BaseModule {
         return storageBrowser.readTable(name, page, keyword, pageSize)
       })
 
+      // A remote domain has its own app_sessions table; trim it once shortly after login, off the startup critical path.
+      this.stopSessionPrune = onDataDomainChanged(() => {
+        if (this.sessionPruneTimer) clearTimeout(this.sessionPruneTimer)
+        if (!isRemoteDataActive()) return
+        this.sessionPruneTimer = setTimeout(() => {
+          void runDataOperation(["vessel.db"], () => database.pruneOldSessions(), { readTables: { "vessel.db": ["app_sessions", "workspace_open_records"] } }).catch(() => {})
+        }, 30_000)
+        this.sessionPruneTimer.unref?.()
+      })
+
       // 所有初始化步骤成功后再保存实例，表示模块已经准备完毕。
       this.database = database
     } catch (error) {
@@ -260,6 +282,9 @@ export class WelcomeModule extends BaseModule {
    * 先注销 IPC，阻止新的数据库调用，再关闭当前数据库连接。
    */
   protected onDispose(): void {
+    this.stopSessionPrune?.()
+    this.stopSessionPrune = null
+    if (this.sessionPruneTimer) clearTimeout(this.sessionPruneTimer)
     this.removeHandlers()
     this.database?.close()
     this.database = null
@@ -274,12 +299,27 @@ export class WelcomeModule extends BaseModule {
     ipcMain.handle(channel, (event, ...args) => {
       if (!usesDatabase) return listener(event, ...args)
       assertDataClient(event?.sender?.id)
+      if (channel === 'app-state:set') {
+        const [key, value] = args
+        assertStateKey(key)
+        const clean = slimLastWorkspace(key, value)
+        return writeDataState(key, clean, () => listener(event, key, clean))
+      }
       if (channel === 'app-state:get') {
         const [key] = args
         assertStateKey(key)
-        return readDataState(key, () => listener(event, ...args))
+        return Promise.resolve(readDataState(key, () => listener(event, ...args))).then((value) => {
+          const slim = slimLastWorkspace(key, value)
+          // Older versions stored the whole scanned file list here (over 1 MB); rewrite it once so every later read stays small.
+          if (slim !== value) void writeDataState(key, slim, () => this.database?.setState(key as string, slim)).catch(() => {})
+          return slim
+        })
       }
-      return runDataOperation(channel.startsWith("storage:") ? [...STORAGE_DATABASES] : ["vessel.db"], () => listener(event, ...args))
+      const readTables = ({
+        'workspace:listRecent': ['workspaces'], 'workspace:listOpenRecords': ['workspace_open_records'],
+        'device:getCurrent': ['devices'], 'workspace-session:get': ['app_state']
+      } as Record<string, string[]>)[channel]
+      return runDataOperation(channel.startsWith("storage:") ? [...STORAGE_DATABASES] : ["vessel.db"], () => listener(event, ...args), readTables && isRemoteDataActive() ? { readTables: { 'vessel.db': readTables } } : undefined)
     })
     this.registeredChannels.push(channel)
   }

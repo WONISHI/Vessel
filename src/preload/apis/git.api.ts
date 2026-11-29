@@ -3,6 +3,10 @@ import type { GitCommitDetail, GitCommitItem, GitDiffResult, GitStatusResult, Gi
 import { ipcRenderer } from "electron"
 
 export const gitAPI = {
+  lsRemote: (url: string): Promise<{ branches: string[]; head?: string }> => ipcRenderer.invoke("git:ls-remote", url),
+  cloneRepository: (url: string, parent: string, branch?: string): Promise<string> => ipcRenderer.invoke("git:clone", url, parent, branch),
+  pickCloneDirectory: (): Promise<string | null> => ipcRenderer.invoke("git:pick-directory", "选择克隆项目的存放文件夹"),
+  pickRepositoryDirectory: (): Promise<string | null> => ipcRenderer.invoke("git:pick-directory", "选择仓库所在文件夹"),
   onAuthWarning: (callback: (message: string) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, message: string) => callback(message)
     ipcRenderer.on("git:auth-warning", listener)

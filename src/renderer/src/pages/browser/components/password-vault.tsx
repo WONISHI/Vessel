@@ -1,3 +1,4 @@
+import { toast } from "@/components/ui/sonner"
 import { BrowserSheetContent as SheetContent } from "@/pages/browser/components/browser-sheet"
 import { useDialogLayout } from "@/features/layout/use-dialog-layout"
 import { SitePasswordPopover } from "./site-password-popover"
@@ -69,7 +70,7 @@ export function PasswordVault({ guestId, url }: { guestId?: () => number | undef
     const timer = setInterval(() => void refresh().catch(() => {}), open || siteOpen ? 3000 : 10000)
     return () => { clearTimeout(initial); clearInterval(timer) }
   }, [open, siteOpen, url])
-  const run = async (action: string, data?: Record<string, string>) => {
+  const run = async (action: string, data?: Record<string, string>, quiet = false) => {
     if (busy) return
     setBusy(true); setError("")
     try {
@@ -80,8 +81,18 @@ export function PasswordVault({ guestId, url }: { guestId?: () => number | undef
       if (action === "candidate") setCandidate(null)
       if (action === "fill") { revealRevision.current++; setRevealed(null); setOpen(false) }
       return true
-    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); return false }
+    } catch (reason) {
+      const message = (reason instanceof Error ? reason.message : String(reason)).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "")
+      // Quiet runs have no visible form to host an inline error, so report through a toast.
+      if (quiet) toast.error(message); else setError(message)
+      return false
+    }
     finally { setBusy(false) }
+  }
+  const importLocal = () => {
+    // Close first: the system authentication prompt must not appear behind this dialog and its overlay.
+    setImportLocalOpen(false)
+    void run("import-local", undefined, true).then((success) => { if (success) toast.success("已导入本机账号") })
   }
   const changeOpen = (next: boolean) => {
     if (busy) return
@@ -137,7 +148,7 @@ export function PasswordVault({ guestId, url }: { guestId?: () => number | undef
   const Panel = manage ? Sheet : Dialog
   const PanelContent = manage ? SheetContent : DialogContent
   return <>
-    <ConfirmDialog activityBarAccessible statusBarAccessible tone="primary" busy={busy} error={error} open={importLocalOpen} onOpenChange={setImportLocalOpen} title="导入本机账号到当前远程保险库？" description="本机保存的网站和 Git 账号将重新加密后上传到当前登录账号。相同账号保留远程已有记录，本机记录继续保留。导入需要系统身份验证。" confirmText="验证并导入" onConfirm={async () => { if (await run("import-local")) setImportLocalOpen(false) }} />
+    <ConfirmDialog activityBarAccessible statusBarAccessible tone="primary" busy={busy} error={error} open={importLocalOpen} onOpenChange={setImportLocalOpen} title="导入本机账号到当前远程保险库？" description="本机保存的网站和 Git 账号将重新加密后上传到当前登录账号。相同账号保留远程已有记录，本机记录继续保留。导入需要系统身份验证。" confirmText="验证并导入" onConfirm={importLocal} />
     <SitePasswordPopover accounts={siteAccounts} open={siteOpen} onOpenChange={changeSiteOpen} selected={selectedSiteAccount}
       password={selectedSiteAccount && revealed?.id === siteSelectedId ? revealed.password : undefined} busy={busy} error={error} unlockForm={siteOpen ? unlockForm : null}
       onSelect={(id) => { void reveal(id).then((success) => { if (success) setSiteSelectedId(id) }) }}

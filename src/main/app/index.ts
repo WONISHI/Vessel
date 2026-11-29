@@ -1,12 +1,13 @@
 import { ApiClientModule } from "@main/modules/api-client/index.module"
 import { type BaseModule, type ModuleConstructor } from "@main/modules/base/index"
+import { ConnectionsModule } from "@main/modules/connections/index.module"
 import { ExtensionBridgeModule } from "@main/modules/extension-bridge/index.module"
 import { FilesModule } from "@main/modules/files/index.module"
 import { GitModule } from "@main/modules/git/index.module"
 import { TodosModule } from "@main/modules/todos/index.module"
 import { WelcomeModule } from "@main/modules/welcome/index.module"
 
-const MODULES: ModuleConstructor[] = [WelcomeModule, FilesModule, TodosModule, GitModule, ApiClientModule, ExtensionBridgeModule]
+const MODULES: ModuleConstructor[] = [WelcomeModule, FilesModule, TodosModule, GitModule, ApiClientModule, ConnectionsModule, ExtensionBridgeModule]
 
 class MainApps {
   private modules: BaseModule[] = []

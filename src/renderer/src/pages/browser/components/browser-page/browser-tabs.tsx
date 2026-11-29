@@ -1,20 +1,23 @@
+import { effectiveSiteColor } from "@/pages/browser/favicon-color"
 import { groupBrowserTabs } from "@/pages/browser/tab-groups"
 import { useTabGrouping } from "@/pages/browser/use-tab-grouping"
 import { BrowserFavicon } from "@/components/browser-favicon"
 import { TabSwitcher } from "@/components/tab-switcher"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
-import { Copy, CopyX, AudioLines, LoaderCircle, Snowflake, Play, Package, PanelRightClose, Pin, Plus, RotateCw, X } from "lucide-react"
+import { Columns2, Copy, CopyX, AudioLines, LoaderCircle, Snowflake, Play, Package, PanelRightClose, Pin, Plus, RotateCw, X } from "lucide-react"
 import type { BrowserPageModel } from "@/pages/browser/components/browser-page/hooks/use-browser-page"
-import { useState } from "react"
+import { useState, type CSSProperties } from "react"
 
 /** 顶部标签栏 */
 export function BrowserTabs({ b }: { b: BrowserPageModel }) {
-  const { tabs, setActive, setInput, tab, add, close, closeTabs, addTabRightOf, reloadTab, togglePinTab, closeOtherTabs, closeRightTabs, freezeTab, dragTabId, setDragTabId, reorderTabs } = b
+  const { tabs, setActive, setInput, tab, add, close, closeTabs, addTabRightOf, reloadTab, togglePinTab, closeOtherTabs, closeRightTabs, freezeTab, splitPair, splitTab, closeSplit, dragTabId, setDragTabId, reorderTabs } = b
 
   const grouping = useTabGrouping()
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
-  const groups = groupBrowserTabs(tabs, tab.id, grouping)
+  const inPair = new Set(splitPair ? [splitPair.left, splitPair.right] : [])
+  const pairTabs = splitPair ? [tabs.find((item) => item.id === splitPair.left), tabs.find((item) => item.id === splitPair.right)].filter((item): item is (typeof tabs)[number] => !!item) : []
+  const groups = groupBrowserTabs(tabs.filter((item) => !inPair.has(item.id)), tab.id, grouping)
   const lastGroupKey = groups.filter(group => group.members.length > 1).at(-1)?.key
   const contextActions = (item: { id: string; frozen?: boolean; url?: string }) => [
     { label: "复制标签页", icon: <Copy />, onSelect: () => addTabRightOf(item.id, true) },
@@ -23,9 +26,7 @@ export function BrowserTabs({ b }: { b: BrowserPageModel }) {
     { label: "关闭", icon: <X />, onSelect: () => close(item.id), separatorBefore: true },
     { label: "关闭其他标签页", icon: <CopyX />, onSelect: () => closeOtherTabs(item.id) }
   ]
-  return (
-        <div className="browser-tabs">
-          {groups.map(({ key, kind, tab: item, members }, groupIndex) => {
+  const renderGroup = ({ key, kind, tab: item, members }: (typeof groups)[number], groupIndex: number) => {
             const grouped = members.length > 1
             const pinned = members.every((member) => member.pinned)
             const memberIds = [item.id, ...members.filter((member) => member.id !== item.id).map((member) => member.id)]
@@ -51,6 +52,7 @@ export function BrowserTabs({ b }: { b: BrowserPageModel }) {
                     if (sourceId && sourceId !== item.id) reorderTabs(sourceId, item.id)
                   }}
                   onDragEnd={() => setDragTabId(null)}
+                  data-split={splitPair ? (item.id === splitPair.left ? "left" : item.id === splitPair.right ? "right" : undefined) : undefined}
                   className={`browser-tab ${item.id === tab.id ? "selected" : ""} ${pinned ? "pinned" : ""} ${item.videoPlaying ? "playing" : ""}`}
                 >
                   <button
@@ -84,11 +86,22 @@ export function BrowserTabs({ b }: { b: BrowserPageModel }) {
                   </button>
                 </div>
               </ContextMenuTrigger>
-              <ContextMenuContent className="w-44">
+              <ContextMenuContent data-browser-site-menu="" style={{ "--browser-site-color": effectiveSiteColor(item.faviconColor) } as CSSProperties} className="w-52">
                 <ContextMenuItem onSelect={() => addTabRightOf(item.id)}>
                   <Plus />
                   在右侧新增标签页
                 </ContextMenuItem>
+                {splitPair && (item.id === splitPair.left || item.id === splitPair.right) ? (
+                  <ContextMenuItem onSelect={closeSplit}>
+                    <Columns2 />
+                    关闭拆分视图
+                  </ContextMenuItem>
+                ) : (
+                  <ContextMenuItem onSelect={() => splitTab(item.id)}>
+                    <Columns2 />
+                    在拆分视图中显示标签页
+                  </ContextMenuItem>
+                )}
                 {!grouped && <>
                   <ContextMenuItem onSelect={() => addTabRightOf(item.id, true)}>
                     <Copy />
@@ -99,7 +112,7 @@ export function BrowserTabs({ b }: { b: BrowserPageModel }) {
                     重新加载
                   </ContextMenuItem>
                 </>}
-                <ContextMenuItem disabled={!item.url} onSelect={() => item.frozen ? setActive(item.id) : freezeTab(item.id)}>
+                <ContextMenuItem disabled={!item.url || (!!splitPair && (item.id === splitPair.left || item.id === splitPair.right))} onSelect={() => item.frozen ? setActive(item.id) : freezeTab(item.id)}>
                   {item.frozen ? <Play /> : <Snowflake />}
                   {item.frozen ? "解冻标签页" : "冻结标签页"}
                 </ContextMenuItem>
@@ -117,13 +130,26 @@ export function BrowserTabs({ b }: { b: BrowserPageModel }) {
               </ContextMenuContent>
             </ContextMenu>
             return members.length > 1 ? <TabSwitcher key={key} contextActions={contextActions} disabled={contextMenuOpen} titleSide={titleSide} triggerClassName={`browser-tab-group ${members.some(member => member.id === tab.id) ? "browser-tab-group-selected" : ""}`} contentClassName="z-[510] vessel-browser-tabs-popup" tabs={members.map(member => ({ ...member, active: member.id === tab.id }))} onClose={close} onSelect={id => { setActive(id); setInput(null) }}>{row}</TabSwitcher> : row
-          })}
+  }
+  // A split view is drawn as ONE tab shell holding both panes, each with its own icon, title and close button.
+  const nodes = groups.map(renderGroup)
+  if (splitPair && pairTabs.length === 2) {
+    const leftIndex = tabs.findIndex((item) => item.id === splitPair.left)
+    const found = groups.findIndex((group) => tabs.indexOf(group.members[0]) > leftIndex)
+    nodes.splice(found < 0 ? groups.length : found, 0,
+      <div key="split-pair" role="group" aria-label="拆分视图标签页" className="browser-tab-pair" data-active={pairTabs.some((item) => item.id === tab.id) || undefined}>
+        {pairTabs.map((item, index) => renderGroup({ key: item.id, kind: "single", tab: item, members: [item] }, -1 - index))}
+      </div>)
+  }
+  return (
+        <div className="browser-tabs">
+          {nodes}
           <div className="flex h-[var(--browser-tab-height)] w-[var(--browser-tab-height)] shrink-0 items-center justify-center">
             <TabSwitcher
               disabled={contextMenuOpen}
               contextActions={contextActions}
               contentClassName="z-[510] vessel-browser-tabs-popup"
-              tabs={tabs.map((item) => ({ ...item, active: item.id === tab.id }))}
+              tabs={tabs.filter((item) => !item.picker).map((item) => ({ ...item, active: item.id === tab.id }))}
               onClose={close}
               onSelect={(id) => {
                 setActive(id)
@@ -134,7 +160,7 @@ export function BrowserTabs({ b }: { b: BrowserPageModel }) {
                 variant="ghost"
                 size="icon"
                 data-title="新标签页"
-                className="browser-new-tab h-[var(--browser-tab-height)] w-[var(--browser-tab-height)] rounded-t-lg rounded-b-none text-stone-500 hover:bg-stone-200"
+                className="browser-new-tab h-[var(--browser-tab-height)] w-[var(--browser-tab-height)] rounded-t-lg rounded-b-none text-stone-500 hover:!bg-stone-200 hover:!text-stone-500 dark:hover:!bg-white/10"
                 onClick={add} aria-label="新标签页"
               >
                 <Plus className="size-4" />

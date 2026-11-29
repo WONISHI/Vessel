@@ -290,6 +290,21 @@ export class AppDatabase extends BaseAppDatabase {
         `
       )
       .run(this.sessionId, this.deviceId, now, app.getVersion(), process.versions.electron ?? "unknown", process.versions.node, platform(), arch())
+    this.pruneOldSessions()
+  }
+
+  /**
+   * Startup sessions are only history. Without a limit the table grows by one row per launch and, in a remote data domain,
+   * is re-uploaded whole on every change. Keeps the newest sessions, anything recent, and sessions that opened workspaces.
+   */
+  pruneOldSessions(keepDays = 30, keepLatest = 50): number {
+    const cutoff = new Date(Date.now() - keepDays * 86_400_000).toISOString()
+    return this.database.prepare(
+      `DELETE FROM app_sessions
+       WHERE id <> ? AND started_at < ?
+         AND id NOT IN (SELECT id FROM app_sessions ORDER BY started_at DESC LIMIT ?)
+         AND id NOT IN (SELECT session_id FROM workspace_open_records)`
+    ).run(this.sessionId, cutoff, keepLatest).changes
   }
 
   /**

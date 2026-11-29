@@ -27,7 +27,7 @@ it('restores projects from the authenticated domain when renderer selection cach
 
 it('shows the library empty state and opens a newly added project instead of the workspace welcome page', async () => {
   const setAppState = vi.fn().mockResolvedValue(undefined)
-  vi.stubGlobal('electronAPI', { getAppState: vi.fn().mockResolvedValue([]), setAppState, openDirectory: vi.fn().mockResolvedValue(project) })
+  vi.stubGlobal('electronAPI', { getAppState: vi.fn().mockResolvedValue([]), setAppState, pickDirectory: vi.fn().mockResolvedValue(project) })
   show()
   expect(await screen.findByText('还没有项目目录')).toBeTruthy()
   expect(screen.queryByText('开始使用')).toBeNull()

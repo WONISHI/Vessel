@@ -68,6 +68,13 @@ it("attaches DevTools before inspecting and mirrors the host control above its n
   expect(mock.panel.webContents.executeJavaScript).toHaveBeenCalledTimes(2)
   expect(mock.guest.inspectElement).toHaveBeenCalledWith(110, 90)
   expect(mock.panel.webContents.send).toHaveBeenCalledWith("browser:control-overlay", control)
+  const linkEvent = { preventDefault: vi.fn() }
+  const imageURL = "https://html.example.com/images/preview.png"
+  mock.guest.emit("devtools-open-url", linkEvent, imageURL)
+  expect(linkEvent.preventDefault).toHaveBeenCalledOnce()
+  expect(host.send).toHaveBeenCalledWith("browser:new-tab", imageURL, 7)
+  for (const url of ["javascript:alert(1)", "devtools://devtools/", "invalid-url"]) mock.guest.emit("devtools-open-url", linkEvent, url)
+  expect(host.send.mock.calls.filter(([channel]) => channel === "browser:new-tab")).toHaveLength(1)
   mock.panel.webContents.ipc.emit("browser:devtools-control", {})
   expect(host.send).toHaveBeenCalledWith("browser:control", undefined)
   sync({}, 7, { x: 52, y: 400, width: 948, height: 368 }, { font: "Menlo", size: 13, hidden: true })
@@ -78,6 +85,7 @@ it("attaches DevTools before inspecting and mirrors the host control above its n
   expect(order).toEqual(["attach", "open", "inspect"])
   sync({}, null)
   expect(mock.guest.listenerCount("devtools-opened")).toBe(0)
+  expect(mock.guest.listenerCount("devtools-open-url")).toBe(0)
 })
 
 it("keeps detached geometry on tab switches, inspects elements and disables throttling only while inspected", () => {

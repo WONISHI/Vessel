@@ -1,4 +1,5 @@
-/* Capture a stable whole-page theme, then reveal it with one continuous vertical wipe. */
+/* Capture a stable whole-page theme, then cross-fade to it. Opacity runs on the compositor; the previous clip-path wipe
+   re-rasterised a window-sized snapshot every frame and stuttered. */
 html.vessel-theme-transition *,
 html.vessel-theme-transition *::before,
 html.vessel-theme-transition *::after {
@@ -17,11 +18,12 @@ html.vessel-theme-transition::view-transition-old(root) {
 }
 html.vessel-theme-transition::view-transition-new(root) {
   z-index: 2;
-  animation: vessel-theme-reveal 400ms cubic-bezier(0, 0, .2, 1) both;
+  will-change: opacity;
+  animation: vessel-theme-fade 240ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
-@keyframes vessel-theme-reveal {
-  from { clip-path: inset(0 0 100% 0); }
-  to { clip-path: inset(0 0 0 0); }
+@keyframes vessel-theme-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   html.vessel-theme-transition::view-transition-new(root) { animation: none; }
@@ -93,7 +95,8 @@ html.dark {
   --vs-menu-bg: var(--vs-bg-elevated);
   --vs-menu-border: var(--vs-border);
   --vs-menu-hover-bg: #3a424d;
-  --vs-menu-shadow: 0 8px 28px #0006;
+  --vs-menu-shadow: 0 12px 40px #000000b3, 0 2px 10px #00000080, 0 0 0 1px #ffffff0f;
+  --vs-float-shadow: 0 8px 24px #000000b3, 0 2px 6px #00000080, 0 0 0 1px #ffffff0f;
 }
 
 /* Dark surfaces and separators are isolated from light appearance. */
@@ -684,9 +687,9 @@ html.dark .dev-actions-submenu .text-teal-600 { color: #5bb0b0 !important; }
 html.dark .dev-actions-submenu .text-cyan-600 { color: #60a5fa !important; }
 html.dark .dev-actions-submenu .text-amber-600 { color: #fbbf24 !important; }
 html.dark .dev-actions-submenu .text-red-600 { color: var(--vs-danger-text) !important; }
-html.dark .dev-actions-trigger { background: transparent !important; border-color: var(--vs-border-subtle) !important; color: #8a8f98 !important; box-shadow: none; }
-html.dark .dev-actions-trigger:hover { background: #ffffff14 !important; color: var(--vs-text-inverse) !important; }
-html.dark .dev-actions-trigger[data-state="open"] { background: var(--vs-border-subtle) !important; color: var(--vs-text-inverse) !important; border-color: var(--vs-border-subtle) !important; }
+html.dark .dev-actions-trigger { background: var(--vs-bg-panel, #23272d) !important; border-color: var(--vs-border-subtle) !important; color: #8a8f98 !important; box-shadow: var(--vs-float-shadow) !important; }
+html.dark .dev-actions-trigger:hover { background: color-mix(in srgb, var(--vs-bg-panel, #23272d) 88%, white) !important; color: var(--vs-text-inverse) !important; }
+html.dark .dev-actions-trigger[data-state="open"] { background: color-mix(in srgb, var(--vs-bg-panel, #23272d) 80%, white) !important; color: var(--vs-text-inverse) !important; border-color: var(--vs-border-subtle) !important; }
 
 html.dark .dev-actions-menu [role="menuitem"]:is(:hover, :focus, [data-highlighted], [data-state="open"]) > svg { color: var(--vs-text-inverse) !important; }
 
@@ -882,6 +885,13 @@ html.dark {
   --wiki-completion-selected: #173f32;
   --wiki-completion-selected-text: #7ee2a8;
   --wiki-completion-shadow: 0 6px 24px #0006;
+}
+
+/* Dark surfaces swallow Tailwind's 10% black shadow; every menu, popover and toast gets a deep one plus a faint rim. */
+html.dark [data-radix-menu-content],
+html.dark [data-radix-popper-content-wrapper] > [role="dialog"],
+html.dark [data-sonner-toast] {
+  box-shadow: var(--vs-menu-shadow);
 }
 
 /* Raise context menus above the workspace surface, including portalled submenus. */

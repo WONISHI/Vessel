@@ -75,3 +75,16 @@ it('leaves a domain-change landing at home for the selected-workspace resolver',
     expect(router.currentRoute.path).toBe('/')
   } finally { window.history.replaceState(null, '', previous) }
 })
+
+it('makes the router ready while route persistence is still waiting on the database', async () => {
+  const { router } = setup(null)
+  let finish!: () => void
+  const pending = new Promise<void>(resolve => { finish = resolve })
+  window.electronAPI.setAppState = vi.fn(() => pending)
+  render(<RouterProvider router={router}/>)
+  try {
+    await router.isReady()
+    expect(router.currentRoute.path).toBe('/')
+    expect(window.electronAPI.setAppState).toHaveBeenCalled()
+  } finally { finish(); await pending }
+})

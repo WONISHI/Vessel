@@ -65,7 +65,7 @@ export function ProjectLibraryContent({ pinned, onPin, onSelect }: { pinned: boo
   /** Adds add. */
   const add = async () => {
     try {
-      const project = await window.electronAPI.openDirectory()
+      const project = await window.electronAPI.pickDirectory()
       if (!project) return
       const next = projects.some((p) => p.path === project.path) ? projects : [...projects, { name: project.name, path: project.path }]
       await writes.current

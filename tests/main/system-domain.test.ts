@@ -29,3 +29,30 @@ it('keeps an unconfigured installation local and rejects insecure or malformed U
     expect(() => loadSystemDomainDatabase('/missing', value)).toThrow('系统域数据库连接配置无效，请检查连接地址并启用 SSL')
   }
 })
+
+import { loadSystemDomain } from '../../src/main/database/system-domain'
+const local = 'postgresql://vessel:pw@127.0.0.1:5432/vessel'
+
+it('lets a saved SSH connection carry the system domain, where TLS is optional because SSH encrypts the link', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'vessel-system-domain-')); directories.push(directory)
+  const file = join(directory, 'connection')
+  writeFileSync(file, JSON.stringify({ url: local, ssh: '阿里云服务器' }), { mode: 0o600 })
+  const loaded = loadSystemDomain(file, '', '')!
+  expect(loaded.ssh).toBe('阿里云服务器')
+  expect(loaded.config).toMatchObject({ host: '127.0.0.1', port: 5432, database: 'vessel', username: 'vessel', sslmode: 'disable' })
+  expect(postgresOptions(loaded.config)).toMatchObject({ ssl: false, enableChannelBinding: false })
+  expect(loadSystemDomain('/missing', `${local}?sslmode=require`, 'jump')!.config.sslmode).toBe('require')
+  expect(loadSystemDomain(file, local, 'env-jump')?.ssh).toBe('env-jump')
+})
+
+it('still requires verified TLS without a tunnel and rejects unusable tunnel settings', () => {
+  expect(() => loadSystemDomain('/missing', local, '')).toThrow('启用 SSL')
+  expect(loadSystemDomain('/missing', `${local}?sslmode=verify-full`, '')?.ssh).toBeUndefined()
+  expect(() => loadSystemDomain('/missing', `${local}?sslmode=verify-full`, 'jump')).toThrow('SSH 隧道')
+  const directory = mkdtempSync(join(tmpdir(), 'vessel-system-domain-')); directories.push(directory)
+  const file = join(directory, 'connection')
+  writeFileSync(file, '{ not json', { mode: 0o600 })
+  expect(() => loadSystemDomain(file, '', '')).toThrow('系统域数据库连接配置无效')
+  writeFileSync(file, JSON.stringify({ ssh: 'jump' }), { mode: 0o600 })
+  expect(() => loadSystemDomain(file, '', '')).toThrow('系统域数据库连接配置无效')
+})

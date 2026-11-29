@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/skeleton"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { toast } from "@/components/ui/sonner"
@@ -6,7 +7,7 @@ import { NameDialog } from "@/pages/postman/components/api-dialog"
 import { ApiRadio } from "@/pages/postman/components/api-controls"
 import { METHOD_COLOR } from "@/pages/postman/lib/model"
 import type { ApiCollectionRecord, ApiEnvironmentRecord, ApiHistoryRecord, ApiRequestRecord } from "@vessel/type"
-import { ChevronRight, Copy, Download, Folder, FolderOpen, FolderPlus, Pencil, Play, Plus, Search, Trash2, Import, X } from "lucide-react"
+import { ChevronRight, Copy, LoaderCircle, Download, Folder, FolderOpen, FolderPlus, Pencil, Play, Plus, Search, Trash2, Import, X } from "lucide-react"
 import { useState, type DragEvent, type ReactNode } from "react"
 
 type SidebarTab = "collections" | "history" | "environments"
@@ -27,7 +28,21 @@ function dayLabel(time: number) {
   return diff === 0 ? "今天" : diff === 1 ? "昨天" : `${date.getMonth() + 1}月${date.getDate()}日`
 }
 
+/** Placeholder rows shown while the first load is still in flight, so an empty list is never mistaken for "no data". */
+function LoadingList({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="space-y-1.5 p-1">
+      <div className="flex items-center gap-2 px-1.5 pb-1 text-[11px] text-stone-400"><LoaderCircle className="size-3.5 animate-spin text-amber-500" />{label}</div>
+      {[70, 52, 82, 60, 74, 48].map((width, index) => (
+        <div key={index} className="flex h-7 items-center gap-2 px-1.5"><Skeleton className="size-3.5 shrink-0" /><Skeleton className="h-3" style={{ width: `${width}%` }} /></div>
+      ))}
+    </div>
+  )
+}
+
 export interface ApiSidebarProps {
+  /** True until the first data load finishes. */
+  loading?: boolean
   tab: SidebarTab
   onTabChange: (tab: SidebarTab) => void
   collections: ApiCollectionRecord[]
@@ -53,7 +68,7 @@ export interface ApiSidebarProps {
 
 /** API sidebar: collection tree (folders, drag sorting, context actions), grouped history and environments. */
 export function ApiSidebar(props: ApiSidebarProps) {
-  const { tab, onTabChange, collections, requests, history, environments, activeEnvId, activeRequestId, dirtyRequestIds, onReload } = props
+  const { loading = false, tab, onTabChange, collections, requests, history, environments, activeEnvId, activeRequestId, dirtyRequestIds, onReload } = props
   const [filter, setFilter] = useState("")
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
     try { return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) || "[]") as string[]) } catch { return new Set() }
@@ -305,7 +320,7 @@ export function ApiSidebar(props: ApiSidebarProps) {
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5 text-xs" role={tab === "collections" ? "tree" : undefined} aria-label={tab === "collections" ? "集合" : undefined}>
-        {tab === "collections" && <>
+        {tab === "collections" && (loading ? <LoadingList label="正在加载集合…" /> : <>
           {collections.length === 0 && orphanRequests.length === 0 && (
             <div className="flex flex-col items-center gap-2 px-4 py-10 text-center text-stone-400">
               <Folder className="size-8 text-stone-300" />
@@ -322,9 +337,9 @@ export function ApiSidebar(props: ApiSidebarProps) {
             {orphanRequests.map((request) => renderRequest(request, -1))}
           </>}
           {query && visibleFolders?.size === 0 && orphanRequests.length === 0 && collections.length > 0 && <p className="px-2 py-6 text-center text-stone-400">没有匹配的请求</p>}
-        </>}
+        </>)}
 
-        {tab === "history" && (historyGroups.length === 0 ? <p className="px-2 py-6 text-center text-stone-400">{query ? "没有匹配的历史" : "暂无请求历史"}</p> : historyGroups.map((group) => (
+        {tab === "history" && (loading ? <LoadingList label="正在加载历史…" /> : historyGroups.length === 0 ? <p className="px-2 py-6 text-center text-stone-400">{query ? "没有匹配的历史" : "暂无请求历史"}</p> : historyGroups.map((group) => (
           <div key={group.label} className="mb-2">
             <div className="px-2 py-1 text-[11px] font-semibold text-stone-400">{group.label}</div>
             {group.items.map((entry) => (
@@ -353,6 +368,7 @@ export function ApiSidebar(props: ApiSidebarProps) {
               <span>环境</span>
               <button type="button" aria-label="新建环境" data-title="新建环境" className={smallButton} onClick={() => props.onEditEnvironment(null)}><Plus className="size-3.5" /></button>
             </div>
+            {loading && <LoadingList label="正在加载环境…" />}
             <RadioGroup value={activeEnvId ?? "__none__"} onValueChange={(value) => { if (value) props.onActivateEnvironment(value === "__none__" ? null : value) }} aria-label="当前环境" className="gap-1">
             <label className={`flex h-8 cursor-pointer items-center gap-2 rounded px-2 ${activeEnvId === null ? "bg-amber-100/70" : "hover:bg-stone-100"}`}>
               <ApiRadio value="__none__" aria-label="无环境" />

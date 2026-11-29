@@ -3,7 +3,7 @@ import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { ApiClientService } from "@main/modules/api-client/api-client-service"
 import { ApiClientStore } from "@main/modules/api-client/store"
 
@@ -65,4 +65,24 @@ it("runs scripts around a real request, keeps cookies and returns binary bodies 
     store.close()
     rmSync(directory, { recursive: true, force: true })
   }
+})
+
+it('releases database work before waiting for HTTP responses', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'vessel-api-boundary-'))
+  const store = new ApiClientStore(join(directory, 'api.sqlite'))
+  let active = 0, calls = 0
+  const service = new ApiClientService(store, async action => {
+    active++; calls++
+    try { return action() } finally { active-- }
+  })
+  vi.stubGlobal('fetch', async () => {
+    expect(active).toBe(0)
+    return new Response('ok', { status: 200 })
+  })
+  try {
+    expect((await service.sendRequest({ method: 'GET', url: 'https://example.com' } as any)).status).toBe(200)
+    expect(calls).toBeGreaterThanOrEqual(2)
+    expect(active).toBe(0)
+    expect(store.listHistory()).toHaveLength(1)
+  } finally { vi.unstubAllGlobals(); store.close(); rmSync(directory, { recursive: true, force: true }) }
 })

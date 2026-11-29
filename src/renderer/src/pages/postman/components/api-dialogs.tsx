@@ -10,8 +10,8 @@ import { generateSnippet, normalizeRequest, SNIPPET_LANGUAGES, type SnippetLangu
 import { parseCurl } from "@/pages/postman/lib/curl"
 import { envRows, type KV, type RequestDraft } from "@/pages/postman/lib/model"
 import { importPostman } from "@/pages/postman/lib/postman-collection"
-import type { ApiCollectionRecord, ApiCookieRecord, ApiEnvironmentRecord, ApiRunResult } from "@vessel/type"
-import { Check, Code2, Cookie, Copy, FileUp, Globe, Play, Save, Trash2, Import } from "lucide-react"
+import type { ApiCollectionRecord, ApiCookieRecord, ApiEnvironmentRecord } from "@vessel/type"
+import { Check, Code2, Cookie, Copy, FileUp, Globe, Save, Trash2, Import } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "")
@@ -249,32 +249,6 @@ export function CookiesDialog({ onClose }: { onClose: () => void }) {
               ))}
             </section>
           ))}
-        </div>
-      )}
-    </ApiDialog>
-  )
-}
-
-/** Collection runner results. */
-export function RunnerDialog({ name, result, onClose }: { name: string; result: ApiRunResult | null; onClose: () => void }) {
-  return (
-    <ApiDialog onClose={onClose} icon={Play} title={`运行：${name}`} description={result ? `共 ${result.total} 个请求，通过 ${result.passed}，失败 ${result.failed}` : "正在依次发送请求…"} className="max-w-[640px]" footer={<Button type="button" size="sm" className={primaryButton} onClick={onClose} disabled={!result}>完成</Button>}>
-      {!result ? <p className="py-6 text-center text-muted-foreground">运行中…</p> : result.total === 0 ? <p className="py-6 text-center text-muted-foreground">集合中没有请求</p> : (
-        <div className="space-y-1.5">
-          {result.results.map((item, index) => (
-            <details key={index} className={`rounded-md border px-2.5 py-1.5 ${item.passed ? "" : "border-red-200 dark:border-red-900"}`}>
-              <summary className="flex cursor-pointer list-none items-center gap-2">
-                <span className={`w-9 shrink-0 font-bold ${item.passed ? "text-green-600" : "text-red-600"}`}>{item.passed ? "PASS" : "FAIL"}</span>
-                <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                <span className="shrink-0 font-mono text-muted-foreground">{item.status || "ERR"} · {item.durationMs} ms</span>
-              </summary>
-              <div className="mt-1.5 space-y-0.5 pl-11 text-[11px]">
-                <div className="truncate font-mono text-muted-foreground">{item.url}</div>
-                {item.testResults.map((test, testIndex) => <div key={testIndex} className={test.passed ? "text-green-700 dark:text-green-400" : "text-red-600"}>{test.passed ? "✓" : "✗"} {test.name}{test.error ? `：${test.error}` : ""}</div>)}
-              </div>
-            </details>
-          ))}
-          {Object.keys(result.envUpdates).length > 0 && <p className="pt-1 text-[11px] text-muted-foreground">脚本更新了 {Object.keys(result.envUpdates).length} 个环境变量</p>}
         </div>
       )}
     </ApiDialog>

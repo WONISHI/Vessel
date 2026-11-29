@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { DatabaseSyncConfig, DatabaseSyncStatus } from '@vessel/type/database-sync'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -11,9 +11,13 @@ import { emptyDatabaseSyncConfig, parseDatabaseConnection } from './database-syn
 import './database-sync.css'
 import { DatabaseInitializationToast } from './database-initialization-toast'
 import { showDatabaseSyncError } from './database-sync-error'
+import { prepareLoginConnection } from './login-connection'
 import { RegistrationLoginToast } from './registration-login-toast'
 
-export function DatabaseSyncSettings({ standaloneLogin = false, onAuthenticated, onRequestLogin, onAddUserDomain, initialMode }: { standaloneLogin?: boolean; onAuthenticated?: () => void; onRequestLogin?: () => void; onAddUserDomain?: () => void; initialMode?: 'register' | 'login' }) {
+const SystemSshDialog = lazy(() => import('@/pages/debug/connections/ssh-form-dialog').then(module => ({ default: module.SshFormDialog })))
+
+export function DatabaseSyncSettings({ standaloneLogin = false, onAuthenticated, onRequestLogin, onAddUserDomain, onUseLocal, localEntering = false, initialMode }: { standaloneLogin?: boolean; onAuthenticated?: () => void; onRequestLogin?: () => void; onAddUserDomain?: () => void; onUseLocal?: () => void; localEntering?: boolean; initialMode?: 'register' | 'login' }) {
+  const [systemSshName, setSystemSshName] = useState<string>()
   const [status, setStatus] = useState<DatabaseSyncStatus>({ configured: false, connected: false })
   const [config, setConfig] = useState<DatabaseSyncConfig>({ ...emptyDatabaseSyncConfig })
   const [connection, setConnection] = useState('')
@@ -47,10 +51,16 @@ export function DatabaseSyncSettings({ standaloneLogin = false, onAuthenticated,
     window.addEventListener('vessel:database-data-deleted', deleted)
     return () => { active = false; window.removeEventListener('vessel:database-data-deleted', deleted) }
   }, [standaloneLogin])
+  useEffect(() => {
+    if (!standaloneLogin || !status.configured || status.connected || status.user) return
+    let active = true
+    void prepareLoginConnection(status.domain).then(value => { if (active) setStatus(value) }).catch(() => { /* Submission presents any connection failure. */ })
+    return () => { active = false }
+  }, [standaloneLogin, status.configured, status.connected, status.domain, status.user])
   const run = async (action: () => Promise<void>) => {
     if (busy) return
     setBusy(true); setMessage('')
-    try { await action() } catch (reason) { showDatabaseSyncError(reason) }
+    try { await action() } catch (reason) { showDatabaseSyncError(reason, setSystemSshName) }
     finally { setBusy(false) }
   }
   const connect = (saved = false) => void run(async () => {
@@ -61,6 +71,10 @@ export function DatabaseSyncSettings({ standaloneLogin = false, onAuthenticated,
   })
   if (loading) return <p role="status">正在读取自定域同步配置…</p>
   return <section className="database-sync-settings">
+    {systemSshName && <Suspense fallback={null}><SystemSshDialog record={null} requiredName={systemSshName} onClose={() => setSystemSshName(undefined)} onSaved={() => { void run(async () => {
+      setStatus(await prepareLoginConnection(status.domain))
+      setMessage('SSH 连接已保存，请重新登录。')
+    }) }} /></Suspense>}
     <ConfirmDialog open={confirmLocalSync} onOpenChange={setConfirmLocalSync} title="同步本地数据库到远程" description="将本机数据库内容同步到当前账号，覆盖远程对应表的数据。本机数据保持不变，不包含密码保险库。" confirmText={busy ? '正在同步…' : '确认同步'} tone="primary" busy={busy} onConfirm={() => void run(async () => {
       const result = await window.electronAPI.databaseSync.syncLocal()
       setStatus(current => ({ ...current, lastSync: result }))
@@ -104,17 +118,17 @@ export function DatabaseSyncSettings({ standaloneLogin = false, onAuthenticated,
         <div className="db-sync-config-footer"><p>连接成功后准备同步表，再进入注册登录。</p><div>{status.configured && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => connect(true)}>使用已保存的连接</Button>}<Button type="submit" size="sm" disabled={busy}>{busy ? '连接并准备数据表…' : '连接并创建同步表'}<ArrowRight size={14} /></Button></div></div>
       </form>
     </>}
-    {step === 'account' && <div className="db-sync-auth">
-      <div className="db-sync-auth-brand">
+    {step === 'account' && <div className={standaloneLogin ? 'db-sync-auth-standalone' : 'db-sync-auth'}>
+      {!standaloneLogin && <div className="db-sync-auth-brand">
         <div className="db-sync-auth-logo"><img src={Logo} alt="Vessel" /></div>
         <div className="db-sync-auth-copy"><h3>让你的数据<br />有一个远方的副本。</h3><p>本地优先，按需同步。<br />使用独立同步账号，管理你的个人数据。</p></div>
         <span className="db-sync-auth-feature"><ShieldCheck size={18} />按账号与设备隔离同步副本</span>
-      </div>
-      <form className="db-sync-auth-form" onSubmit={event => { event.preventDefault(); void run(async () => {
+      </div>}
+      <form className={standaloneLogin ? 'db-sync-auth-form standalone' : 'db-sync-auth-form'} onSubmit={event => { event.preventDefault(); void run(async () => {
         setRegistrationLogin(undefined)
         if (mode === 'register' && password !== repeat) throw new Error('两次输入的密码不一致')
         if (standaloneLogin && !status.connected) {
-          setStatus(await window.electronAPI.databaseSync.connect(undefined, status.domain))
+          setStatus(await prepareLoginConnection(status.domain))
         }
         const value = await window.electronAPI.databaseSync.authenticate(mode, name, password)
         setStatus(value); setRepeat('')
@@ -131,7 +145,8 @@ export function DatabaseSyncSettings({ standaloneLogin = false, onAuthenticated,
         <label className="db-sync-label">账号<Input placeholder="请输入账号" autoComplete="username" required minLength={2} maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
         <label className="db-sync-label">密码<Input placeholder="请输入密码（至少 8 位）" type="password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} required minLength={8} maxLength={256} value={password} onChange={e => setPassword(e.target.value)} /></label>
         {mode === 'register' && <label className="db-sync-label">确认密码<Input placeholder="请再次输入密码" type="password" autoComplete="new-password" required value={repeat} onChange={e => setRepeat(e.target.value)} /></label>}
-        <Button type="submit" disabled={busy || status.initializationRequired}>{status.initializationRequired ? '请选择是否同步本地数据' : busy ? '正在处理…' : mode === 'register' ? '注册账号' : '登录'}<ArrowRight size={14} /></Button>
+        <Button type="submit" disabled={busy || status.initializationRequired} className={standaloneLogin ? 'h-10 bg-green-600 text-white hover:bg-green-700' : undefined}>{status.initializationRequired ? '请选择是否同步本地数据' : busy ? '正在处理…' : mode === 'register' ? '注册账号' : '登录'}</Button>
+        {standaloneLogin && onUseLocal && <Button type="button" variant="outline" className="h-10 hover:!bg-stone-100 hover:!text-foreground dark:hover:!bg-white/10" disabled={busy || localEntering} onClick={onUseLocal}>{localEntering ? '正在进入…' : '直接使用'}</Button>}
         <div className="db-sync-auth-links">
         <button type="button" className="text-sm text-green-600" disabled={busy} onClick={() => { setRegistrationLogin(undefined); setMode(mode === 'register' ? 'login' : 'register'); setPassword(''); setRepeat('') }}>{mode === 'register' ? '已有账号？去登录' : '还没有账号？去注册'}</button>
         {standaloneLogin && <button type="button" className="db-sync-add-domain" disabled={busy} onClick={onAddUserDomain}><Plus size={14} />添加用户域</button>}

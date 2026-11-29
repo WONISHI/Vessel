@@ -7,7 +7,8 @@ import type { GitRepositorySettings } from "@vessel/type/git"
 import { BaseModule } from "@main/modules/base/index"
 import { gitService } from "@main/modules/git/git-service"
 import { withGitAuthentication } from "./authentication"
-import { app, ipcMain } from "electron"
+import { BrowserWindow, app, dialog, ipcMain } from "electron"
+import { cloneRepository, listRemoteBranches } from "./clone"
 import { join } from "node:path"
 import { checkStashContent } from "./stash-content-check"
 
@@ -23,6 +24,15 @@ export class GitModule extends BaseModule {
       "git:save-repository-settings": (_e, cwd: string, settings: GitRepositorySettings) => saveRepositorySettings(cwd, settings),
       "git:is-repo": (_e, cwd: string) => gitService.isRepo(cwd),
       "git:decorations": (_e, cwd: string) => getGitDecorations(cwd),
+
+      "git:ls-remote": (_e, url: string) => listRemoteBranches(url),
+      "git:clone": (_e, url: string, parent: string, branch?: string) => cloneRepository(url, parent, branch),
+      "git:pick-directory": async (event, title?: string) => {
+        const owner = BrowserWindow.fromWebContents(event.sender)
+        const options: Electron.OpenDialogOptions = { title: typeof title === "string" && title ? title.slice(0, 80) : "选择文件夹", buttonLabel: "选择", properties: ["openDirectory", "createDirectory"] }
+        const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
+        return result.canceled ? null : (result.filePaths[0] ?? null)
+      },
 
       /** Performs the "git:init" operation. */
       "git:init": (_e, cwd: string) => gitService.init(cwd),
@@ -132,7 +142,7 @@ export class GitModule extends BaseModule {
     }
 
     for (const [channel, handler] of Object.entries(handlers)) {
-      const remote = new Set(["git:fetch", "git:pull", "git:push", "git:push-selection", "git:push-tag", "git:delete-remote-tag"])
+      const remote = new Set(["git:ls-remote", "git:clone", "git:fetch", "git:pull", "git:push", "git:push-selection", "git:push-tag", "git:delete-remote-tag"])
       ipcMain.handle(channel, remote.has(channel) ? (event, ...args) => withGitAuthentication(event.sender, () => handler(event, ...args), !(channel === "git:fetch" && (args[2] as GitFetchOptions | undefined)?.background)) : handler)
       this.channels.push(channel)
     }

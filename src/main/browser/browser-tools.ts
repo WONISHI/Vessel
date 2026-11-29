@@ -1,4 +1,4 @@
-import { assertDataClient, onDataDomainChanged, runDataOperation } from "@main/database/data-domain"
+import { assertDataClient, onDataDomainChanged, readDomainBookmarks, runDataOperation } from "@main/database/data-domain"
 import { readBrowserFaviconData } from "./browser-favicon"
 import { isPrivateBrowserSession } from "./browser-private"
 import { readBrowserSource } from "./browser-source"
@@ -29,13 +29,13 @@ function store() {
   return history
 }
 
-function historyOperation<T>(action: (history: BrowserHistory) => T) {
+function historyOperation<T>(action: (history: BrowserHistory) => T, readTables?: string[]) {
   const value = store()
-  return runDataOperation(["browser-history.sqlite"], () => action(value))
+  return runDataOperation(["browser-history.sqlite"], () => action(value), readTables ? { readTables: { "browser-history.sqlite": readTables } } : undefined)
 }
 /** Returns browser bookmarks. */
 export function getBrowserBookmarks() {
-  return historyOperation(value => value.getBookmarks())
+  return readDomainBookmarks(() => store().getBookmarks())
 }
 
 /** Sets browser bookmarks. */
@@ -50,9 +50,9 @@ export function registerBrowserTools(host: WebContents) {
   registerBrowserDownloads(host, (path, name, size, source) => {
     void historyOperation(value => value.addDownload(path, name, size, source)).then(() => host.send("browser:downloads-updated")).catch(console.error)
   })
-  handle("browser:downloads:list", () => historyOperation(value => value.listDownloads()))
+  handle("browser:downloads:list", () => historyOperation(value => value.listDownloads(), ["downloads"]))
   const downloadedFile = async (id: number) => {
-    const entry = await historyOperation(value => value.getDownload(id))
+    const entry = await historyOperation(value => value.getDownload(id), ["downloads"])
     if (!entry || !(await stat(entry.path).catch(() => undefined))?.isFile()) throw new Error("文件已移动或删除")
     return entry
   }
@@ -107,7 +107,7 @@ export function registerBrowserTools(host: WebContents) {
     }
     return valid
   })
-  handle("browser:bookmarks:get", () => historyOperation(value => value.getBookmarks()))
+  handle("browser:bookmarks:get", () => getBrowserBookmarks())
   handle("browser:history:list", () => historyOperation(value => value.list()))
   handle("browser:history:delete", (_event, id: number | null) => historyOperation(value => value.delete(id)))
   handle(
@@ -122,10 +122,10 @@ export function registerBrowserTools(host: WebContents) {
   )
   // Fetch through the guest's own session, so cross-origin icons can be sampled
   // without weakening canvas/CORS restrictions or changing the page's policies.
-  handle("browser:favicon-data", async (_event, id: number, url: string) => {
+  handle("browser:favicon-data", async (_event, id: number, url: string, options?: { fresh?: boolean }) => {
     const target = guest(id)
     if (typeof url !== "string" || url.length > 65536 || !/^(https?:\/\/|data:image\/)/i.test(url)) return
-    return readBrowserFaviconData(host, target, url, isPrivateBrowserSession(host, target.session))
+    return readBrowserFaviconData(host, target, url, isPrivateBrowserSession(host, target.session), options?.fresh === true)
   })
   const agents = new Map<number, string>()
   handle("browser:emulate", (_event, id: number, device: BrowserDevice | null) => {

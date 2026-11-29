@@ -142,6 +142,7 @@ export interface VesselAPI extends LayoutPreferencesAPI, DatabaseSyncAPI, AppUpd
   onOpenMarkdown: (callback: (path: string) => void) => () => void
   readWorkspaceDirectory: (root: string, directory: string, options?: { includeIgnored?: boolean; hideAttachmentFolders?: boolean; metadata?: boolean }) => Promise<Array<{ name: string; path: string; type: "file" | "directory"; ctime?: number; mtime?: number }>>
   openDirectory: () => Promise<WorkspaceData | null>
+  pickDirectory: () => Promise<{ name: string; path: string } | null>
 
   getRecentWorkspaces: (limit?: number) => Promise<RecentWorkspace[]>
 
@@ -220,6 +221,7 @@ export interface VesselAPI extends LayoutPreferencesAPI, DatabaseSyncAPI, AppUpd
   reloadWindow?: () => Promise<void>
   git: typeof import("@preload/apis/git.api").gitAPI
   apiClient: typeof import("@preload/apis/api-client.api").apiClientAPI
+  connections: typeof import("@preload/apis/connections.api").connectionsAPI
 }
 
 declare global {

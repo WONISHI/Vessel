@@ -63,7 +63,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
         position="bottom-right"
         toastOptions={{
           classNames: {
-            toast: "group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg group-[.toaster]:rounded-xl text-xs select-text",
+            toast: "group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg dark:group-[.toaster]:shadow-[0_12px_40px_rgba(0,0,0,0.7),0_2px_10px_rgba(0,0,0,0.5),0_0_0_1px_rgba(255,255,255,0.06)] group-[.toaster]:rounded-xl text-xs select-text",
             title: "select-text font-semibold",
             content: "min-w-0 flex-1",
             description: "group-[.toast]:text-muted-foreground text-xs select-text cursor-text",

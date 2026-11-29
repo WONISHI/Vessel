@@ -12,6 +12,7 @@ export const welcomeAPI = {
   /**
    * 选择文件夹，并将工作区打开信息保存到数据库。
    */
+  pickDirectory: (): Promise<{ name: string; path: string } | null> => ipcRenderer.invoke("dialog:pickDirectory"),
   openDirectory: async () => {
     const workspace = await ipcRenderer.invoke("dialog:openDirectory")
 

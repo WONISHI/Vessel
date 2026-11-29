@@ -17,7 +17,7 @@ export function validateDatabaseSyncConfig(value: unknown): DatabaseSyncConfig {
 }
 export function postgresOptions(config: DatabaseSyncConfig): ClientConfig {
   return { host: config.host, port: config.port, database: config.database, user: config.username, password: config.password,
-    enableChannelBinding: true,
+    enableChannelBinding: config.sslmode !== 'disable',
     ssl: config.sslmode === 'disable' ? false : { rejectUnauthorized: config.sslmode === 'verify-full' },
     connectionTimeoutMillis: config.connectTimeout * 1000, statement_timeout: 60000, query_timeout: 65000, application_name: 'Vessel database sync' }
 }

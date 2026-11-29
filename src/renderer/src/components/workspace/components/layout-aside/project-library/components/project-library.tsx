@@ -32,7 +32,7 @@ export function ProjectLibrary({ pinned, onPin, onProjectAdded }: { pinned: bool
     setBusy(true)
     setError("")
     try {
-      const project = await window.electronAPI.openDirectory()
+      const project = await window.electronAPI.pickDirectory()
       if (!project) return
       const saved = await window.electronAPI.getAppState<Project[]>("project-library")
       const projects = Array.isArray(saved) ? saved : []

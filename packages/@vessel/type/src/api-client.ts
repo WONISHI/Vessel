@@ -60,13 +60,44 @@ export interface ApiCookieRecord {
   httpOnly: boolean
 }
 
+export interface ApiRunConfig {
+  /** Requests to run, in execution order. */
+  requestIds: string[]
+  /** Number of passes over the request list; ignored when `dataset` is set (one pass per row). */
+  iterations?: number
+  /** One object per iteration; keys become variables available as {{key}}. */
+  dataset?: Record<string, string>[]
+  delayMs?: number
+  stopOnFailure?: boolean
+  envVariables?: Record<string, string>
+}
+
+export interface ApiRunItem {
+  iteration: number
+  requestId: string
+  name: string
+  method: string
+  url: string
+  status: number
+  durationMs: number
+  passed: boolean
+  testResults: ApiTestResult[]
+}
+
 export interface ApiRunResult {
   total: number
   passed: number
   failed: number
-  results: { name: string; url: string; status: number; durationMs: number; passed: boolean; testResults: ApiTestResult[] }[]
+  iterations: number
+  cancelled: boolean
+  stopped: boolean
+  results: ApiRunItem[]
   envUpdates: Record<string, string | null>
 }
+
+export type ApiRunEvent =
+  | { runId: string; type: "start"; total: number }
+  | { runId: string; type: "item"; item: ApiRunItem; done: number; total: number }
 
 export interface ApiImportPayload {
   environments?: ApiEnvironmentRecord[]

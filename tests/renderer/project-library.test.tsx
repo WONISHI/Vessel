@@ -15,7 +15,7 @@ beforeEach(() => {
     electronAPI: {
       getAppState: vi.fn().mockResolvedValue([{ name: "Vessel", path: "/projects/Vessel" }, { name: "附件", path: "/projects/assets" }]),
       setAppState: vi.fn().mockResolvedValue(undefined),
-      openDirectory: vi.fn().mockResolvedValue({ name: "新增项目", path: "/projects/new" })
+      pickDirectory: vi.fn().mockResolvedValue({ name: "新增项目", path: "/projects/new" })
     }
   })
 })

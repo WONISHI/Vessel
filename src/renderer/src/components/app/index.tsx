@@ -27,6 +27,7 @@ function App() {
   useEffect(() => window.electronAPI.databaseSync?.onSourceChanged?.(reloadDataDomainRenderer), [])
   useEffect(() => window.electronAPI.onOpenSettings?.(() => void router.push("/settings")), [router])
   const location = useLocation()
+  const loginEntry = location.pathname.startsWith("/login")
   useEffect(() => rememberPageContent(pageTransitionKey(location.pathname)), [location.pathname])
   useEffect(() => {
     const route = router.resolve(location.pathname + location.search + location.hash)
@@ -88,6 +89,7 @@ function App() {
     }
   }, [])
   useEffect(() => {
+    if (loginEntry) return
     let queue = Promise.resolve()
 
     /** Opens open. */
@@ -160,7 +162,7 @@ function App() {
       window.removeEventListener("dragover", drag)
       window.removeEventListener("drop", drop)
     }
-  }, [router])
+  }, [router, loginEntry])
 
   return (
     <>

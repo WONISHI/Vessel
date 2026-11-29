@@ -1,7 +1,8 @@
+import { measureDatabasePhase } from '../../database/performance'
 import { RemoteDomainData } from '../../database/remote-data'
 import type { VaultDomainLifecycle, VaultStorage } from '../../vault/storage'
 import { accountNeedsInitialization, initializeAccount, synchronizeLocalAccount } from './initialize-account'
-import { switchDataDomain } from '../../database/data-domain'
+import { switchDataDomain, warmDataDomain } from '../../database/data-domain'
 import { Client, type ClientConfig } from 'pg'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { hashAccountPassword, verifyAccountPassword } from './account-password'
@@ -19,7 +20,9 @@ export class DatabaseSyncService {
   private disposed = false
   private client?: Client
   private config?: DatabaseSyncConfig
+  private activeRemote?: RemoteDomainData
   private systemConfig?: DatabaseSyncConfig
+  private systemTunnel?: () => Promise<{ host: string; port: number }>
   private userConfig?: DatabaseSyncConfig
   private domain: DatabaseDomain = 'system'
   private user?: { id: string; name: string }
@@ -32,14 +35,20 @@ export class DatabaseSyncService {
     const config = this.domain === 'user' ? this.userConfig : this.systemConfig
     return { initializationRequired: !!this.pendingLogin, systemAvailable: !!this.systemConfig, userConfigured: !!this.userConfig, domain: this.domain, source: this.user ? 'remote' : 'local', configured: !!config, connected: !!this.client, config: config ? { type: config.type, host: config.host, port: config.port, database: config.database, username: config.username, sslmode: config.sslmode, connectTimeout: config.connectTimeout } : undefined, user: this.user, lastSync: this.lastSync }
   }
-  setSystemConfig(config: DatabaseSyncConfig) { this.systemConfig = validateDatabaseSyncConfig(config) }
+  /** Main-process only: connection material for OS-encrypted login restoration. */
+  rememberedConfig() { return this.domain === 'user' && this.config ? { ...this.config } : undefined }
+  setSystemConfig(config: DatabaseSyncConfig, tunnel?: () => Promise<{ host: string; port: number }>) { this.systemConfig = validateDatabaseSyncConfig(config); this.systemTunnel = tunnel }
   setSavedConfig(config: DatabaseSyncConfig) { this.userConfig = validateDatabaseSyncConfig(config); this.domain = 'user' }
   private connection() {
     if (!this.client) throw new Error('请先连接数据库')
     return this.client
   }
   private async prepareTables(client: Client, tables: SyncTable[]) {
-    if (!tables.length) return
+    const ddl = this.prepareStatements(tables)
+    if (ddl) await client.query(ddl)
+  }
+  private prepareStatements(tables: SyncTable[]): string {
+    if (!tables.length) return ''
     // Send DDL and compatibility checks together instead of two round trips per table.
     const statements = tables.flatMap(table => {
       const name = identifier(remoteTableName(table.database, table.name))
@@ -49,28 +58,33 @@ export class DatabaseSyncService {
         `SELECT account_id,device_id,row_key,data,updated_at FROM vessel_sync.${name} LIMIT 0`
       ]
     })
-    await client.query(statements.join('; '))
+    return statements.join('; ')
   }
   async connect(input?: DatabaseSyncConfig, domain?: DatabaseDomain) {
     if (this.disposed) throw new Error("同步窗口已关闭")
     const kind = input ? 'user' : domain ?? this.domain
     const selected = input ?? (kind === 'system' ? this.systemConfig : this.userConfig)
     if (!selected) throw new Error(kind === 'system' ? '系统域尚未由 Vessel 配置，请先添加用户域' : '请重新填写用户域的数据库连接配置')
-    const config = validateDatabaseSyncConfig(selected)
+    // The system domain may live behind an SSH tunnel; connect through its local end.
+    const routed = !input && kind === 'system' && this.systemTunnel ? { ...selected, ...(await measureDatabasePhase('login-tunnel', () => this.systemTunnel!())) } : selected
+    const config = validateDatabaseSyncConfig(routed)
     const candidate = this.clientFactory(postgresOptions(config))
     candidate.on('error', () => { if (this.client === candidate) { this.client = undefined } })
     let transaction = false
     try {
-      await candidate.connect()
-      await candidate.query('BEGIN'); transaction = true
-      await candidate.query(`SELECT pg_advisory_xact_lock(736514829); ${SCHEMA} SELECT id,name,salt,password_hash FROM vessel_sync.accounts LIMIT 0`)
-      await this.prepareTables(candidate, this.collect(this.directory, false))
-      await candidate.query('COMMIT'); transaction = false
+      await measureDatabasePhase('login-connect', () => candidate.connect())
+      // Lock, schema, table DDL and commit travel in one statement batch: every separate statement costs a full trip through the tunnel.
+      const ddl = this.prepareStatements(this.collect(this.directory, false))
+      transaction = true
+      await measureDatabasePhase('login-prepare-tables', () => candidate.query(`BEGIN; SELECT pg_advisory_xact_lock(736514829); ${SCHEMA} SELECT id,name,salt,password_hash FROM vessel_sync.accounts LIMIT 0${ddl ? `; ${ddl}` : ''}; COMMIT`))
+      transaction = false
       if (this.disposed) throw new Error("同步窗口已关闭")
       await this.save(config)
     } catch (error) {
       if (transaction) await candidate.query('ROLLBACK').catch(() => {})
       await candidate.end().catch(() => {})
+      // pg treats an empty password as missing and fails SCRAM with an opaque message.
+      if (error instanceof Error && /client password must be a string/i.test(error.message)) throw new Error('数据库密码为空，请检查系统域配置或用户域中的密码')
       throw error
     }
     if (this.user || this.pendingLogin) await this.logout()
@@ -97,15 +111,23 @@ export class DatabaseSyncService {
     const record = result.rows[0]
     // Perform the same expensive hash for an unknown account.
     const salt = record?.salt ?? '00000000000000000000000000000000'
-    const verification = await verifyAccountPassword(password, salt, record?.password_hash ?? 'argon2id-v1:' + '00'.repeat(64))
+    const verification = await measureDatabasePhase('login-password', () => verifyAccountPassword(password, salt, record?.password_hash ?? 'argon2id-v1:' + '00'.repeat(64)))
     if (!record) throw new Error('未找到该账号，请先注册')
     if (!verification.valid) throw new Error('密码不正确')
     // The authentication verifier must not offer a cheaper offline guessing path than the vault KDF.
     if (verification.legacy) await client.query('UPDATE vessel_sync.accounts SET password_hash=$1 WHERE id=$2 AND password_hash=$3', [await hashAccountPassword(password, salt), record.id, record.password_hash])
     this.attempts = 0
-    const needsInitialization = await accountNeedsInitialization(client, record.id)
     const remote = new RemoteDomainData(this.directory, record.id, postgresOptions(this.config!), this.clientFactory)
-    const vault = await this.vault?.prepare(record.id, password, postgresOptions(this.config!), this.clientFactory)
+    // The initialization check, the vault connection and the startup warm-up do not depend on each other.
+    void remote.warmStartup().catch(() => {})
+    const [initialization, preparedVault] = await Promise.allSettled([
+      measureDatabasePhase('login-initialization-check', () => accountNeedsInitialization(client, record.id)),
+      this.vault ? measureDatabasePhase('login-vault', () => this.vault!.prepare(record.id, password, postgresOptions(this.config!), this.clientFactory)) : Promise.resolve(undefined)
+    ])
+    if (initialization.status === 'rejected') { if (preparedVault.status === 'fulfilled') preparedVault.value?.close(); throw initialization.reason }
+    if (preparedVault.status === 'rejected') throw preparedVault.reason
+    const needsInitialization = initialization.value
+    const vault = preparedVault.value
     const hasVaultData = needsInitialization && vault ? await vault.run(async () => !!(await vault.read())?.records.length) : false
     if (needsInitialization && !hasVaultData) {
       this.pendingLogin = { user: { id: record.id, name: record.name }, remote, vault }
@@ -122,7 +144,10 @@ export class DatabaseSyncService {
       if (this.pendingLogin?.remote !== remote) { await remote.close(); vault?.close() }
       throw error
     }
+    // Pages start reading as soon as login completes; have the commonly read tables already downloaded.
+    warmDataDomain()
     this.user = user
+    this.activeRemote = remote
   }
   async initialize(importLocal: boolean) {
     if (typeof importLocal !== 'boolean') throw new Error('请选择是否同步本地数据库')
@@ -143,6 +168,7 @@ export class DatabaseSyncService {
     if (this.vault) await this.vault.switch(() => switchDataDomain())
     else await switchDataDomain()
     this.user = undefined
+    this.activeRemote = undefined
     return this.status()
   }
   async syncLocal() {
@@ -198,6 +224,7 @@ export class DatabaseSyncService {
         await client.query(`DELETE FROM vessel_data.${identifier(table)} WHERE account_id=$1`, [user.id])
       }
       await client.query('COMMIT')
+      this.activeRemote?.invalidate()
       this.lastSync = undefined
     } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error }
   }

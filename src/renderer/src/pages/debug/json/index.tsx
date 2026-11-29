@@ -2,7 +2,7 @@ import "@/pages/debug/workbench.css"
 import { jsonDocuments, addJsonDocument, activateJsonDocument, removeJsonDocument, updateJsonDocument, jsonDocumentUri, type JsonDocument } from "./documents"
 import { jsonizeJsonInput, parseJsonInput } from "./parse-json-input"
 import { registerMonacoTheme } from "@/components/core/canvas/variants/code/theme"
-import { useMonacoTheme } from "@/features/editor-appearance/use-monaco-theme"
+import { useToolMonacoTheme } from "@/features/editor-appearance/use-monaco-theme"
 import { monaco } from "@/components/core/canvas/variants/code/monaco"
 import "@/components/styles/tool-page-header.css"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
@@ -115,7 +115,7 @@ function JsonDocumentName({ draft, onUpdate }: { draft: JsonDocument; onUpdate: 
 }
 
 function JsonDocumentEditor({ draft, focusEditor, onUpdate, onAdd, tabBar }: { draft: JsonDocument; focusEditor: boolean; onUpdate: () => void; onAdd: () => void; tabBar: ReactNode }) {
-  const editorTheme = useMonacoTheme()
+  const editorTheme = useToolMonacoTheme()
   const [value, setValueState] = useState(() => draft.value)
   const [error, setErrorState] = useState(() => draft.error)
   const setValue = (value: string) => { updateJsonDocument(draft.id, { value }); setValueState(value); onUpdate() }

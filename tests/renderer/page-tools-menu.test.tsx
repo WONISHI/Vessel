@@ -20,7 +20,7 @@ beforeEach(() => {
     getBackupStatus: vi.fn(async () => ({ running: false })),
     runBackup: vi.fn(async () => ({ running: false })),
     getAppState: vi.fn(async () => []), setAppState: vi.fn(async () => {}),
-    getRecentWorkspaces: vi.fn(async () => []), openDirectory: vi.fn(async () => null)
+    getRecentWorkspaces: vi.fn(async () => []), pickDirectory: vi.fn(async () => null)
   } as any
 })
 afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.unstubAllGlobals() })
@@ -102,13 +102,13 @@ it("starts with an empty switcher even when persistent recent projects exist", a
 })
 
 it("opens another project from the system folder picker and records it in the library", async () => {
-  window.electronAPI.openDirectory = vi.fn(async () => ({ name: "新项目", path: "/new-project", files: [] }))
+  window.electronAPI.pickDirectory = vi.fn(async () => ({ name: "新项目", path: "/new-project", files: [] }))
   mount("/resources")
   openMenu()
   fireEvent.keyDown(screen.getByRole("menuitem", { name: "切换项目" }), { key: "ArrowRight" })
   fireEvent.click(await screen.findByRole("menuitem", { name: "打开其他项目…" }))
   await waitFor(() => expect(readLibraryMeta().recent?.[0].path).toBe("/new-project"))
-  expect(window.electronAPI.openDirectory).toHaveBeenCalledOnce()
+  expect(window.electronAPI.pickDirectory).toHaveBeenCalledOnce()
   expect(projectCache.projects).toEqual([{ name: "新项目", path: "/new-project" }])
 })
 

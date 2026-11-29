@@ -9,6 +9,7 @@ import { VenetianMask, UserRound, X, Download, Bookmark, KeyRound, History, More
 import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { effectiveSiteColor } from "@/pages/browser/favicon-color"
 import { toast } from "sonner"
+import { showDatabaseSyncError } from "@/pages/settings/components/database-sync-error"
 
 /** Renders the browser more component. */
 export function BrowserMore({ siteColor, visible = true, zoom, zoomFactor, onFind, onNavigate, guest, deviceMode, onDevice, bookmarksVisible, onToggleBookmarks, incognito = false, hasIncognito = false, onEnterIncognito, onCloseIncognito, onSwitchUserWindow }: { siteColor?: string; incognito?: boolean; hasIncognito?: boolean; onEnterIncognito?: () => Promise<void>; onCloseIncognito?: () => Promise<void>; onSwitchUserWindow?: () => void; bookmarksVisible: boolean; onToggleBookmarks: () => void; visible?: boolean; zoomFactor: number; zoom: (delta: number) => void; onFind: () => void; onNavigate: (url: string) => void; guest: () => WebviewTag | undefined; deviceMode: boolean; onDevice: () => void }) {
@@ -20,7 +21,7 @@ export function BrowserMore({ siteColor, visible = true, zoom, zoomFactor, onFin
   const [downloadsOpen, setDownloadsOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [history, setHistory] = useState<HistoryEntry[]>([])
-  const [error, setError] = useState("")
+  const [historyLoading, setHistoryLoading] = useState(false)
 
   useEffect(() => {
     if (!visible) {
@@ -35,7 +36,13 @@ export function BrowserMore({ siteColor, visible = true, zoom, zoomFactor, onFin
     window.electronAPI
       .listBrowserHistory()
       .then(setHistory)
-      .catch((error) => setError(String(error)))
+      .catch(showDatabaseSyncError)
+
+  /** Loads history for the sheet, flagging the in-flight state so an empty list is not mistaken for "no records". */
+  const loadHistory = () => {
+    setHistoryLoading(true)
+    return refresh().finally(() => setHistoryLoading(false))
+  }
 
   /** Runs run. */
   const run = (action: () => void) => {
@@ -124,8 +131,7 @@ export function BrowserMore({ siteColor, visible = true, zoom, zoomFactor, onFin
             onSelect={() =>
               run(() => {
                 setHistoryOpen(true)
-                setError("")
-                void refresh()
+                void loadHistory()
               })
             }
           >
@@ -186,13 +192,13 @@ export function BrowserMore({ siteColor, visible = true, zoom, zoomFactor, onFin
         open={visible && historyOpen}
         onOpenChange={setHistoryOpen}
         entries={history}
-        error={error}
+        loading={historyLoading}
         onNavigate={onNavigate}
         onDelete={(id) => {
           void window.electronAPI
             .deleteBrowserHistory(id)
             .then(refresh)
-            .catch((e) => setError(String(e)))
+            .catch(showDatabaseSyncError)
         }}
       />
     </>

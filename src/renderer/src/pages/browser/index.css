@@ -816,3 +816,26 @@ html :is(.vessel-browser, .browser-toolbar, [data-browser-sheet]) :is([class~="b
 html [data-browser-sheet] :is([class~="bg-green-600"], [class~="bg-primary"]) {
   background-color: var(--browser-site-color, #16a34a) !important;
 }
+
+/* Split view: two separate rounded panes with a gap; the focused pane takes the site accent. */
+[data-vessel-browser-page] [data-split] { gap: 8px; padding: 0 6px 6px; box-sizing: border-box; }
+[data-vessel-browser-page] [data-split] > webview { flex: 1 1 0; max-width: calc(50% - 10px); border: 1px solid #d6d3d1; border-radius: 8px; overflow: hidden; background: #fff; }
+[data-vessel-browser-page] [data-split] > webview[data-split-side="right"] { margin-left: auto; }
+[data-vessel-browser-page] [data-split] > webview[data-pane-active] { border-color: var(--browser-site-color, #16a34a); }
+html.dark [data-vessel-browser-page] [data-split] > webview { border-color: #3c444f; }
+html.dark [data-vessel-browser-page] [data-split] > webview[data-pane-active] { border-color: var(--browser-site-color, #4ade80); }
+
+/* A split view is ONE tab as wide as a selected tab, white like it, holding both panes; no border or inner rounding. */
+.browser-tab-pair { display: flex; flex: 1.5 1 0; min-width: 0; max-width: 156px; height: var(--browser-tab-height); overflow: hidden; background: #e7e5e4; border-radius: 8px 8px 0 0; }
+.browser-tab-pair[data-active] { background: white; }
+.browser-tab-pair > .browser-tab { flex: 1 1 0; min-width: 0; max-width: none; background: transparent; border: 0; border-radius: 0; box-shadow: none; color: #78716c; transition: background-color 120ms, color 120ms; }
+.browser-tab-pair .browser-tab-select { padding: 0 20px 0 7px; gap: 4px; }
+.browser-tab-pair > .browser-tab > button.browser-tab-close, .browser-tab-pair > .browser-tab > button.browser-tab-pin-close { right: 3px; }
+.browser-tab-pair > .browser-tab:not(.selected):hover { background: #0000000d; color: #44403c; }
+/* The focused pane keeps the white background; it is told apart by a stronger title and an accent underline. */
+.browser-tab-pair > .browser-tab.selected { flex-grow: 1; max-width: none; background: transparent; color: #1c1917; font-weight: 600; box-shadow: inset 0 -2px 0 var(--browser-site-color, #16a34a); }
+html.dark .browser-tab-pair { background: #2b3038; }
+html.dark .browser-tab-pair[data-active] { background: var(--vs-bg-panel, #23272d); }
+html.dark .browser-tab-pair > .browser-tab { color: var(--vs-text-muted, #9aa1a9); }
+html.dark .browser-tab-pair > .browser-tab:not(.selected):hover { background: #ffffff0f; color: var(--vs-text-strong, #e6e8eb); }
+html.dark .browser-tab-pair > .browser-tab.selected { background: transparent; color: var(--vs-text-strong, #fff); box-shadow: inset 0 -2px 0 var(--browser-site-color, #4ade80); }

@@ -101,7 +101,7 @@ export function FloatingVideo({ visible, tabId, url, getGuest }: {
         {videos.length ? (
           <div className="max-h-64 space-y-1 overflow-y-auto">
             {videos.map((video, order) => (
-              <Button key={video.id} variant="ghost" className="w-full justify-between hover:bg-muted" disabled={video.floating} onClick={() => play(video.id)}>
+              <Button key={video.id} variant="ghost" className="w-full justify-between text-stone-600 hover:!bg-muted hover:!text-stone-600 [&:hover_*]:!text-stone-600 [&:hover_svg]:!text-stone-600 dark:text-stone-300 dark:hover:!text-stone-300 dark:[&:hover_*]:!text-stone-300 dark:[&:hover_svg]:!text-stone-300" disabled={video.floating} onClick={() => play(video.id)}>
                 <span className="flex items-center gap-2"><FilePlay className="size-4 shrink-0" aria-hidden="true" />视频 {order + 1}</span>
                 <span className="text-xs text-muted-foreground">{video.floating ? "悬浮中" : durationLabel(video)}{video.width > 0 && ` · ${video.width}×${video.height}`}</span>
               </Button>

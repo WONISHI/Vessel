@@ -29,10 +29,9 @@ beforeEach(() => {
     configurable: true,
     value: {
       apiClient: {
-        listCollections: vi.fn(async () => [{ id: "c1", name: "我的集合", parentId: null, createdAt: 0, sortOrder: 0 }]),
+        bootstrap: vi.fn(async () => ({ collections: [{ id: "c1", name: "我的集合", parentId: null, createdAt: 0, sortOrder: 0 }], requests: [], history: [], environments: [env] })),
         listRequests: vi.fn(async () => []),
         listHistory: vi.fn(async () => []),
-        listEnvironments: vi.fn(async () => [env]),
         send,
         saveRequest,
         saveEnvironment,
@@ -98,4 +97,16 @@ it("uses the short automatic cURL name in the header, tab and saved request", as
   const saveDialog = within(await screen.findByRole("dialog"))
   await act(async () => fireEvent.click(saveDialog.getByRole("button", { name: "保存" })))
   expect(saveRequest).toHaveBeenLastCalledWith(expect.objectContaining({ name: "ins/query", method: "POST", url: "https://api.test/api/flow/ins/query" }))
+})
+
+it("shows a loading placeholder instead of the empty-collection hint until the first load finishes", async () => {
+  let release: (value: never) => void = () => {}
+  window.electronAPI.apiClient.bootstrap = vi.fn(() => new Promise<never>((resolve) => { release = resolve as unknown as (value: unknown[]) => void }))
+  const { default: PostmanPage } = await import("@/pages/postman/index")
+  render(<MemoryRouter><PostmanPage /></MemoryRouter>)
+  expect(await screen.findByRole("status", { name: "正在加载集合…" })).toBeTruthy()
+  expect(screen.queryByText("还没有集合")).toBeNull()
+  await act(async () => { release({ collections: [{ id: "c1", name: "我的集合", parentId: null, createdAt: 0, sortOrder: 0 }], requests: [], history: [], environments: [] } as never) })
+  await waitFor(() => expect(screen.queryByRole("status", { name: "正在加载集合…" })).toBeNull())
+  expect(screen.getAllByText("我的集合").length).toBeGreaterThan(0)
 })

@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { STORAGE_DATABASES } from '../../database/storage-browser'
+import { LOCAL_ONLY_DATABASES } from '../../database/data-domain'
 
 export type SyncTable = { database: string; name: string; schema: unknown[]; rows: { key: string; value: string }[] }
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`
@@ -21,6 +22,7 @@ export function collectLocalTables(directory: string, includeRows = true): SyncT
   const tables: SyncTable[] = []
   let totalBytes = 0
   for (const name of STORAGE_DATABASES) {
+    if (LOCAL_ONLY_DATABASES.includes(name)) continue
     const path = join(directory, name)
     if (!existsSync(path)) continue
     const db = new Database(path, { readonly: true, fileMustExist: true })
@@ -50,6 +52,7 @@ export function collectLocalTables(directory: string, includeRows = true): SyncT
 export function collectLocalSequences(directory: string): Record<string, unknown[]> {
   const result: Record<string, unknown[]> = {}
   for (const name of STORAGE_DATABASES) {
+    if (LOCAL_ONLY_DATABASES.includes(name)) continue
     const path = join(directory, name)
     if (!existsSync(path)) continue
     const db = new Database(path, { readonly: true, fileMustExist: true })

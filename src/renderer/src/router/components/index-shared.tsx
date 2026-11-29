@@ -40,6 +40,8 @@ const Base64Tool = lazyPage<object>(async () => ({ default: (await import("@/pag
 const ColorTool = lazyPage<object>(async () => ({ default: (await import("@/pages/debug/color/index")).ColorTool }), debugLoading)
 const JsonTool = lazyPage<object>(async () => ({ default: (await import("@/pages/debug/json/index")).JsonTool }), debugLoading)
 const ProxyTool = lazyPage(() => import("@/pages/debug/proxy"), debugLoading)
+const SshTool = lazyPage(() => import("@/pages/debug/ssh"), debugLoading)
+const DatabaseTool = lazyPage(() => import("@/pages/debug/database"), debugLoading)
 const TranslateTool = lazyPage(() => import("@/pages/debug/translate"), debugLoading)
 const URLTool = lazyPage<object>(async () => ({ default: (await import("@/pages/debug/url/index")).URLTool }), debugLoading)
 const DiagnosticsPage = lazyPage(() => import("@/pages/debug/diagnostics/index"), debugLoading)
@@ -137,6 +139,8 @@ export const routes: AppRouteRecordRaw[] = [
         { path: "base64", component: Base64Tool, title: "Base64" },
         { path: "url", component: URLTool, title: "URL 编解码" },
         { path: "translate", component: TranslateTool, title: "翻译" },
+        { path: "ssh", component: SshTool, title: "SSH 连接" },
+        { path: "database", component: DatabaseTool, title: "数据库" },
         { path: "proxy", component: ProxyTool, title: "代理" }
       ].map((tool) => ({ path: tool.path, name: `devtools-${tool.path}`, component: tool.component, meta: { title: tool.title } })),
       {

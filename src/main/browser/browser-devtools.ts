@@ -166,8 +166,20 @@ export function registerBrowserDevtools(host: WebContents) {
         void enableBrowserElementInspection(frontend).catch(console.error)
         void enableBrowserNodeScreenshots(frontend).catch(console.error)
       }
+      const openResource = (event: Electron.Event, url: string) => {
+        event.preventDefault()
+        if (host.isDestroyed() || guest.isDestroyed()) return
+        try {
+          const resource = new URL(url)
+          if (resource.protocol === "https:" || resource.protocol === "http:") host.send("browser:new-tab", resource.href, guest.id)
+        } catch { /* Ignore invalid DevTools resource links. */ }
+      }
       guest.on("devtools-opened", prepareScreenshots)
-      stopScreenshotSetup = () => guest.removeListener("devtools-opened", prepareScreenshots)
+      guest.on("devtools-open-url", openResource)
+      stopScreenshotSetup = () => {
+        guest.removeListener("devtools-opened", prepareScreenshots)
+        guest.removeListener("devtools-open-url", openResource)
+      }
       guest.setDevToolsWebContents(panel.webContents)
       guest.openDevTools({ mode: "detach", activate: false })
       guest.once("destroyed", close)

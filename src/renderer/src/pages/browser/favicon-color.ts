@@ -12,11 +12,18 @@ const ignoredColor = [
   })
 ]
 
-/** Validate cached/external values too, before they reach a menu background. */
+const luminance = (channels: number[]) => {
+  const [r, g, b] = channels.map(value => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** Validate cached/external values too, before they reach a menu background. Pale brand colors are darkened so white menu text stays readable. */
 export function effectiveSiteColor(color?: string): string {
   if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return DEFAULT_SITE_COLOR
-  const channels = [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16))
-  return Math.max(...channels) - Math.min(...channels) <= 48 ? DEFAULT_SITE_COLOR : color
+  let channels = [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16))
+  if (Math.max(...channels) - Math.min(...channels) <= 24) return DEFAULT_SITE_COLOR
+  for (let i = 0; i < 12 && luminance(channels) > 0.4; i++) channels = channels.map(value => Math.round(value * 0.88))
+  return `#${channels.map(value => value.toString(16).padStart(2, "0")).join("")}`
 }
 
 /** Extract a chromatic logo color; neutral-only and unreadable icons retain green. */

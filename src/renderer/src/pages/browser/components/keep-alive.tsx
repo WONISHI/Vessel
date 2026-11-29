@@ -6,11 +6,8 @@ import { useLocation } from "react-router-dom"
 
 // 浏览器页（含 webview 管理）首次访问时才加载
 const loadBrowserPage = async () => {
-  const [page] = await Promise.all([
-    import("@/pages/browser/index"),
-    window.electronAPI.listBrowserExtensions?.().catch((error) => console.error("加载浏览器扩展失败", error))
-  ])
-  return page
+  void window.electronAPI.listBrowserExtensions?.().catch((error) => console.error("加载浏览器扩展失败", error))
+  return import("@/pages/browser/index")
 }
 const BrowserPage = lazyWithRetry(loadBrowserPage)
 

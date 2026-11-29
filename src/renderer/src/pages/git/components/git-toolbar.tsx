@@ -155,24 +155,24 @@ export function GitToolbar({ g }: { g: GitPageModel }) {
               catch (error) { toast.error("显示仓库失败", { description: cleanGitErrorMessage(error) }) }
             }}><FolderOpen className="size-4" /><span>在 Finder 中显示</span></button>
             <button type="button" disabled={!isRepo} className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs text-stone-700 hover:bg-stone-200/70 disabled:opacity-40" data-title="打开当前仓库的终端" onClick={() => setTerminalOpen(true)}><SquareTerminal className="size-4" /><span>终端</span></button>
-            <button type="button" className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs text-stone-700 hover:bg-stone-200/70" data-title="当前仓库设置" disabled={!isRepo || loading} onClick={() => setRepositorySettingsOpen(true)}><Settings className="size-4" /><span>设置</span></button>
+            <button type="button" className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs text-stone-700 hover:bg-stone-200/70 disabled:opacity-40" data-title="当前仓库设置" disabled={!isRepo || loading} onClick={() => setRepositorySettingsOpen(true)}><Settings className="size-4" /><span>设置</span></button>
           </div>
 
           {/* 仓库路径指示与切换 */}
           <div className="flex shrink-0 items-center gap-2 text-xs">
             <FolderGit2 className="size-4 text-stone-500" />
-            {libraryProjects.length > 0 ? (
-              <DropdownMenu>
+            <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
                     className="git-repo-switcher flex h-7 max-w-[200px] items-center gap-1.5 rounded-md border border-stone-200 bg-white px-2 text-xs text-stone-700 outline-none hover:bg-stone-50 focus-visible:border-green-500 dark:border-[#414954] dark:bg-[#1c2025] dark:text-stone-200 dark:hover:bg-[#2a3038] dark:focus-visible:border-emerald-500"
                   >
-                    <span className="truncate">{libraryProjects.find((p) => p.path === repoPath)?.name || repoPath.split(/[\\/]/).pop() || "选择仓库"}</span>
+                    <span className="truncate">{libraryProjects.find((p) => p.path === repoPath)?.name || (repoPath ? repoPath.split(/[\\/]/).pop() : "") || "未选择仓库"}</span>
                     <ChevronDown className="size-3.5 shrink-0 text-stone-400 dark:text-stone-500" />
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="git-repo-switcher-menu max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 overflow-hidden border-stone-200 bg-white text-stone-800 dark:border-[#414954] dark:bg-[#23272d] dark:text-stone-100">
+                  {libraryProjects.length > 0 ? (
                   <ScrollArea type="hover" aria-label="Git 项目列表" style={{ height: Math.min(libraryProjects.length, 8) * 28, maxHeight: "max(28px, calc(var(--radix-dropdown-menu-content-available-height) - 56px))" }}>
                   <DropdownMenuRadioGroup value={repoPath} onValueChange={(value) => value && setRepoPath(value)}>
                     {libraryProjects.map((p) => (
@@ -182,37 +182,29 @@ export function GitToolbar({ g }: { g: GitPageModel }) {
                     ))}
                   </DropdownMenuRadioGroup>
                   </ScrollArea>
+                  ) : <p className="px-2 py-1.5 text-[11px] text-stone-400">项目库中暂无项目</p>}
                   <DropdownMenuSeparator className="dark:bg-[#414954]" />
                   <DropdownMenuItem
                     className="git-repo-switcher-item text-xs dark:focus:bg-[#2f343b] dark:focus:text-stone-100"
                     onSelect={() => {
-                      void window.electronAPI.openDirectory().then((res) => {
-                        if (res?.path) setRepoPath(res.path)
-                      })
+                      // A plain folder picker: opening a workspace would also write to the database, which must not block choosing a repository.
+                      void window.electronAPI.git.pickRepositoryDirectory().then((path) => {
+                        if (path) setRepoPath(path)
+                      }).catch((error) => toast.error("选择文件夹失败", { description: cleanGitErrorMessage(error) }))
                     }}
                   >
                     <FolderOpen className="size-3.5" />
                     打开本地其他目录...
                   </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="git-repo-switcher-item text-xs dark:focus:bg-[#2f343b] dark:focus:text-stone-100"
+                    onSelect={() => void g.startClone()}
+                  >
+                    <Download className="size-3.5" />
+                    克隆项目...
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-            ) : (
-              <span
-                className="font-mono text-stone-600 truncate max-w-sm dark:text-stone-300"
-              >
-                {repoPath.split(/[\\/]/).pop() || "未选择仓库"}
-              </span>
-            )}
-            <button
-              type="button"
-              className="text-[11px] text-stone-400 hover:text-stone-700 underline"
-              onClick={async () => {
-                const res = await window.electronAPI.openDirectory()
-                if (res?.path) setRepoPath(res.path)
-              }}
-            >
-              浏览...
-            </button>
           </div>
           </div>
           </div>

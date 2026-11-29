@@ -11,7 +11,7 @@ const entry = { id: 1, title: 'Example', url: 'https://example.com/page', visite
 
 it.each(['icon', 'title', 'url', 'time', 'bookmark'])('opens a history record by clicking its %s', target => {
   const navigate = vi.fn(), close = vi.fn()
-  render(<HistorySheet open onOpenChange={close} entries={[entry]} error="" onDelete={vi.fn()} onNavigate={navigate} />)
+  render(<HistorySheet open onOpenChange={close} entries={[entry]} onDelete={vi.fn()} onNavigate={navigate} />)
   const button = screen.getByRole('button', { name: '打开记录 Example' })
   const element = target === 'icon' ? button.querySelector('img')!
     : target === 'title' ? screen.getByText('Example')
@@ -25,9 +25,21 @@ it.each(['icon', 'title', 'url', 'time', 'bookmark'])('opens a history record by
 
 it('deletes a record without navigating or closing the history sheet', () => {
   const navigate = vi.fn(), close = vi.fn(), remove = vi.fn()
-  render(<HistorySheet open onOpenChange={close} entries={[entry]} error="" onDelete={remove} onNavigate={navigate} />)
+  render(<HistorySheet open onOpenChange={close} entries={[entry]} onDelete={remove} onNavigate={navigate} />)
   fireEvent.click(screen.getByRole('button', { name: '删除记录 Example', hidden: true }))
   expect(remove).toHaveBeenCalledExactlyOnceWith(entry.id)
   expect(navigate).not.toHaveBeenCalled()
   expect(close).not.toHaveBeenCalled()
+})
+
+it('shows a loading placeholder instead of the empty hint while history is still loading', () => {
+  const view = render(<HistorySheet open onOpenChange={vi.fn()} entries={[]} loading onDelete={vi.fn()} onNavigate={vi.fn()} />)
+  expect(screen.getByRole('status', { name: '正在加载浏览记录…' })).toBeTruthy()
+  expect(screen.queryByText('暂无浏览记录')).toBeNull()
+  view.rerender(<HistorySheet open onOpenChange={vi.fn()} entries={[]} loading={false} onDelete={vi.fn()} onNavigate={vi.fn()} />)
+  expect(screen.queryByRole('status', { name: '正在加载浏览记录…' })).toBeNull()
+  expect(screen.getByText('暂无浏览记录')).toBeTruthy()
+  view.rerender(<HistorySheet open onOpenChange={vi.fn()} entries={[entry]} loading onDelete={vi.fn()} onNavigate={vi.fn()} />)
+  expect(screen.queryByRole('status', { name: '正在加载浏览记录…' })).toBeNull()
+  expect(screen.getByRole('button', { name: '打开记录 Example' })).toBeTruthy()
 })

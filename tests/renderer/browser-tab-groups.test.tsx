@@ -218,3 +218,45 @@ it("clicks the previously selected page when returning to an inactive domain gro
   fireEvent.click(view.container.querySelector('.browser-tab-group .browser-tab-select')!)
   expect(setActive).toHaveBeenLastCalledWith("one")
 })
+
+it("draws a split view as one tab shell with an icon, title and close button for each pane, and no extra picker tab", () => {
+  vi.stubGlobal("electronAPI", { getSettings: vi.fn(async () => ({ browserGroupSameDomain: false })) })
+  const items = [
+    { id: "first", title: "首页", url: "https://a.test" },
+    { id: "left", title: "React", url: "https://react.dev" },
+    { id: "right", title: "选择标签页", url: "", picker: true },
+    { id: "last", title: "末尾", url: "https://z.test" }
+  ] as Tab[]
+  const b = { tabs: items, tab: items[1], splitPair: { left: "left", right: "right" }, setActive: vi.fn(), setInput: vi.fn(), close: vi.fn(), closeTabs: vi.fn(), add: vi.fn(), addTabRightOf: vi.fn(), reloadTab: vi.fn(), togglePinTab: vi.fn(), closeOtherTabs: vi.fn(), closeRightTabs: vi.fn(), freezeTab: vi.fn(), splitTab: vi.fn(), closeSplit: vi.fn(), setDragTabId: vi.fn(), reorderTabs: vi.fn(), dragTabId: null } as unknown as BrowserPageModel
+  const view = render(<BrowserTabs b={b} />)
+  const strip = view.container.querySelector(".browser-tabs")!
+  const pair = strip.querySelector(".browser-tab-pair")!
+  expect(pair.querySelectorAll(".browser-tab")).toHaveLength(2)
+  expect(pair.querySelectorAll(".browser-tab-close")).toHaveLength(2)
+  expect(pair.textContent).toContain("React")
+  expect(pair.textContent).toContain("选择标签页")
+  expect(strip.querySelectorAll(".browser-tab")).toHaveLength(4)
+  expect([...strip.children].filter(node => node.classList.contains("browser-tab") || node.classList.contains("browser-tab-pair")).length).toBe(3)
+  expect(pair.querySelector(".browser-tab.selected")?.textContent).toContain("React")
+  const order = [...strip.children].map(node => node.textContent ?? "")
+  expect(order[0]).toContain("首页")
+  expect(order[1]).toContain("React")
+  expect(order[2]).toContain("末尾")
+})
+
+it("lets each pane of a split tab be clicked to focus it, and marks which pane is active", () => {
+  vi.stubGlobal("electronAPI", { getSettings: vi.fn(async () => ({ browserGroupSameDomain: false })) })
+  const items = [
+    { id: "left", title: "MDN", url: "https://developer.mozilla.org" },
+    { id: "right", title: "React", url: "https://react.dev" }
+  ] as Tab[]
+  const setActive = vi.fn(), setInput = vi.fn()
+  const model = (active: Tab) => ({ tabs: items, tab: active, splitPair: { left: "left", right: "right" }, setActive, setInput, close: vi.fn(), closeTabs: vi.fn(), add: vi.fn(), addTabRightOf: vi.fn(), reloadTab: vi.fn(), togglePinTab: vi.fn(), closeOtherTabs: vi.fn(), closeRightTabs: vi.fn(), freezeTab: vi.fn(), splitTab: vi.fn(), closeSplit: vi.fn(), setDragTabId: vi.fn(), reorderTabs: vi.fn(), dragTabId: null }) as unknown as BrowserPageModel
+  const view = render(<BrowserTabs b={model(items[1])} />)
+  const segments = () => [...view.container.querySelectorAll(".browser-tab-pair > .browser-tab")]
+  expect(segments().map(node => node.classList.contains("selected"))).toEqual([false, true])
+  fireEvent.click(segments()[0].querySelector(".browser-tab-select")!)
+  expect(setActive).toHaveBeenCalledWith("left")
+  view.rerender(<BrowserTabs b={model(items[0])} />)
+  expect(segments().map(node => node.classList.contains("selected"))).toEqual([true, false])
+})

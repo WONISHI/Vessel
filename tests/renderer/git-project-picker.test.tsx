@@ -19,3 +19,18 @@ it.each([3, 20])("uses ScrollArea with an eight-project height limit for %i proj
  fireEvent.click(screen.getByRole("menuitemradio",{name:`Project ${count-1}`}))
  expect(setRepoPath).toHaveBeenCalledWith(`/project/${count-1}`)
 })
+
+it("keeps the repository switcher a dropdown when the project library is empty and still lets the user pick a folder", async () => {
+ vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
+ const setRepoPath = vi.fn()
+ const pickRepositoryDirectory = vi.fn().mockResolvedValue("/picked/repo")
+ vi.stubGlobal("electronAPI", { git: { pickRepositoryDirectory } })
+ const g = {repoPath:"",libraryProjects:[],remoteOperation:null,status:null,stashes:[],setRepoPath} as unknown as GitPageModel
+ render(<GitToolbar g={g}/> )
+ const trigger = screen.getByRole("button",{name:"未选择仓库"})
+ expect(trigger.className).toContain("git-repo-switcher")
+ fireEvent.keyDown(trigger,{key:"Enter"})
+ expect(await screen.findByText("项目库中暂无项目")).toBeTruthy()
+ fireEvent.click(screen.getByRole("menuitem",{name:/打开本地其他目录/}))
+ await vi.waitFor(() => expect(setRepoPath).toHaveBeenCalledWith("/picked/repo"))
+})

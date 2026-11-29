@@ -65,5 +65,10 @@ export function useBrowserBookmarks() {
   }, [])
   const removeBookmark = useCallback((url: string) => setBookmarks(items => items.filter(item => item.url !== url)), [setBookmarks])
   const resetBookmarks = useCallback(() => setBookmarks(shortcuts), [setBookmarks])
-  return { bookmarks, setBookmarks, removeBookmark, resetBookmarks, bookmarksReady: ready }
+  const importBookmarks = useCallback((incoming: BrowserBookmark[]) => setBookmarks(items => {
+    const known = new Set(items.map(item => item.url))
+    const fresh = valid(incoming).filter(item => !known.has(item.url) && known.add(item.url))
+    return fresh.length ? [...items, ...fresh] : items
+  }), [setBookmarks])
+  return { bookmarks, setBookmarks, removeBookmark, resetBookmarks, importBookmarks, bookmarksReady: ready }
 }

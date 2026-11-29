@@ -106,7 +106,7 @@ it('forgets user-domain configuration in a fresh process/service and distinguish
   await fresh.dispose()
 })
 
-it('prepares and validates sixteen tables in one request while keeping the connection transaction atomic', async () => {
+it('prepares and validates sixteen tables in one request while keeping the connection setup atomic', async () => {
   const { service, client, tables } = fixture()
   for (let index = 1; index < 16; index++) tables.push({ ...tables[0], name: `table_${index}` })
   try {
@@ -114,11 +114,13 @@ it('prepares and validates sixteen tables in one request while keeping the conne
     const statements = client.query.mock.calls.map(([sql]) => sql)
     const preparation = statements.filter(sql => sql.includes('CREATE TABLE IF NOT EXISTS vessel_sync."'))
     expect(preparation).toHaveLength(1)
-    expect(preparation[0].match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(16)
+    expect(preparation[0].match(/CREATE TABLE IF NOT EXISTS vessel_sync\."/g)).toHaveLength(16)
     expect(preparation[0].match(/SELECT account_id,device_id,row_key,data,updated_at/g)).toHaveLength(16)
-    expect(statements).toHaveLength(4)
-    expect(statements[0]).toBe('BEGIN')
-    expect(statements.at(-1)).toBe('COMMIT')
+    // Lock, schema, DDL, compatibility checks and COMMIT leave in one batch, so setup costs a single round trip.
+    expect(statements).toHaveLength(1)
+    expect(statements[0].startsWith('BEGIN;')).toBe(true)
+    expect(statements[0].trimEnd().endsWith('COMMIT')).toBe(true)
+    expect(statements[0]).toContain('pg_advisory_xact_lock')
   } finally { await service.dispose() }
 })
 
@@ -166,5 +168,25 @@ it('rolls back live synchronization failures without marking synchronization suc
   await expect(service.syncLocal()).rejects.toThrow('sync failed')
   expect(client.query.mock.calls.at(-1)?.[0]).toBe('ROLLBACK')
   expect(service.status().lastSync).toBeUndefined()
+  await service.dispose()
+})
+
+it('routes the system domain through its SSH tunnel and retries the tunnel after a failure', async () => {
+  const factory = vi.fn()
+  const { client, tables } = fixture()
+  const service = new DatabaseSyncService('/fixture', 'device-one', async () => {}, options => { factory(options); return client as any }, () => tables)
+  const tunnel = vi.fn().mockRejectedValueOnce(new Error('ssh down')).mockResolvedValue({ host: '127.0.0.1', port: 41234 })
+  service.setSystemConfig({ ...config, host: '127.0.0.1', port: 5432, sslmode: 'disable' }, tunnel)
+  await expect(service.connect(undefined, 'system')).rejects.toThrow('ssh down')
+  await service.connect(undefined, 'system')
+  expect(factory).toHaveBeenLastCalledWith(expect.objectContaining({ host: '127.0.0.1', port: 41234, ssl: false, enableChannelBinding: false }))
+  expect(service.status().systemAvailable).toBe(true)
+  await service.dispose()
+})
+
+it('explains an empty database password instead of surfacing the SCRAM internals', async () => {
+  const { service, client } = fixture()
+  client.connect.mockRejectedValueOnce(new Error('SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a string'))
+  await expect(service.connect({ ...config, password: '' })).rejects.toThrow('数据库密码为空')
   await service.dispose()
 })

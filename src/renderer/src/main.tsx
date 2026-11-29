@@ -1,4 +1,5 @@
 import { prepareDataDomainRenderer } from "@/lib/data-domain-renderer"
+import { resolveStartupEntry } from "@/router/startup-entry"
 import { restoreLoginWorkspace } from "@/router/login-workspace-restore"
 import { initializeLayoutPreferences } from "@/features/layout/preferences"
 import { installDataTitleTooltips } from "@/components/ui/data-title-tooltip"
@@ -31,8 +32,8 @@ installDataTitleTooltips()
 
 // A standalone preview must not initialize the full workspace/router module graph.
 const MainApplication = lazy(async () => {
-  await initializeLayoutPreferences()
-  await prepareDataDomainRenderer()
+  const [, status] = await Promise.all([initializeLayoutPreferences(), prepareDataDomainRenderer()])
+  resolveStartupEntry(status)
   await restoreLoginWorkspace()
   const [{ default: router }, { ReadyRouter }] = await Promise.all([import("@/router/index"), import("@/components/app/ready-router")])
   return { default: () => <ReadyRouter router={router} fallback={<BootSplash />} /> }
@@ -45,6 +46,7 @@ const standalonePreview = new URLSearchParams(window.location.search).has("stand
 if (!standalonePreview) document.documentElement.dataset.mainTitlebar = "true"
 
 /** Mirrors the static splash in index.html (styles live there) so the boot → lazy-load handoff doesn't flash. */
+// eslint-disable-next-line react-refresh/only-export-components -- Root entry renders this splash directly.
 function BootSplash() {
   return (
     <div className="boot-splash" role="status" aria-label="正在加载">

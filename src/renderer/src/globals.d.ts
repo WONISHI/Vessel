@@ -97,7 +97,7 @@ interface StorageInfo {
 interface VesselAPI extends LayoutPreferencesAPI, DatabaseSyncAPI, AppUpdateAPI, BrowserProxyAPI, BrowserToolsAPI, SettingsAPI, BrowserExtensionsAPI, TodosAPI, TerminalAPI, FileWatchAPI, NativeMenuAPI {
   getWindowFullscreenState(): Promise<boolean>
   onWindowFullscreenChanged(callback: (fullscreen: boolean) => void): () => void
-  browserFaviconData(id: number, url: string): Promise<string | undefined>
+  browserFaviconData(id: number, url: string, options?: { fresh?: boolean }): Promise<string | undefined>
   browserPageAction(id: number, action: string, point?: { x: number; y: number }): Promise<string | undefined>
   vaultRequest(action: string, data?: Record<string, string>): Promise<any>
   onVaultCandidate(callback: (candidate: { id: string; origin: string; username: string }) => void): () => void
@@ -150,6 +150,7 @@ interface VesselAPI extends LayoutPreferencesAPI, DatabaseSyncAPI, AppUpdateAPI,
   readWorkspaceDirectory: (root: string, directory: string, options?: { includeIgnored?: boolean; hideAttachmentFolders?: boolean; metadata?: boolean }) => Promise<Array<{ name: string; path: string; type: "file" | "directory"; ctime?: number; mtime?: number }>>
   /** 选择文件夹并记录工作区打开信息。 */
   openDirectory: () => Promise<WorkspaceData | null>
+  pickDirectory: () => Promise<{ name: string; path: string } | null>
 
   /** 获取最近打开的工作区。 */
   getRecentWorkspaces: (limit?: number) => Promise<RecentWorkspace[]>
@@ -238,6 +239,7 @@ interface VesselAPI extends LayoutPreferencesAPI, DatabaseSyncAPI, AppUpdateAPI,
   reloadWindow?: () => Promise<void>
   git: typeof import("@preload/apis/git.api").gitAPI
   apiClient: typeof import("@preload/apis/api-client.api").apiClientAPI
+  connections: typeof import("@preload/apis/connections.api").connectionsAPI
 }
 
 declare global {

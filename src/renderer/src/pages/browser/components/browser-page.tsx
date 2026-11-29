@@ -18,6 +18,7 @@ import { BrowserTabs } from "@/pages/browser/components/browser-page/browser-tab
 import { BrowserToolbar } from "@/pages/browser/components/browser-page/browser-toolbar"
 import { BrowserDevtoolsPane } from "@/pages/browser/components/browser-page/browser-devtools-pane"
 import { BrowserFindBar } from "@/pages/browser/components/browser-page/browser-find-bar"
+import { SplitTabPicker } from "@/pages/browser/components/browser-page/split-tab-picker"
 import { BrowserHome } from "@/pages/browser/components/browser-page/browser-home"
 import { BrowserFrozenPage } from "@/pages/browser/components/browser-page/browser-frozen-page"
 import { BrowserStatusLeft } from "@/pages/browser/components/browser-page/browser-status-left"
@@ -25,7 +26,14 @@ import { BrowserStatusLeft } from "@/pages/browser/components/browser-page/brows
 /** Renders the browser page component. */
 export function BrowserPage({ visible = true }: { visible?: boolean }) {
   const b = useBrowserPage(visible)
-  const { router, deviceViewport, setDeviceViewport, toolbarCollapsed, deviceMode, setDeviceMode, findOpen, consoleWidth, setConsoleWidth, consoleHeight, setConsoleHeight, devtoolsOpen, dock, bookmarks, removeBookmark, resetBookmarks, views, tab, navigate, zoom } = b
+  const { router, deviceViewport, setDeviceViewport, toolbarCollapsed, deviceMode, setDeviceMode, findOpen, consoleWidth, setConsoleWidth, consoleHeight, setConsoleHeight, devtoolsOpen, dock, bookmarks, removeBookmark, resetBookmarks, importBookmarks, views, tab, navigate, zoom, split, allTabs, tabs, splitPair, pickSplitTab, closeSplit } = b
+  const activeSide = split ? (tab.id === split.left ? 0 : 1) : -1
+  const mateId = split ? (activeSide === 0 ? split.right : split.left) : undefined
+  // Split panes are separate rounded cards: 6px outer padding and an 8px gap, mirrored by the overlays below.
+  const sideStyle = (side: number): CSSProperties => (side < 0 ? { top: 0, bottom: 0, left: 0, right: 0 } : side === 0 ? { top: 0, bottom: 6, left: 6, right: "calc(50% + 4px)" } : { top: 0, bottom: 6, left: "calc(50% + 4px)", right: 6 })
+  const paneStyle = sideStyle(activeSide)
+  const matePaneStyle = sideStyle(activeSide === 0 ? 1 : 0)
+  const pickerTab = split && splitPair ? tabs.find((item) => item.id === splitPair.right && item.picker) : undefined
 
   return (
     <Layout
@@ -49,6 +57,8 @@ export function BrowserPage({ visible = true }: { visible?: boolean }) {
               onOpenNewTab={(url) => browserTabAction("new", undefined, url)}
               onRemove={removeBookmark}
               onReset={resetBookmarks}
+              onImport={importBookmarks}
+              siteColor={effectiveSiteColor(tab.faviconColor)}
             />}
           </div>
         </div>
@@ -86,6 +96,33 @@ export function BrowserPage({ visible = true }: { visible?: boolean }) {
             <div className="relative h-full min-h-0 min-w-0 flex-1 bg-white">
               <BrowserContextMenu key={tab.id} b={b} visible={visible} />
               <NavigationNotice />
+              <div className={deviceMode && tab.url ? "device-preview-surface absolute inset-0 overflow-auto p-7" : "absolute inset-0"}>
+                <div style={deviceMode && tab.url ? { width: deviceViewport.width + 2, height: deviceViewport.height + 2, margin: "0 auto" } : { width: "100%", height: "100%" }}>
+                  <div
+                    aria-label={deviceMode ? "设备预览边框" : undefined}
+                    style={
+                      deviceMode && tab.url
+                        ? { width: deviceViewport.width, height: deviceViewport.height, boxSizing: "content-box", border: "1px solid #d6d3d1", borderRadius: 4, boxShadow: "0 8px 32px #0000001a, 0 2px 8px #0000000a", background: "white", overflow: "hidden" }
+                        : { width: "100%", height: "100%" }
+                    }
+                  >
+                    <div
+                      aria-label={deviceMode ? "设备预览内容" : undefined}
+                      data-split={split ? "" : undefined}
+                      style={deviceMode && tab.url ? { width: deviceViewport.width, height: deviceViewport.height, transform: `scale(${deviceViewport.scale})`, transformOrigin: "top left", display: "flex" } : { width: "100%", height: "100%", display: "flex" }}
+                    >
+                      <BrowserGuestViews b={b} visible={visible} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+              {split && mateId && !pickerTab && !views.current.has(mateId) && !allTabs.find((item) => item.id === mateId)?.url && <div className="absolute inset-y-0 z-[4]" style={matePaneStyle} onMouseDown={() => b.setActive(mateId)} />}
+              {split && pickerTab && splitPair && (
+                <div className="absolute z-[8] overflow-hidden rounded-lg border border-stone-200 dark:border-white/10" style={sideStyle(1)}>
+                  <SplitTabPicker tabs={tabs.filter((item) => item.id !== splitPair.left && !item.picker)} onPick={pickSplitTab} onNew={() => pickSplitTab()} onClose={closeSplit} />
+                </div>
+              )}
+              <div className={`pointer-events-none absolute [&>*]:pointer-events-auto ${split ? "overflow-hidden rounded-lg" : ""}`} style={paneStyle}>
               {tab.frozen && <BrowserFrozenPage tab={tab} onResume={() => b.setActive(tab.id)} />}
               {tab.devError && <div role="alert" className="absolute inset-x-4 top-4 z-40 max-h-[50%] overflow-auto rounded-lg border border-red-300 bg-background p-4 text-foreground shadow-lg">
                 <div className="flex items-center justify-between gap-3">
@@ -134,26 +171,7 @@ export function BrowserPage({ visible = true }: { visible?: boolean }) {
                   <div className="browser-loading-bar" />
                 </div>
               )}
-              <div className={deviceMode && tab.url ? "device-preview-surface absolute inset-0 overflow-auto p-7" : "absolute inset-0"}>
-                <div style={deviceMode && tab.url ? { width: deviceViewport.width + 2, height: deviceViewport.height + 2, margin: "0 auto" } : { width: "100%", height: "100%" }}>
-                  <div
-                    aria-label={deviceMode ? "设备预览边框" : undefined}
-                    style={
-                      deviceMode && tab.url
-                        ? { width: deviceViewport.width, height: deviceViewport.height, boxSizing: "content-box", border: "1px solid #d6d3d1", borderRadius: 4, boxShadow: "0 8px 32px #0000001a, 0 2px 8px #0000000a", background: "white", overflow: "hidden" }
-                        : { width: "100%", height: "100%" }
-                    }
-                  >
-                    <div
-                      aria-label={deviceMode ? "设备预览内容" : undefined}
-                      style={deviceMode && tab.url ? { width: deviceViewport.width, height: deviceViewport.height, transform: `scale(${deviceViewport.scale})`, transformOrigin: "top left" } : { width: "100%", height: "100%" }}
-                    >
-                      <BrowserGuestViews b={b} visible={visible} />
-                    </div>
-                  </div>
-                </div>
-              </div>
-              {!tab.url && (
+              {!tab.url && !tab.picker && (
                 <BrowserHome b={b} />
               )}
               {tab.error && (
@@ -170,6 +188,7 @@ export function BrowserPage({ visible = true }: { visible?: boolean }) {
                   </button>
                 </div>
               )}
+              </div>
             </div>
           </ResizableSplit>
         </div>

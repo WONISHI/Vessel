@@ -60,8 +60,10 @@ export function useBrowserState(visible: boolean) {
   const devtoolsHost = useRef<HTMLDivElement>(null)
   const activeRef = useRef(active)
   useEffect(() => { activeRef.current = active }, [active])
+  const lastActivation = useRef(0)
   const setActive = useCallback((id: string) => {
     const previous = activeRef.current
+    lastActivation.current = Date.now()
     activeRef.current = id
     const now = Date.now()
     setAllTabs((current) => current.map((item) => item.id === id ? wakeBrowserTab(item, now) : item.id === previous ? { ...item, lastActiveAt: now } : item))
@@ -97,7 +99,7 @@ export function useBrowserState(visible: boolean) {
     setFindText("")
     setDevtoolsOpen(false)
   }
-  const { bookmarks, setBookmarks, removeBookmark, resetBookmarks, bookmarksReady } = useBrowserBookmarks()
+  const { bookmarks, setBookmarks, removeBookmark, resetBookmarks, importBookmarks, bookmarksReady } = useBrowserBookmarks()
   const views = useRef(new Map<string, WebviewTag>())
 
   /** Registers view. */
@@ -106,7 +108,11 @@ export function useBrowserState(visible: boolean) {
     else views.current.delete(id)
   }, [])
   const tab = tabs.find((item) => item.id === active) || tabs[0]
-  useTabFreezing(tab.id, setTabs, views)
+  const [rawSplit, setSplit] = useState<{ left: string; right: string } | null>(null)
+  const splitPair = rawSplit && tabs.some((item) => item.id === rawSplit.left) && tabs.some((item) => item.id === rawSplit.right) ? rawSplit : null
+  const split = splitPair && (tab.id === splitPair.left || tab.id === splitPair.right) ? splitPair : null
+  const splitIds = splitPair ? [splitPair.left, splitPair.right] : []
+  useTabFreezing(tab.id, setTabs, views, splitIds)
 
   /** Returns active page data. */
   const getActivePageData = useCallback(async () => {
@@ -160,7 +166,7 @@ export function useBrowserState(visible: boolean) {
   const lastSavedTabs = useRef("")
   useEffect(() => {
     try {
-      const savedTabs: SavedBrowserTab[] = userWindow.tabs.map((t) => ({
+      const savedTabs: SavedBrowserTab[] = userWindow.tabs.filter((t) => !t.picker).map((t) => ({
         id: t.id,
         url: t.url,
         title: t.title,
@@ -193,7 +199,7 @@ export function useBrowserState(visible: boolean) {
     enterIncognito: async () => { await browserWindows.enterIncognito(apply => transitionPage(() => { apply(); resetWindowControls() }, "browser", { contentReady: true })) },
     closeIncognito: async () => { await browserWindows.closeIncognito(); resetWindowControls() },
     switchUserWindow: () => { void transitionPage(() => { browserWindows.switchUserWindow(); resetWindowControls() }, "browser", { contentReady: true }).catch(console.error) },
-    bookmarksVisible, setBookmarksVisible, router, deviceViewport, setDeviceViewport, toolbarCollapsed, setToolbarCollapsed, deviceMode, setDeviceMode, initialTabsState, tabs, setTabs, findOpen, setFindOpen, matchCase, setMatchCase, findText, setFindText, findResult, setFindResult, findInput, findPosition, setFindPosition, findDrag, consoleWidth, setConsoleWidth, consoleHeight, setConsoleHeight, devtoolsOpen, setDevtoolsOpen, dock, setDock, consoleFont, setConsoleFont, consoleSize, setConsoleSize, consoleLanguage, setConsoleLanguage, devtoolsHost, active, setActive, freezeTab, activatedTabs, input, setInput, searchInput, setSearchInput, bookmarks, setBookmarks, removeBookmark, resetBookmarks, bookmarksReady, views, registerView, tab, getActivePageData, lastSavedTabs }
+    bookmarksVisible, setBookmarksVisible, router, deviceViewport, setDeviceViewport, toolbarCollapsed, setToolbarCollapsed, deviceMode, setDeviceMode, initialTabsState, tabs, setTabs, findOpen, setFindOpen, matchCase, setMatchCase, findText, setFindText, findResult, setFindResult, findInput, findPosition, setFindPosition, findDrag, consoleWidth, setConsoleWidth, consoleHeight, setConsoleHeight, devtoolsOpen, setDevtoolsOpen, dock, setDock, consoleFont, setConsoleFont, consoleSize, setConsoleSize, consoleLanguage, setConsoleLanguage, devtoolsHost, active, setActive, lastActivation, freezeTab, activatedTabs, input, setInput, searchInput, setSearchInput, bookmarks, setBookmarks, removeBookmark, resetBookmarks, importBookmarks, bookmarksReady, views, registerView, tab, split, splitPair, setSplit, getActivePageData, lastSavedTabs }
 }
 
 export type BrowserState = ReturnType<typeof useBrowserState>

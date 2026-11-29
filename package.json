@@ -181,6 +181,7 @@
       "en"
     ],
     "beforePack": "scripts/prepare-package.cjs",
+    "beforeBuild": "scripts/prepare-native-dependencies.cjs",
     "linux": {
       "files": [
         "out/**/*",
@@ -201,6 +202,7 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": [
+      "cpu-features",
       "better-sqlite3",
       "dugite",
       "electron",
@@ -222,8 +224,8 @@
     "dev": "electron-vite dev --watch",
     "dev:main": "electron-vite dev --watch",
     "build": "node scripts/prepare-screenshot-plugin.cjs && npm run typecheck && electron-vite build",
-    "postinstall": "electron-builder install-app-deps && node scripts/prepare-pty.cjs && node scripts/prepare-monaco-locale.cjs && node scripts/prepare-screenshot-plugin.cjs",
-    "rebuild:deps": "electron-builder install-app-deps",
+    "postinstall": "node scripts/prepare-native-dependencies.cjs && electron-builder install-app-deps && node scripts/prepare-pty.cjs && node scripts/prepare-monaco-locale.cjs && node scripts/prepare-screenshot-plugin.cjs",
+    "rebuild:deps": "node scripts/prepare-native-dependencies.cjs && electron-builder install-app-deps",
     "build:unpack": "node scripts/prepare-screenshot-plugin.cjs && npm run build && electron-builder --dir",
     "build:win": "node scripts/prepare-screenshot-plugin.cjs && npm run build && node scripts/build-win.cjs",
     "build:mac": "node scripts/prepare-screenshot-plugin.cjs && electron-vite build && node scripts/build-mac.cjs",
@@ -262,10 +264,12 @@
     "electron-updater": "^6.8.11",
     "fast-average-color": "^9.6.0",
     "hash-wasm": "4.12.0",
+    "mysql2": "3.24.6",
     "node-pty": "^1.1.0",
     "pg": "^8.23.1",
     "qrcode.react": "^4.2.0",
     "react-diff-view": "^3.3.3",
+    "ssh2": "1.17.0",
     "typescript": "^5.9.3",
     "yaml": "^2.9.1",
     "yauzl": "^3.4.0"
@@ -313,6 +317,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
+    "@types/ssh2": "1.15.6",
     "@types/yauzl": "^3.4.0",
     "@uiw/react-codemirror": "^4.25.4",
     "@vessel/image-matting": "workspace:*",

@@ -14,6 +14,7 @@ import type { AppSettings, BackupLogs, BackupStatus, BrowserDevice, BrowserSaved
 import { contextBridge, ipcRenderer, webUtils } from "electron"
 
 import { apiClientAPI } from "@preload/apis/api-client.api"
+import { connectionsAPI } from "@preload/apis/connections.api"
 import { filesAPI } from "@preload/apis/files.api"
 import { gitAPI } from "@preload/apis/git.api"
 
@@ -42,7 +43,7 @@ const vesselAPI = {
     ipcRenderer.on("browser:file-saved", handler)
     return () => ipcRenderer.removeListener("browser:file-saved", handler)
   },
-  browserFaviconData: (id: number, url: string) => ipcRenderer.invoke("browser:favicon-data", id, url),
+  browserFaviconData: (id: number, url: string, options?: { fresh?: boolean }) => ipcRenderer.invoke("browser:favicon-data", id, url, options),
   listBrowserFrames: (id: number) => ipcRenderer.invoke("browser:frames:list", id),
   browserPageAction: (id: number, action: string, point?: { x: number; y: number }) => ipcRenderer.invoke("browser:page-action", id, action, point),
   vaultRequest: (action: string, data?: Record<string, string>) => ipcRenderer.invoke("vault:request", action, data),
@@ -304,6 +305,7 @@ const vesselAPI = {
   ...nativeMenuAPI,
   git: gitAPI,
   apiClient: apiClientAPI,
+  connections: connectionsAPI,
   ...gitAPI,
   ...apiClientAPI
 }

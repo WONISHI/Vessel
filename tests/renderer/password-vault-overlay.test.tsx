@@ -64,3 +64,18 @@ it("keeps the manager open when menu focus returns outside, while allowing expli
   fireEvent.click(screen.getByRole("button", { name: "关闭面板" }))
   expect(screen.queryByRole("dialog")).toBeNull()
 })
+it('closes the consent dialog and its overlay at once so system authentication is never hidden behind it', async () => {
+  let finish: () => void = () => {}
+  const request = vi.fn((action: string) => action === 'import-local'
+    ? new Promise((resolve) => { finish = () => resolve({ initialized: true, unlocked: true, auto: true, source: 'remote' }) })
+    : Promise.resolve(action === 'catalog' ? { items: [], requiresUnlock: false } : { initialized: true, unlocked: true, auto: true, source: 'remote' }))
+  vi.stubGlobal('electronAPI', { vaultRequest: request, onVaultCandidate: () => () => {} })
+  render(<PasswordVault />)
+  act(() => window.dispatchEvent(new Event('vessel-open-password-vault')))
+  fireEvent.click(await screen.findByRole('button', { name: '导入本机账号' }))
+  fireEvent.click(screen.getByRole('button', { name: '验证并导入' }))
+  await waitFor(() => expect(request).toHaveBeenCalledWith('import-local', undefined))
+  expect(screen.queryByText('导入本机账号到当前远程保险库？')).toBeNull()
+  expect(document.querySelector('[data-confirm-overlay]')).toBeNull()
+  await act(async () => { finish() })
+})

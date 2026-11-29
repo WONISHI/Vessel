@@ -61,7 +61,7 @@ export function PageToolsMenu({ browser }: { browser: boolean }) {
     if (opening) return
     setOpening(true)
     try {
-      const target = project || await window.electronAPI.openDirectory()
+      const target = project || await window.electronAPI.pickDirectory()
       if (!target) return
       await openResourceProject(target)
       if (pathname !== "/resources") void navigate("/resources")
@@ -71,7 +71,7 @@ export function PageToolsMenu({ browser }: { browser: boolean }) {
   const requestOpenProject = async (project?: LibraryProject) => {
     if (opening) return
     try {
-      const target = project || await window.electronAPI.openDirectory()
+      const target = project || await window.electronAPI.pickDirectory()
       if (target) requestSwitch(target, () => { void openProject(target) })
     } catch (error) { toast.error(String(error)) }
   }

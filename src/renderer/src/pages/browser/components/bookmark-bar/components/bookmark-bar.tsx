@@ -1,12 +1,12 @@
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { ScrollArea } from "@/components/ui/scroll-area"
+import { BookmarksSheet } from "@/pages/browser/components/bookmark-bar/components/bookmarks-sheet"
+import type { ImportedBookmark } from "@/pages/browser/components/bookmark-bar/components/bookmark-import"
 import { BookmarkIcon } from "@/pages/browser/components/bookmark-bar/components/bookmark-icon"
 import { ChevronsRight, Copy, ExternalLink, RotateCcw, SquarePlus, Trash2 } from "lucide-react"
-import { useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react"
 
 /** Renders the bookmark bar component. */
-export function BookmarkBar({ items, onNavigate, onOpenNewTab, onRemove, onReset }: { items: { url: string; title: string; favicon?: string }[]; onNavigate: (url: string) => void; onOpenNewTab?: (url: string) => void; onRemove?: (url: string) => void; onReset?: () => void }) {
+export function BookmarkBar({ items, onNavigate, onOpenNewTab, onRemove, onReset, onImport, siteColor }: { onImport?: (items: ImportedBookmark[]) => void; siteColor?: string; items: { url: string; title: string; favicon?: string }[]; onNavigate: (url: string) => void; onOpenNewTab?: (url: string) => void; onRemove?: (url: string) => void; onReset?: () => void }) {
   const container = useRef<HTMLDivElement>(null),
     measure = useRef<HTMLDivElement>(null)
   const [count, setCount] = useState(items.length),
@@ -16,11 +16,10 @@ export function BookmarkBar({ items, onNavigate, onOpenNewTab, onRemove, onReset
     const update = () => {
       const width = container.current?.clientWidth ?? 0
       const widths = Array.from(measure.current?.children ?? []).map((node) => node.getBoundingClientRect().width + 8)
-      const total = widths.reduce((sum, value) => sum + value, 0)
       let used = 0,
         visible = 0
       for (const value of widths) {
-        if (used + value > width - 32 - (total > width - 32 ? 32 : 0)) break
+        if (used + value > width - 32 - 36) break
         used += value
         visible++
       }
@@ -58,7 +57,7 @@ export function BookmarkBar({ items, onNavigate, onOpenNewTab, onRemove, onReset
     return (
       <ContextMenu key={item.url}>
         <ContextMenuTrigger asChild>{btn}</ContextMenuTrigger>
-        <ContextMenuContent className="w-44 text-xs">
+        <ContextMenuContent data-browser-site-menu="" style={siteColor ? { "--browser-site-color": siteColor } as CSSProperties : undefined} className="w-44 text-xs">
           <ContextMenuItem onSelect={() => onNavigate(item.url)}>
             <ExternalLink className="mr-2 size-3.5" />
             打开链接
@@ -104,31 +103,16 @@ export function BookmarkBar({ items, onNavigate, onOpenNewTab, onRemove, onReset
         {items.map((item) => button(item, true))}
       </div>
       {items.slice(0, count).map((item) => button(item))}
-      {count < items.length && (
-        <Popover
-          open={open}
-          onOpenChange={setOpen}
-        >
-          <PopoverTrigger asChild>
-            <button
-              className="ml-auto shrink-0"
-              aria-label="其他书签"
-            >
-              <ChevronsRight size={16} />
-            </button>
-          </PopoverTrigger>
-          <PopoverContent
-            align="end"
-            className="z-[250] w-72 p-1"
-          >
-            <ScrollArea className="max-h-80 [&_[data-radix-scroll-area-viewport]]:max-h-80">
-              {items.slice(count).map((item) => (
-                <div key={item.url}>{button(item)}</div>
-              ))}
-            </ScrollArea>
-          </PopoverContent>
-        </Popover>
-      )}
+      <button
+        type="button"
+        className="ml-auto grid size-6 shrink-0 place-items-center rounded text-stone-500 hover:!bg-stone-100 hover:!text-stone-700"
+        aria-label="全部书签"
+        data-title="全部书签"
+        onClick={() => setOpen(true)}
+      >
+        <ChevronsRight size={16} />
+      </button>
+      <BookmarksSheet open={open} onOpenChange={setOpen} items={items} onNavigate={onNavigate} onOpenNewTab={onOpenNewTab} onRemove={onRemove} onImport={onImport} />
     </div>
   )
 }

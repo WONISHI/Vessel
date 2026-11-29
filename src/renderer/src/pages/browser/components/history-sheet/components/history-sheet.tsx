@@ -6,11 +6,12 @@ import { PAGE_SIZE, groupHistory } from "@/pages/browser/components/history-shee
 import { SiteIcon } from "@/pages/browser/components/history-sheet/components/site-icon"
 import type { HistoryEntry } from "@vessel/type"
 import { matchesShortcut } from "@vessel/utils"
-import { Bookmark, ChevronDown, History, Search, Trash2, X } from "lucide-react"
+import { Bookmark, ChevronDown, History, LoaderCircle, Search, Trash2, X } from "lucide-react"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useEffect, useMemo, useRef, useState } from "react"
 
 /** Renders the history sheet component. */
-export function HistorySheet({ open, onOpenChange, entries, error, onDelete, onNavigate }: { open: boolean; onOpenChange: (open: boolean) => void; entries: HistoryEntry[]; error: string; onDelete: (id: number | null) => void; onNavigate: (url: string) => void }) {
+export function HistorySheet({ open, onOpenChange, entries, loading = false, onDelete, onNavigate }: { loading?: boolean; open: boolean; onOpenChange: (open: boolean) => void; entries: HistoryEntry[]; onDelete: (id: number | null) => void; onNavigate: (url: string) => void }) {
   const layout = useDialogLayout(true)
   const [query, setQuery] = useState("")
   const [limit, setLimit] = useState(PAGE_SIZE)
@@ -86,7 +87,7 @@ export function HistorySheet({ open, onOpenChange, entries, error, onDelete, onN
               className="text-green-600"
             />
             <SheetTitle className="text-sm font-semibold">浏览历史</SheetTitle>
-            <span className="rounded-full bg-stone-100 px-1.5 text-[11px] font-semibold text-stone-500">{filteredEntries.length}</span>
+            <span className="rounded-full bg-stone-100 px-1.5 text-[11px] font-semibold text-stone-500">{loading && !entries.length ? <LoaderCircle className="size-3 animate-spin text-green-600" aria-hidden="true" /> : filteredEntries.length}</span>
             <div className="ml-auto flex gap-1">
               <button
                 data-activity-button
@@ -123,19 +124,19 @@ export function HistorySheet({ open, onOpenChange, entries, error, onDelete, onN
             />
           </div>
         </div>
-        {error && (
-          <p
-            role="alert"
-            className="px-3.5 py-2 text-xs text-red-600"
-          >
-            {error}
-          </p>
-        )}
         <ScrollArea
           className="min-h-0 min-w-0 flex-1 py-1 [&_[data-radix-scroll-area-viewport]>div]:!block"
           type="auto"
         >
-          {!groups.length && <p className="p-5 text-center text-xs text-stone-400">{query ? "没有匹配的浏览记录" : "暂无浏览记录"}</p>}
+          {loading && !entries.length && (
+            <div role="status" aria-label="正在加载浏览记录…" className="space-y-1 px-3.5 py-3">
+              <div className="flex items-center gap-2 pb-2 text-[11px] text-stone-400"><LoaderCircle className="size-3.5 animate-spin text-green-600" />正在加载浏览记录…</div>
+              {[72, 58, 84, 64, 76, 52, 80].map((width, index) => (
+                <div key={index} className="flex items-center gap-2.5 py-1.5"><Skeleton className="size-5 shrink-0 rounded-md" /><div className="min-w-0 flex-1 space-y-1.5"><Skeleton className="h-3" style={{ width: `${width}%` }} /><Skeleton className="h-2.5 w-2/5" /></div></div>
+              ))}
+            </div>
+          )}
+          {!groups.length && !(loading && !entries.length) && <p className="p-5 text-center text-xs text-stone-400">{query ? "没有匹配的浏览记录" : "暂无浏览记录"}</p>}
           {groups.map(([label, rows]) => (
             <section key={label}>
               <div className="sticky top-0 z-10 flex items-center gap-2 bg-white px-3.5 pb-1 pt-2 text-[11px] font-semibold text-stone-400">

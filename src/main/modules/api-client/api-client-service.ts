@@ -3,7 +3,7 @@ import { cookieHeaderFor, parseSetCookie } from "@main/modules/api-client/cookie
 import { runApiScript, type ScriptRequest } from "@main/modules/api-client/script-runner"
 import { readFile, stat } from "node:fs/promises"
 import { basename } from "node:path"
-import type { ApiRequestRecord, ApiResponseData, ApiRunResult, ApiSendOptions, ApiTestResult } from "@vessel/type/api-client"
+import type { ApiRequestRecord, ApiResponseData, ApiRunConfig, ApiRunEvent, ApiRunItem, ApiRunResult, ApiSendOptions, ApiTestResult } from "@vessel/type/api-client"
 export type { ApiResponseData, ApiSendOptions, ApiTestResult } from "@vessel/type/api-client"
 
 /** 替换字符串中的 {{variable}} 为对应的值 */
@@ -20,12 +20,15 @@ const parseJson = <T,>(text: string | undefined, fallback: T): T => {
   try { return text ? (JSON.parse(text) as T) : fallback } catch { return fallback }
 }
 
+type ApiRunProgress = DistributiveOmit<ApiRunEvent, "runId">
+type DistributiveOmit<T, K extends keyof any> = T extends unknown ? Omit<T, K> : never
+
 export class ApiClientService {
   /** Initializes the instance and its required dependencies. */
-  constructor(private store: ApiClientStore) {}
+  constructor(private store: ApiClientStore, private operate: <T>(action: () => T) => Promise<T> = action => Promise.resolve().then(action)) {}
 
   /** Sends request. */
-  async sendRequest(options: ApiSendOptions): Promise<ApiResponseData> {
+  async sendRequest(options: ApiSendOptions, cancel?: AbortSignal): Promise<ApiResponseData> {
     const vars = { ...(options.envVariables || {}) }
     const envUpdates: Record<string, string | null> = {}
     const logs: string[] = []
@@ -107,7 +110,7 @@ export class ApiClientService {
     }
 
     if (options.useCookieJar !== false && !hasHeader("Cookie")) {
-      const cookie = cookieHeaderFor(this.store.listCookies(), urlObj)
+      const cookie = cookieHeaderFor(await this.operate(() => this.store.listCookies()), urlObj)
       if (cookie) reqHeaders["Cookie"] = cookie
     }
 
@@ -115,6 +118,7 @@ export class ApiClientService {
     const controller = new AbortController()
     const timeoutMs = options.timeoutMs || 30000
     const timeout = setTimeout(() => controller.abort(), timeoutMs)
+    cancel?.addEventListener("abort", () => controller.abort(), { once: true })
     const finalRequest = { method, url: urlObj.toString(), headers: { ...reqHeaders } }
 
     try {
@@ -125,7 +129,7 @@ export class ApiClientService {
       })
       const cookies = response.headers.getSetCookie?.() ?? []
       if (options.useCookieJar !== false && cookies.length) {
-        this.store.saveCookies(cookies.map((header) => parseSetCookie(header, new URL(response.url || finalRequest.url))).filter((item) => item !== null))
+        await this.operate(() => this.store.saveCookies(cookies.map((header) => parseSetCookie(header, new URL(response.url || finalRequest.url))).filter((item) => item !== null)))
       }
       const contentType = response.headers.get("content-type") || ""
       const binary = BINARY_TYPE.test(contentType)
@@ -144,7 +148,7 @@ export class ApiClientService {
       testResults.push(...tests.tests)
       if (tests.error) testResults.push({ name: "Script Execution", passed: false, error: tests.error })
 
-      this.store.addHistory({
+      await this.operate(() => this.store.addHistory({
         method,
         url: finalRequest.url,
         status: response.status,
@@ -154,7 +158,7 @@ export class ApiClientService {
         requestData: JSON.stringify(options),
         responsePreview: binary ? `[binary ${contentType}]` : textBody.slice(0, 500),
         createdAt: Date.now()
-      })
+      }))
 
       return {
         status: response.status,
@@ -173,14 +177,14 @@ export class ApiClientService {
       }
     } catch (err: any) {
       clearTimeout(timeout)
-      const isAbort = err.name === "AbortError"
+      const isAbort = err.name === "AbortError" && !cancel?.aborted
       const message = isAbort ? `请求超时 (${timeoutMs}ms)` : err.cause?.message ? `${err.message}: ${err.cause.message}` : err.message || String(err)
       return this.failure(options, method, finalRequest.url, message, isAbort ? "Timeout" : "Error", Date.now() - startTime, { testResults, envUpdates, logs, headers: reqHeaders, vars })
     }
   }
 
   /** Builds (and records) a failed response, still running the tests script against it. */
-  private failure(options: ApiSendOptions, method: string, url: string, message: string, statusText: string, durationMs: number, context: { testResults: ApiTestResult[]; envUpdates: Record<string, string | null>; logs: string[]; headers: Record<string, string>; vars?: Record<string, string> }): ApiResponseData {
+  private async failure(options: ApiSendOptions, method: string, url: string, message: string, statusText: string, durationMs: number, context: { testResults: ApiTestResult[]; envUpdates: Record<string, string | null>; logs: string[]; headers: Record<string, string>; vars?: Record<string, string> }): Promise<ApiResponseData> {
     const tests = runApiScript(options.tests || "", {
       vars: context.vars ?? { ...(options.envVariables || {}) },
       envUpdates: context.envUpdates,
@@ -191,51 +195,56 @@ export class ApiClientService {
     context.testResults.push(...tests.tests)
     if (tests.error) context.testResults.push({ name: "Script Execution", passed: false, error: tests.error })
     const sizeBytes = Buffer.byteLength(message, "utf-8")
-    this.store.addHistory({ method, url, status: 0, statusText, durationMs, sizeBytes, requestData: JSON.stringify(options), responsePreview: message, createdAt: Date.now() })
+    await this.operate(() => this.store.addHistory({ method, url, status: 0, statusText, durationMs, sizeBytes, requestData: JSON.stringify(options), responsePreview: message, createdAt: Date.now() }))
     return { status: 0, statusText, headers: {}, cookies: [], durationMs, sizeBytes, body: message, bodyEncoding: "text", contentType: "text/plain", testResults: context.testResults, envUpdates: context.envUpdates, logs: context.logs, request: { method, url, headers: context.headers } }
   }
 
-  /** Requests of a collection and all its sub-folders, in tree order. */
-  private collectRequests(collectionId: string): ApiRequestRecord[] {
-    const collections = this.store.listCollections()
-    const requests = this.store.listRequests()
-    const walk = (id: string): ApiRequestRecord[] => [
-      ...requests.filter((item) => item.collectionId === id),
-      ...collections.filter((item) => item.parentId === id).flatMap((item) => walk(item.id))
-    ]
-    return walk(collectionId)
-  }
-
-  /** 集合批量运行 (Collection Runner)：按树顺序执行，脚本设置的变量在后续请求中生效 */
-  async runCollection(collectionId: string, envVariables: Record<string, string> = {}): Promise<ApiRunResult> {
-    const requests = this.collectRequests(collectionId)
-    const vars = { ...envVariables }
+  /** 批量运行 (Runner)：按所选顺序逐次迭代执行，脚本设置的变量在后续请求中生效，支持取消 */
+  async runBatch(config: ApiRunConfig, signal: AbortSignal, onEvent: (event: ApiRunProgress) => void): Promise<ApiRunResult> {
+    const byId = new Map((await this.operate(() => this.store.listRequests())).map((item) => [item.id, item]))
+    const requests = config.requestIds.map((id) => byId.get(id)).filter((item): item is ApiRequestRecord => !!item)
+    const rows = config.dataset?.length ? config.dataset : Array.from({ length: Math.max(1, Math.min(config.iterations ?? 1, 1000)) }, () => ({}) as Record<string, string>)
+    const total = requests.length * rows.length
+    const base = { ...(config.envVariables || {}) }
     const envUpdates: Record<string, string | null> = {}
-    const results: ApiRunResult["results"] = []
-    for (const req of requests) {
-      const res = await this.sendRequest({
-        method: req.method,
-        url: req.url,
-        headers: parseJson(req.headers, []),
-        params: req.url.includes("?") ? [] : parseJson(req.params, []),
-        bodyType: req.bodyType,
-        bodyContent: req.bodyContent,
-        rawType: req.rawType,
-        authType: req.authType,
-        authConfig: parseJson(req.authConfig, {}),
-        tests: req.tests,
-        preRequestScript: req.preRequest,
-        envVariables: vars
-      })
-      for (const [key, value] of Object.entries(res.envUpdates || {})) {
-        envUpdates[key] = value
-        if (value === null) delete vars[key]
-        else vars[key] = value
+    const results: ApiRunItem[] = []
+    let stopped = false
+    onEvent({ type: "start", total })
+    outer: for (let iteration = 0; iteration < rows.length; iteration++) {
+      const vars = { ...base, ...rows[iteration] }
+      for (const req of requests) {
+        if (signal.aborted) break outer
+        if (results.length && config.delayMs) {
+          await new Promise<void>((resolve) => { const timer = setTimeout(resolve, config.delayMs); signal.addEventListener("abort", () => { clearTimeout(timer); resolve() }, { once: true }) })
+          if (signal.aborted) break outer
+        }
+        const res = await this.sendRequest({
+          method: req.method,
+          url: req.url,
+          headers: parseJson(req.headers, []),
+          params: req.url.includes("?") ? [] : parseJson(req.params, []),
+          bodyType: req.bodyType,
+          bodyContent: req.bodyContent,
+          rawType: req.rawType,
+          authType: req.authType,
+          authConfig: parseJson(req.authConfig, {}),
+          tests: req.tests,
+          preRequestScript: req.preRequest,
+          envVariables: vars
+        }, signal)
+        if (signal.aborted) break outer
+        for (const [key, value] of Object.entries(res.envUpdates || {})) {
+          envUpdates[key] = value
+          if (value === null) { delete vars[key]; delete base[key] } else { vars[key] = value; base[key] = value }
+        }
+        const passed = res.testResults.length === 0 ? res.status >= 200 && res.status < 400 : res.testResults.every((t) => t.passed)
+        const item: ApiRunItem = { iteration: iteration + 1, requestId: req.id, name: req.name, method: req.method, url: res.request?.url ?? req.url, status: res.status, durationMs: res.durationMs, passed, testResults: res.testResults }
+        results.push(item)
+        onEvent({ type: "item", item, done: results.length, total })
+        if (!passed && config.stopOnFailure) { stopped = true; break outer }
       }
-      const passed = res.testResults.length === 0 ? res.status >= 200 && res.status < 400 : res.testResults.every((t) => t.passed)
-      results.push({ name: req.name, url: req.url, status: res.status, durationMs: res.durationMs, passed, testResults: res.testResults })
     }
     const passed = results.filter((item) => item.passed).length
-    return { total: requests.length, passed, failed: results.length - passed, results, envUpdates }
+    return { total, passed, failed: results.length - passed, iterations: rows.length, cancelled: signal.aborted, stopped, results, envUpdates }
   }
 }

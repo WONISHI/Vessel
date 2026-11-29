@@ -10,7 +10,7 @@ import type { BrowserState } from "@/pages/browser/components/browser-page/hooks
 
 /** 页内查找、控制台挂载、导航与标签操作 */
 export function useBrowserActions(state: BrowserState, visible: boolean) {
-  const { tabs, setTabs, setAllTabs, setFindOpen, setFindPosition, setToolbarCollapsed, toolbarCollapsed, findInput, devtoolsOpen, setDevtoolsOpen, dock, consoleFont, consoleSize, consoleLanguage, devtoolsHost, setActive, setInput, setBookmarks, views, tab, input } = state
+  const { tabs, setTabs, setAllTabs, setFindOpen, setFindPosition, setToolbarCollapsed, toolbarCollapsed, findInput, devtoolsOpen, setDevtoolsOpen, dock, consoleFont, consoleSize, consoleLanguage, devtoolsHost, setActive, setInput, setBookmarks, views, tab, input, setSplit, splitPair } = state
 
 
   /** Reloads tab. */
@@ -204,7 +204,7 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
       const url = browserURL(value)
       if (!url) return
       const view = views.current.get(tab.id)
-      update(tab.id, { url, loading: true, error: "" })
+      update(tab.id, { url, loading: true, error: "", picker: undefined })
       setInput(null)
       if (view) void view.loadURL(url).catch((error) => {
         const message = browserNavigationError(error)
@@ -270,6 +270,50 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
     })
     setActive(item.id)
     setInput(null)
+  }
+
+  /** Chrome-style split view: the tab keeps the left pane and a "choose a tab" picker opens on the right. */
+  const splitTab = (targetId: string) => {
+    if (!tabs.some((item) => item.id === targetId)) return
+    const picker: Tab = { ...newTab(), title: "选择标签页", picker: true }
+    setTabs((current) => {
+      const index = current.findIndex((t) => t.id === targetId)
+      if (index < 0) return [...current, picker]
+      const next = [...current]
+      next.splice(index + 1, 0, picker)
+      return next
+    })
+    setSplit({ left: targetId, right: picker.id })
+    setActive(targetId)
+    setActive(picker.id)
+    setInput(null)
+  }
+
+  /** Replaces the picker with an existing tab (moved beside the left one) or with a fresh blank tab. */
+  const pickSplitTab = (chosenId?: string) => {
+    if (!splitPair) return
+    const { left, right } = splitPair
+    const chosen = chosenId ? tabs.find((item) => item.id === chosenId) : newTab()
+    if (!chosen) return
+    setTabs((current) => {
+      const next = current.filter((item) => item.id !== right && item.id !== chosen.id)
+      next.splice(next.findIndex((item) => item.id === left) + 1, 0, chosen)
+      return next
+    })
+    setSplit({ left, right: chosen.id })
+    setActive(chosen.id)
+    setInput(null)
+  }
+
+  /** Ends the split view; an unfilled picker tab is discarded, real tabs stay open. */
+  const closeSplit = () => {
+    const pair = splitPair
+    setSplit(null)
+    if (!pair) return
+    const picker = tabs.find((item) => item.picker && (item.id === pair.left || item.id === pair.right))
+    if (!picker) return
+    setTabs((current) => current.filter((item) => item.id !== picker.id))
+    if (tab.id === picker.id) setActive(pair.left)
   }
 
   /** Toggles pin tab. */
@@ -349,5 +393,5 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
     setBookmarks(current => current.some(item => item.url === tab.url) ? current.filter(item => item.url !== tab.url) : [...current, { url: tab.url, title: tab.title, favicon: tab.favicon }])
   }
 
-  return { inspectPage, searchPage, update, navigate, add, close, closeTabs, addTabRightOf, reloadTab, togglePinTab, closeOtherTabs, closeRightTabs, dragTabId, setDragTabId, reorderTabs, zoom, bookmark }
+  return { inspectPage, searchPage, update, navigate, add, close, closeTabs, addTabRightOf, splitTab, pickSplitTab, closeSplit, reloadTab, togglePinTab, closeOtherTabs, closeRightTabs, dragTabId, setDragTabId, reorderTabs, zoom, bookmark }
 }

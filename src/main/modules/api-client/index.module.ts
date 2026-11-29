@@ -1,8 +1,8 @@
-import { assertDataClient, runDataOperation } from "@main/database/data-domain"
+import { assertDataClient, runDataOperation, withDataDomainLease } from "@main/database/data-domain"
 import { ApiClientService, type ApiSendOptions } from "@main/modules/api-client/api-client-service"
 import { ApiClientStore } from "@main/modules/api-client/store"
 import { BaseModule } from "@main/modules/base/index"
-import type { ApiImportPayload, ApiOrderItem } from "@vessel/type/api-client"
+import type { ApiImportPayload, ApiOrderItem, ApiRunConfig } from "@vessel/type/api-client"
 import { BrowserWindow, app, dialog, ipcMain } from "electron"
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
@@ -15,7 +15,8 @@ export class ApiClientModule extends BaseModule {
   protected onActivate(): void {
     const dbPath = join(app.getPath("userData"), "api_client.sqlite")
     const store = (this.store = new ApiClientStore(dbPath))
-    const service = new ApiClientService(store)
+    const service = new ApiClientService(store, action => runDataOperation(["api_client.sqlite"], action))
+    const runs = new Map<string, AbortController>()
 
     const handlers: Record<string, (_event: Electron.IpcMainInvokeEvent, ...args: any[]) => any> = {
       // 网络请求与断言
@@ -24,7 +25,16 @@ export class ApiClientModule extends BaseModule {
       "api-client:send": (_e, options: ApiSendOptions) => service.sendRequest(options),
 
       /** Performs the "api client:runner:run" operation. */
-      "api-client:runner:run": (_e, collectionId: string, envVars?: Record<string, string>) => service.runCollection(collectionId, envVars),
+      "api-client:runner:run": async (e, runId: string, config: ApiRunConfig) => {
+        const controller = new AbortController()
+        runs.set(runId, controller)
+        try {
+          return await service.runBatch(config, controller.signal, (event) => { if (!e.sender.isDestroyed()) e.sender.send("api-client:runner:event", { ...event, runId }) })
+        } finally {
+          runs.delete(runId)
+        }
+      },
+      "api-client:runner:cancel": (_e, runId: string) => { runs.get(runId)?.abort() },
 
       // 集合 Collections
 
@@ -88,6 +98,9 @@ export class ApiClientModule extends BaseModule {
 
       // 环境变量 Environments
 
+      /** Everything the page needs on open, read in ONE database operation instead of four queued ones. */
+      "api-client:bootstrap": () => ({ collections: store.listCollections(), requests: store.listRequests(), history: store.listHistory(200), environments: store.listEnvironments() }),
+
       /** Performs the "api client:environments:list" operation. */
       "api-client:environments:list": () => store.listEnvironments(),
 
@@ -103,9 +116,16 @@ export class ApiClientModule extends BaseModule {
 
     for (const [channel, handler] of Object.entries(handlers)) {
       ipcMain.handle(channel, (event, ...args) => {
-        if (channel === "api-client:pick-file" || channel === "api-client:save-file") return handler(event, ...args)
+        if (channel === "api-client:pick-file" || channel === "api-client:save-file" || channel === "api-client:runner:cancel") return handler(event, ...args)
         assertDataClient(event?.sender?.id)
-        return runDataOperation(["api_client.sqlite"], () => handler(event, ...args))
+        if (channel === 'api-client:send' || channel === 'api-client:runner:run') return withDataDomainLease(() => handler(event, ...args))
+        const readTables = ({
+          'api-client:collections:list': ['api_collections'], 'api-client:requests:list': ['api_requests'],
+          'api-client:history:list': ['api_history'], 'api-client:environments:list': ['api_environments'],
+          'api-client:cookies:list': ['api_cookies'],
+          'api-client:bootstrap': ['api_collections', 'api_requests', 'api_history', 'api_environments']
+        } as Record<string, string[]>)[channel]
+        return runDataOperation(["api_client.sqlite"], () => handler(event, ...args), readTables ? { readTables: { 'api_client.sqlite': readTables } } : undefined)
       })
       this.channels.push(channel)
     }

@@ -21,7 +21,10 @@ export function TransitPanel() {
   const [statusVisible, setStatusVisible] = useState(() => localStorage.getItem("vessel-transit-status-visible") !== "false")
   const { items, selected } = useTransit()
   const index = items.findIndex((i) => i.id === selected)
-  const item = items[index]
+  const [lastItem, setLastItem] = useState(items[index])
+  if (items[index] && items[index].id !== lastItem?.id) setLastItem(items[index])
+  const open = !!items[index]
+  const item = items[index] ?? lastItem
   const pageStart = Math.floor(Math.max(0, index) / 4) * 4
   const visibleItems = items.slice(pageStart, pageStart + 4)
   const [width, setWidth] = useState(() => Math.max(320, Math.min(900, Number(localStorage.getItem("vessel-transit-width")) || 420)))
@@ -154,7 +157,7 @@ export function TransitPanel() {
   return (
     <Sheet
       modal={false}
-      open={!!item}
+      open={open}
       onOpenChange={(open) => {
         if (!open) selectTransit(null)
       }}
@@ -163,11 +166,11 @@ export function TransitPanel() {
         data-transit-container
         showOverlay={false}
         showCloseButton={false}
-        side="right"
+        side={dock === "floating" ? "right" : dock}
         onInteractOutside={(e) => e.preventDefault()}
         onOpenAutoFocus={(e) => e.preventDefault()}
         style={{ left: activityCollapsed ? 0 : 52, width: activityCollapsed ? "100vw" : "calc(100vw - 52px)", top: 0, height: "100dvh" }}
-        className="z-[240] pointer-events-none [&_.vessel-panel-separator]:pointer-events-auto !max-w-none border-0 bg-transparent p-0 shadow-none"
+        className={`z-[240] pointer-events-none [&_.vessel-panel-separator]:pointer-events-auto !max-w-none border-0 bg-transparent p-0 shadow-none${dock === "floating" ? " data-[state=closed]:![--tw-exit-translate-x:0] data-[state=closed]:![--tw-exit-translate-y:0] data-[state=open]:![--tw-enter-translate-x:0] data-[state=open]:![--tw-enter-translate-y:0] data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95" : ""}`}
       >
         {/* Keep the preview at the same DOM location across dock/fullscreen changes. */}
         <div

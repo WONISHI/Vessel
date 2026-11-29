@@ -10,7 +10,8 @@ import { toast } from "@/components/ui/sonner"
 import { StatusBar } from "@/components/ui/status-bar"
 import { ApiSidebar } from "@/pages/postman/components/api-sidebar"
 import { ApiHelpDialog } from "@/pages/postman/components/api-help-dialog"
-import { CodeDialog, CookiesDialog, EnvironmentDialog, ImportDialog, RunnerDialog, SaveRequestDialog } from "@/pages/postman/components/api-dialogs"
+import { CodeDialog, CookiesDialog, EnvironmentDialog, ImportDialog, SaveRequestDialog } from "@/pages/postman/components/api-dialogs"
+import { RunnerDialog } from "@/pages/postman/components/runner-dialog"
 import { RequestEditor } from "@/pages/postman/components/request-editor"
 import { RequestTabs } from "@/pages/postman/components/request-tabs"
 import { ResponsePanel } from "@/pages/postman/components/response-panel"
@@ -92,6 +93,7 @@ export default function PostmanPage() {
   const [history, setHistory] = useState<ApiHistoryRecord[]>([])
   const [environments, setEnvironments] = useState<ApiEnvironmentRecord[]>([])
   const [activeEnvId, setActiveEnvId] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
   const [initial] = useState(loadTabs)
   const [tabs, setTabs] = useState<RequestTab[]>(initial.tabs)
   const [activeId, setActiveId] = useState(initial.activeId)
@@ -100,7 +102,7 @@ export default function PostmanPage() {
   const [importOpen, setImportOpen] = useState(false)
   const [codeOpen, setCodeOpen] = useState(false)
   const [cookiesOpen, setCookiesOpen] = useState(false)
-  const [runner, setRunner] = useState<{ name: string; result: ApiRunResult | null } | null>(null)
+  const [runner, setRunner] = useState<ApiCollectionRecord | null>(null)
   const [closing, setClosing] = useState<string[] | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
   const tabsRef = useRef(tabs)
@@ -111,7 +113,7 @@ export default function PostmanPage() {
   /** Loads data. */
   const loadData = useCallback(async () => {
     try {
-      const [colls, reqs, hist, envs] = await Promise.all([api.listCollections(), api.listRequests(), api.listHistory(200), api.listEnvironments()])
+      const { collections: colls, requests: reqs, history: hist, environments: envs } = await api.bootstrap()
       setCollections(colls)
       setRequests(reqs)
       setHistory(hist)
@@ -119,6 +121,8 @@ export default function PostmanPage() {
       setActiveEnvId(envs.find((e) => e.isActive)?.id ?? null)
     } catch (e) {
       toast.error(`加载数据失败: ${errorText(e)}`)
+    } finally {
+      setLoading(false)
     }
   }, [api])
 
@@ -246,17 +250,9 @@ export default function PostmanPage() {
     }
   }
 
-  const runCollection = async (collection: ApiCollectionRecord) => {
-    setRunner({ name: collection.name, result: null })
-    try {
-      const result = await api.runCollection(collection.id, vars)
-      setRunner({ name: collection.name, result })
-      await persistEnvUpdates(result.envUpdates)
-      setHistory(await api.listHistory(200))
-    } catch (error) {
-      setRunner(null)
-      toast.error(`批量运行失败: ${errorText(error)}`)
-    }
+  const finishRun = (result: ApiRunResult) => {
+    void persistEnvUpdates(result.envUpdates)
+    void api.listHistory(200).then(setHistory)
   }
 
   const exportCollection = async (collection: ApiCollectionRecord) => {
@@ -328,6 +324,7 @@ export default function PostmanPage() {
         <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1 overflow-hidden">
           <ResizablePanel id="api-sidebar" defaultSize="22%" minSize="200px" maxSize="40%">
             <ApiSidebar
+              loading={loading}
               tab={sidebarTab}
               onTabChange={setSidebarTab}
               collections={collections}
@@ -342,7 +339,7 @@ export default function PostmanPage() {
               onNewRequest={(collectionId) => newTab(collectionId)}
               onOpenHistory={(entry) => addTab(createTab(draftFromHistory(entry)))}
               onHistoryChange={setHistory}
-              onRunCollection={(collection) => void runCollection(collection)}
+              onRunCollection={setRunner}
               onExportCollection={(collection) => void exportCollection(collection)}
               onImport={() => setImportOpen(true)}
               onRequestRenamed={(id, name) => setTabs((current) => current.map((tab) => (tab.draft.savedId === id ? { ...tab, draft: { ...tab.draft, name }, saved: JSON.stringify({ ...JSON.parse(tab.saved), name }) } : tab)))}
@@ -425,7 +422,7 @@ export default function PostmanPage() {
         {codeOpen && <CodeDialog draft={activeTab.draft} vars={vars} onClose={() => setCodeOpen(false)} />}
         {cookiesOpen && <CookiesDialog onClose={() => setCookiesOpen(false)} />}
         {helpOpen && <ApiHelpDialog onClose={() => setHelpOpen(false)} />}
-        {runner && <RunnerDialog name={runner.name} result={runner.result} onClose={() => setRunner(null)} />}
+        {runner && <RunnerDialog collection={runner} collections={collections} requests={requests} envName={activeEnv?.name} envVariables={vars} onFinished={finishRun} onClose={() => setRunner(null)} />}
         <ConfirmDialog
           activityBarAccessible
           open={!!closing}

@@ -25,3 +25,11 @@ it('retains the normal-window painted-icon fast path and rejects non-image respo
   expect(await readBrowserFaviconData(host, { session: { fetch: own } } as any, 'file:///private/file', true)).toBeUndefined()
   expect(own).not.toHaveBeenCalled()
 })
+
+it('skips the tab-strip screenshot and reads the original icon when a retry asks for fresh data', async () => {
+  const capturePage = vi.fn()
+  const host = { session: { fetch: vi.fn().mockResolvedValue(new Response('png', { headers: { 'content-type': 'image/png' } })) }, executeJavaScript: vi.fn(), capturePage } as any
+  expect(await readBrowserFaviconData(host, { session: host.session } as any, 'https://normal.test/icon.png', false, true)).toBe(`data:image/png;base64,${Buffer.from('png').toString('base64')}`)
+  expect(capturePage).not.toHaveBeenCalled()
+  expect(host.executeJavaScript).not.toHaveBeenCalled()
+})

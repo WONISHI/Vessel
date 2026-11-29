@@ -14,7 +14,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 const siteIconColors = new Map<string, string>()
 
 /** Renders the guest component. */
-export const Guest = memo(function Guest({ tab, partition, visible, register, update }: { partition?: string; tab: Tab; visible: boolean; register: (id: string, view: WebviewTag | null) => void; update: (id: string, patch: Partial<Tab>) => void }) {
+export const Guest = memo(function Guest({ tab, partition, visible, register, update, onFocus, paneActive, splitSide }: { splitSide?: "left" | "right"; paneActive?: boolean; partition?: string; tab: Tab; visible: boolean; register: (id: string, view: WebviewTag | null) => void; update: (id: string, patch: Partial<Tab>) => void; onFocus?: (id: string) => void }) {
   const dark = useDarkAppearance()
   const ref = useRef<WebviewTag | null>(null)
   const [documentReady, setDocumentReady] = useState(0)
@@ -22,6 +22,15 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
   const [loadedFavicon, setLoadedFavicon] = useState<string>()
   const updateRef = useRef(update)
   useLayoutEffect(() => { updateRef.current = update }, [update])
+  const focusRef = useRef(onFocus)
+  useLayoutEffect(() => { focusRef.current = onFocus }, [onFocus])
+  useEffect(() => {
+    const view = ref.current
+    if (!view) return
+    const focus = () => focusRef.current?.(tab.id)
+    view.addEventListener("focus", focus)
+    return () => view.removeEventListener("focus", focus)
+  }, [tab.id])
   useEffect(() => {
     const loaded = (event: Event) => {
       const source = (event as CustomEvent<string>).detail
@@ -69,16 +78,23 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
       apply(savedColor())
     }
     if (source && window.electronAPI?.browserFaviconData && !siteIconColors.has(key)) {
-      const id = withGuest(view, guest => guest.getWebContentsId())
+      // Alternate between the announced icon and /favicon.ico across retries, and keep retrying with backoff.
+      const candidates = [...new Set([source, fallback].filter((value): value is string => !!value))]
+      const delays = [150, 500, 1500, 4000, 8000]
       const sample = async (attempt: number) => {
-        if (cancelled || id === undefined) return
-        const data = await window.electronAPI.browserFaviconData(id, source!).catch(() => undefined)
-        const color = await faviconColor(data)
         if (cancelled) return
+        const id = withGuest(view, guest => guest.getWebContentsId())
+        let color = DEFAULT_SITE_COLOR
+        let data: string | undefined
+        if (id !== undefined) {
+          data = await window.electronAPI.browserFaviconData(id, candidates[attempt % candidates.length], ...(attempt > 0 ? [{ fresh: true }] as const : [])).catch(() => undefined)
+          color = await faviconColor(data)
+          if (cancelled) return
+        }
         resolved(color)
         // The icon can be announced before its first paint/cache entry is ready.
         // Retry locally instead of requiring the user to reload the whole page.
-        if (color === DEFAULT_SITE_COLOR && attempt < 3) retryTimer = setTimeout(() => void sample(attempt + 1), [150, 500, 1500][attempt])
+        if (color === DEFAULT_SITE_COLOR && (!data || attempt === 0) && attempt < delays.length) retryTimer = setTimeout(() => void sample(attempt + 1), delays[attempt])
       }
       void sample(0)
     }
@@ -277,8 +293,10 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
         [register, tab.id]
       )}
       src={initialURL}
+      data-pane-active={paneActive ? "" : undefined}
+      data-split-side={splitSide}
       {...initialAttributes}
-      style={{ width: "100%", height: "100%", display: visible ? "flex" : "none" }}
+      style={{ flex: "1 1 0", minWidth: 0, height: "100%", display: visible ? "flex" : "none" }}
     />
   )
 })

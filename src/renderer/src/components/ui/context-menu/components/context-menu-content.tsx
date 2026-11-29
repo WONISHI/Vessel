@@ -8,7 +8,7 @@ export const ContextMenuContent = React.forwardRef<React.ElementRef<typeof Primi
     <Primitive.Content
       data-radix-context-menu-content=""
       ref={ref}
-      className={cn("z-[250] min-w-44 overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-md", className)}
+      className={cn("z-[250] min-w-44 overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-md dark:shadow-[0_12px_40px_rgba(0,0,0,0.7),0_2px_10px_rgba(0,0,0,0.5),0_0_0_1px_rgba(255,255,255,0.06)]", className)}
       {...props}
     />
   </Primitive.Portal>

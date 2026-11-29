@@ -302,16 +302,16 @@ export class ApiClientStore {
 
   // --- Cookies ---
 
-  /** Lists cookies, dropping expired ones. */
+  /** Lists unexpired cookies without turning a read into a write. */
   listCookies(): ApiCookieRecord[] {
-    this.db.prepare("DELETE FROM api_cookies WHERE expires IS NOT NULL AND expires <= ?").run(Date.now())
-    const rows = this.db.prepare("SELECT domain, path, name, value, expires, secure, http_only as httpOnly FROM api_cookies ORDER BY domain ASC, name ASC").all() as (Omit<ApiCookieRecord, "secure" | "httpOnly"> & { secure: number; httpOnly: number })[]
+    const rows = this.db.prepare("SELECT domain, path, name, value, expires, secure, http_only as httpOnly FROM api_cookies WHERE expires IS NULL OR expires > ? ORDER BY domain ASC, name ASC").all(Date.now()) as (Omit<ApiCookieRecord, "secure" | "httpOnly"> & { secure: number; httpOnly: number })[]
     return rows.map((row) => ({ ...row, secure: !!row.secure, httpOnly: !!row.httpOnly }))
   }
 
   /** Upserts cookies; an already-expired cookie deletes its stored counterpart. */
   saveCookies(cookies: ApiCookieRecord[]): void {
     this.db.transaction(() => {
+      this.db.prepare("DELETE FROM api_cookies WHERE expires IS NOT NULL AND expires <= ?").run(Date.now())
       for (const cookie of cookies) {
         if (cookie.expires !== null && cookie.expires <= Date.now()) {
           this.db.prepare("DELETE FROM api_cookies WHERE domain = ? AND path = ? AND name = ?").run(cookie.domain, cookie.path, cookie.name)
