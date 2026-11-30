@@ -22,6 +22,11 @@ import { gitAPI } from "@preload/apis/git.api"
 const api = {}
 
 const vesselAPI = {
+  /** Device-local state kept by the main process (a file in userData), independent of the active data domain. */
+  localState: {
+    get: <T,>(key: string): Promise<T | null> => ipcRenderer.invoke('local-state:get', key),
+    set: (key: string, value: unknown): Promise<void> => ipcRenderer.invoke('local-state:set', key, value)
+  },
   layoutPreferences: {
     get: (legacy?: Partial<LayoutPreferences>): Promise<LayoutPreferences> => ipcRenderer.invoke('layout-preferences:get', legacy),
     set: (patch: Partial<LayoutPreferences>): Promise<LayoutPreferences> => ipcRenderer.invoke('layout-preferences:set', patch),

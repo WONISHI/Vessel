@@ -17,6 +17,24 @@ it('isolates remote UI caches without modifying persistent local caches', async 
   expect(native.getItem('app_current_workspace')).toBe('local workspace')
   expect(ready).toHaveBeenCalledOnce()
 })
+it('restores the browser tabs from the remote state and saves later changes back to it', async () => {
+  vi.useFakeTimers()
+  const getAppState = vi.fn(async (key: string) => (key === 'browser-tabs' ? '[{"id":"a"}]' : key === 'browser-active-tab' ? 'a' : null))
+  const setAppState = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('electronAPI', { databaseSync: { status: async () => ({ source: 'remote' }), ready: vi.fn().mockResolvedValue(undefined) }, getAppState, setAppState })
+  try {
+    await prepareDataDomainRenderer()
+    expect(localStorage.getItem('browser-tabs')).toBe('[{"id":"a"}]')
+    expect(localStorage.getItem('browser-active-tab')).toBe('a')
+    expect(setAppState).not.toHaveBeenCalled()
+    localStorage.setItem('browser-tabs', '[{"id":"b"}]')
+    localStorage.setItem('browser-tabs', '[{"id":"c"}]')
+    localStorage.setItem('unrelated-cache', 'x')
+    await vi.advanceTimersByTimeAsync(600)
+    expect(setAppState).toHaveBeenCalledOnce()
+    expect(setAppState).toHaveBeenCalledWith('browser-tabs', '[{"id":"c"}]')
+  } finally { vi.useRealTimers() }
+})
 it('uses original browser storage when logged out', async () => {
   const native = window.localStorage
   native.setItem('app_current_workspace', 'local workspace')

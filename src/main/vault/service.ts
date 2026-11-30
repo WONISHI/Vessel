@@ -20,11 +20,43 @@ const storage = () => activeStorage ??= new LocalVaultStorage(app.getPath('userD
 const guests = new Map<number, { guest: WebContents; host: WebContents }>()
 const candidates = new Map<string, { entry: Entry; guest: WebContents; expires: number }>()
 const reveals = new WeakMap<WebContents, { id: string; expires: number; generation: number }>()
+type Suggestion = { id: string; username: string }
+let suggestionRevision = 0
+const suggestionCache = new Map<string, { expires: number; items: Suggestion[] }>()
+const suggestionRequests = new Map<string, Promise<Suggestion[]>>()
+function invalidateSuggestions() {
+  suggestionRevision++
+  suggestionCache.clear(); suggestionRequests.clear()
+  for (const { guest } of guests.values()) {
+    try { if (!guest.isDestroyed()) guest.send('vault:suggestions-changed') } catch { /* Navigation may destroy the frame during notification. */ }
+  }
+}
+/** Cache usernames only. Password fills still read and authorize against the current vault. */
+function suggestAccounts(origin: string): Promise<Suggestion[]> {
+  const cached = suggestionCache.get(origin)
+  if (cached && cached.expires > Date.now()) return Promise.resolve(cached.items)
+  const pending = suggestionRequests.get(origin)
+  if (pending) return pending
+  const revision = suggestionRevision
+  const request = vaultTask(async () => {
+    await load()
+    if (!document?.auto) return []
+    await ensureAuto()
+    if (revision !== suggestionRevision || !key) return []
+    const items = entries(key).filter(entry => entry.kind !== 'git' && entry.origin === origin).map(({ id, username }) => ({ id, username }))
+    if (suggestionCache.size >= 64) suggestionCache.delete(suggestionCache.keys().next().value!)
+    suggestionCache.set(origin, { items, expires: Date.now() + 15000 })
+    return items
+  }).catch(() => []).finally(() => { if (suggestionRequests.get(origin) === request) suggestionRequests.delete(origin) })
+  suggestionRequests.set(origin, request)
+  return request
+}
 function requireSystem() {
   if (!safeStorage.isEncryptionAvailable() || (process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text")) throw new Error("系统安全密钥存储不可用，已拒绝保存密码")
 }
 export function lockVault() {
   generation++; key?.fill(0); key = undefined; candidates.clear(); clearTimeout(idle)
+  invalidateSuggestions()
   try { clearVaultClipboardSecret() } catch { console.warn('无法清除保险库剪贴板，已清除内存密钥') }
 }
 function touch() { clearTimeout(idle); idle = setTimeout(lockVault, 5 * 60 * 1000); idle.unref() }
@@ -68,6 +100,7 @@ async function persist(next: Document) {
   }
   await storage().write(next)
   document = next
+  invalidateSuggestions()
 }
 function entries(k: Buffer) { return document!.records.map((record) => JSON.parse(unseal(k, record.data, `${aad}:${record.id}`)) as Entry) }
 function denied(k: Buffer): string[] { return JSON.parse(unseal(k, document!.never, `${aad}:never`)) }
@@ -90,16 +123,17 @@ export function attachVaultGuest(guest: WebContents, host: WebContents) {
   guests.set(guest.id, { guest, host })
   guest.once("destroyed", () => { guests.delete(guest.id); for (const [id, c] of candidates) if (c.guest === guest) candidates.delete(id) })
   // Autofill suggestions: usernames only; the password is sent to the page solely after the user clicks a suggestion.
-  guest.ipc.handle("vault:suggest", async (event) => vaultTask(async () => {
+  guest.ipc.handle("vault:suggest", async (event) => {
     if (guests.get(guest.id)?.guest !== guest || event.senderFrame !== guest.mainFrame) return []
     try {
       const origin = credentialOrigin(guest.getURL())
-      await load()
-      if (!document?.auto) return []
-      await ensureAuto()
-      return key ? entries(key).filter((entry) => entry.kind !== "git" && entry.origin === origin).map(({ id, username }) => ({ id, username })) : []
+      if (storageSwitching) return []
+      const revision = suggestionRevision
+      const items = await suggestAccounts(origin)
+      if (revision !== suggestionRevision || guest.isDestroyed() || event.senderFrame !== guest.mainFrame || credentialOrigin(guest.getURL()) !== origin) return []
+      return items
     } catch { return [] }
-  }).catch(() => []))
+  })
   guest.ipc.on("vault:use", async (event, id: unknown) => vaultTask(async () => {
     if (guests.get(guest.id)?.guest !== guest || event.senderFrame !== guest.mainFrame || typeof id !== "string") return
     try {

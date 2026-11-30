@@ -276,7 +276,7 @@ it("does not let a late transition capture hide the restored console", async () 
 })
 
 
-it("keeps the live console until a nonempty preview has been displayed", async () => {
+it("briefly waits for a nonempty preview while giving overlapping menus a bounded handoff", async () => {
   vi.useFakeTimers()
   try {
     const host = Object.assign(new EventEmitter(), { ipc: { handle: (name: string, handler: (...args: any[]) => any) => mock.handlers.set(name, handler) }, isDestroyed: () => false, send: vi.fn() })
@@ -296,7 +296,7 @@ it("keeps the live console until a nonempty preview has been displayed", async (
     await vi.advanceTimersByTimeAsync(250)
     expect(host.send).toHaveBeenCalledWith("browser:devtools-preview", expect.objectContaining({ id: 7, image: "data:image/png;base64,console" }))
     expect(mock.panel.webContents.capturePage).toHaveBeenLastCalledWith(undefined, { stayHidden: true, stayAwake: true })
-    expect(mock.panel.getVisible()).toBe(true)
+    expect(mock.panel.getVisible()).toBe(false)
     acknowledgePreview(host)
     expect(mock.panel.getVisible()).toBe(false)
     await vi.advanceTimersByTimeAsync(250)
@@ -384,7 +384,7 @@ it("does not hide the native view until the current image is acknowledged and ig
   sync({}, null)
 })
 
-it('keeps painting through blank captures and retains its valid preview when hidden captures turn white', async () => {
+it('bounds the live-view handoff for blank captures so menus remain accessible, retaining valid previews', async () => {
   vi.useFakeTimers()
   const host = Object.assign(new EventEmitter(), { ipc: { handle: (name: string, handler: (...args: any[]) => any) => mock.handlers.set(name, handler) }, isDestroyed: () => false, send: vi.fn() })
   mock.guest = Object.assign(new EventEmitter(), { id: 7, hostWebContents: host, session: {}, isDestroyed: () => false, closeDevTools: vi.fn(), setDevToolsWebContents: vi.fn(), openDevTools: vi.fn() })
@@ -401,7 +401,7 @@ it('keeps painting through blank captures and retains its valid preview when hid
     expect(mock.panel.getVisible()).toBe(true)
     expect(host.send).not.toHaveBeenCalledWith('browser:devtools-preview', expect.objectContaining({ image: 'blank' }))
     await vi.advanceTimersByTimeAsync(250)
-    expect(mock.panel.getVisible()).toBe(true)
+    expect(mock.panel.getVisible()).toBe(false)
     acknowledgePreview(host)
     expect(mock.panel.getVisible()).toBe(false)
     host.send.mockClear()

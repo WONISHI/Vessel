@@ -70,6 +70,7 @@ export function registerBrowserDevtools(host: WebContents) {
     if (token !== pendingPreviewToken || !previewOccluded || previewBounds !== appliedBounds || transitionToken !== undefined || !panel || panel.webContents.isDestroyed()) return
     pendingPreviewToken = undefined
     previewCapturePending = false
+    clearTimeout(previewHideTimer)
     panel.setVisible(false)
   })
   let previewRevision = 0
@@ -77,6 +78,7 @@ export function registerBrowserDevtools(host: WebContents) {
   let previewBounds = ""
   let previewCapturePending = false
   let previewTimer: ReturnType<typeof setTimeout> | undefined
+  let previewHideTimer: ReturnType<typeof setTimeout> | undefined
   let appliedKey = ""
   let appliedBounds = ""
   let appliedVisible: boolean | undefined
@@ -103,6 +105,7 @@ export function registerBrowserDevtools(host: WebContents) {
     previewRevision++
     pendingPreviewToken = undefined
     clearTimeout(previewTimer)
+    clearTimeout(previewHideTimer)
     previewOccluded = false
     previewBounds = ""
     previewCapturePending = false
@@ -273,6 +276,7 @@ export function registerBrowserDevtools(host: WebContents) {
       previewBounds = appliedBounds
       const revision = ++previewRevision
       clearTimeout(previewTimer)
+      clearTimeout(previewHideTimer)
       if (occluded) {
         const capturedPanel = panel
         const capturedBounds = appliedBounds
@@ -290,6 +294,12 @@ export function registerBrowserDevtools(host: WebContents) {
           }
         }
         const current = () => revision === previewRevision && capturedBounds === appliedBounds && !host.isDestroyed() && panel === capturedPanel && !capturedPanel.webContents.isDestroyed()
+        // A white/slow capture or missing renderer acknowledgement must never
+        // leave the native surface above an interactive menu indefinitely.
+        previewHideTimer = setTimeout(() => {
+          if (current() && previewOccluded && transitionToken === undefined) capturedPanel.setVisible(false)
+        }, 160)
+        previewHideTimer.unref()
         const capture = async () => {
           if (!current()) return
           try {

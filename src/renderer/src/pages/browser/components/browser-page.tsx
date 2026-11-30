@@ -26,7 +26,7 @@ import { BrowserStatusLeft } from "@/pages/browser/components/browser-page/brows
 /** Renders the browser page component. */
 export function BrowserPage({ visible = true }: { visible?: boolean }) {
   const b = useBrowserPage(visible)
-  const { router, deviceViewport, setDeviceViewport, toolbarCollapsed, deviceMode, setDeviceMode, findOpen, consoleWidth, setConsoleWidth, consoleHeight, setConsoleHeight, devtoolsOpen, dock, bookmarks, removeBookmark, resetBookmarks, importBookmarks, views, tab, navigate, zoom, split, allTabs, tabs, splitPair, pickSplitTab, closeSplit } = b
+  const { router, deviceViewport, setDeviceViewport, toolbarCollapsed, deviceMode, setDeviceMode, findOpen, consoleWidth, setConsoleWidth, consoleHeight, setConsoleHeight, devtoolsOpen, dock, bookmarks, removeBookmark, resetBookmarks, importBookmarks, bookmarkLayout, editBookmarkLayout, views, tab, navigate, zoom, split, allTabs, tabs, splitPair, pickSplitTab, closeSplit } = b
   const activeSide = split ? (tab.id === split.left ? 0 : 1) : -1
   const mateId = split ? (activeSide === 0 ? split.right : split.left) : undefined
   // Split panes are separate rounded cards: 6px outer padding and an 8px gap, mirrored by the overlays below.
@@ -58,6 +58,8 @@ export function BrowserPage({ visible = true }: { visible?: boolean }) {
               onRemove={removeBookmark}
               onReset={resetBookmarks}
               onImport={importBookmarks}
+              layout={bookmarkLayout}
+              onLayoutChange={editBookmarkLayout}
               siteColor={effectiveSiteColor(tab.faviconColor)}
             />}
           </div>

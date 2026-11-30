@@ -158,3 +158,42 @@ export interface ApiEnvironmentRecord {
   variables: string // JSON: { key, value, enabled }[]
   isActive: boolean
 }
+
+/** A saved automation script that composes requests with `use()` and `queue()`. */
+export interface ApiScriptRecord {
+  id: string
+  name: string
+  code: string
+  sortOrder?: number
+  updatedAt: number
+}
+
+export interface ApiScriptRunConfig {
+  code: string
+  envVariables?: Record<string, string>
+}
+
+/** One request executed by a script. */
+export interface ApiScriptCall {
+  requestId: string
+  name: string
+  method: string
+  url: string
+  status: number
+  durationMs: number
+  passed: boolean
+  error?: string
+}
+
+export type ApiScriptEvent =
+  | { runId: string; type: "log"; level: "log" | "info" | "warn" | "error"; text: string }
+  | { runId: string; type: "call"; call: ApiScriptCall }
+
+export interface ApiScriptResult {
+  ok: boolean
+  error?: string
+  cancelled: boolean
+  durationMs: number
+  calls: ApiScriptCall[]
+  envUpdates: Record<string, string | null>
+}

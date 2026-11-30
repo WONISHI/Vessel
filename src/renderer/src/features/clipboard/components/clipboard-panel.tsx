@@ -1,6 +1,7 @@
 import type { ClipboardDetail, ClipboardEntry, ClipboardHistoryAPI, ClipboardKind, ClipboardState } from '@vessel/type'
 import { Check, Clipboard, Ellipsis, Folder, Pause, Pin, Play, Plus, Search, Star, Trash2, Type, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { ClipboardCard } from '../ecopaste/clipboard-card'
 import { kindLabels } from '../ecopaste/kinds'
 
@@ -156,9 +157,9 @@ export function ClipboardPanel() {
       <button aria-label="新增分组" title="新增分组" onClick={() => { setMessage(''); setGroupName(''); setNewGroup(true) }}><Plus size={16} /></button>
     </nav>
     <nav className="eco-types" aria-label="内容类型"><button aria-pressed={!kind} onClick={() => setKind(undefined)}>所有类型</button>{(Object.entries(kindLabels) as [ClipboardKind, string][]).map(([value, label]) => <button key={value} aria-pressed={kind === value} onClick={() => { setKind(kind === value ? undefined : value); setSelected(undefined) }}>{label}</button>)}</nav>
-    <section className="eco-list" role="listbox" aria-label="复制历史">{entries.map((entry, index) => <ClipboardCard key={entry.id} entry={entry} active={entry.id === active?.id} index={index} keyword={query} group={groups.find(group => group.id === entry.groupId)?.name} select={() => setSelected(entry.id)} paste={() => paste(entry)} copy={() => copy(entry)} pin={() => void run(() => api.pin(entry.id))} favorite={() => void run(() => api.favorite(entry.id))} inspect={() => inspect(entry)} remove={() => void run(() => api.remove(entry.id))} />)}
+    <ScrollArea className="eco-scroll-area" type="hover" scrollHideDelay={500}><section className="eco-list" role="listbox" aria-label="复制历史">{entries.map((entry, index) => <ClipboardCard key={entry.id} entry={entry} active={entry.id === active?.id} index={index} keyword={query} group={groups.find(group => group.id === entry.groupId)?.name} select={() => setSelected(entry.id)} paste={() => paste(entry)} copy={() => copy(entry)} pin={() => void run(() => api.pin(entry.id))} favorite={() => void run(() => api.favorite(entry.id))} inspect={() => inspect(entry)} remove={() => void run(() => api.remove(entry.id))} />)}
       {!entries.length && <div className="eco-empty"><Clipboard size={36} strokeWidth={1.25} /><strong>{!state ? '正在读取剪贴板' : query || kind || pinnedOnly || favoriteOnly || groupId !== undefined ? '没有找到匹配的记录' : '复制一点内容，留在这里'}</strong><span>{state?.paused ? '记录已暂停，可在右上角继续记录' : '在任意应用中复制文本、图片或文件'}</span></div>}
-    </section>
+    </section></ScrollArea>
     <footer className="eco-footer"><span role="status">{message || (state?.paused ? '记录已暂停' : `${entries.length} / ${state?.total || 0} 条 · 仅保存在本机`)}</span><span>↑↓ 选择 · ↵ 粘贴 · ⇧↵ 纯文本</span></footer>
     {state && !state.shortcutRegistered && <div className="eco-warning">{state.shortcut} 未注册成功，请检查快捷键占用。可从「编辑 → 剪贴板历史」打开。</div>}
     {inspecting && <div className="eco-modal-backdrop"><section className="eco-dialog" role="dialog" aria-modal="true" aria-labelledby="eco-preview-title">

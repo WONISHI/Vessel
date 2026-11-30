@@ -1,9 +1,10 @@
 import { type ApiClientStore } from "@main/modules/api-client/store"
 import { cookieHeaderFor, parseSetCookie } from "@main/modules/api-client/cookie-jar"
+import { runFlowScript } from "@main/modules/api-client/flow-runner"
 import { runApiScript, type ScriptRequest } from "@main/modules/api-client/script-runner"
 import { readFile, stat } from "node:fs/promises"
 import { basename } from "node:path"
-import type { ApiRequestRecord, ApiResponseData, ApiRunConfig, ApiRunEvent, ApiRunItem, ApiRunResult, ApiSendOptions, ApiTestResult } from "@vessel/type/api-client"
+import type { ApiRequestRecord, ApiResponseData, ApiRunConfig, ApiScriptEvent, ApiScriptResult, ApiScriptRunConfig, ApiRunEvent, ApiRunItem, ApiRunResult, ApiSendOptions, ApiTestResult } from "@vessel/type/api-client"
 export type { ApiResponseData, ApiSendOptions, ApiTestResult } from "@vessel/type/api-client"
 
 /** 替换字符串中的 {{variable}} 为对应的值 */
@@ -200,6 +201,17 @@ export class ApiClientService {
   }
 
   /** 批量运行 (Runner)：按所选顺序逐次迭代执行，脚本设置的变量在后续请求中生效，支持取消 */
+  /** Runs a `use()` / `queue()` script against the saved requests; progress is reported through `onEvent`. */
+  async runScript(config: ApiScriptRunConfig, signal: AbortSignal, onEvent: (event: DistributiveOmit<ApiScriptEvent, "runId">) => void): Promise<ApiScriptResult> {
+    const requests = await this.operate(() => this.store.listRequests())
+    return runFlowScript(String(config.code ?? ""), { envVariables: config.envVariables }, {
+      requests,
+      send: (options, cancel) => this.sendRequest(options, cancel),
+      onLog: (level, text) => onEvent({ type: "log", level, text }),
+      onCall: (call) => onEvent({ type: "call", call })
+    }, signal)
+  }
+
   async runBatch(config: ApiRunConfig, signal: AbortSignal, onEvent: (event: ApiRunProgress) => void): Promise<ApiRunResult> {
     const byId = new Map((await this.operate(() => this.store.listRequests())).map((item) => [item.id, item]))
     const requests = config.requestIds.map((id) => byId.get(id)).filter((item): item is ApiRequestRecord => !!item)

@@ -1,5 +1,5 @@
 import { createDomainDatabase } from "@main/database/data-domain"
-import type { ApiCollectionRecord, ApiCookieRecord, ApiEnvironmentRecord, ApiHistoryRecord, ApiImportPayload, ApiOrderItem, ApiRequestRecord } from "@vessel/type/api-client"
+import type { ApiCollectionRecord, ApiCookieRecord, ApiEnvironmentRecord, ApiHistoryRecord, ApiImportPayload, ApiOrderItem, ApiRequestRecord, ApiScriptRecord } from "@vessel/type/api-client"
 import Database from "better-sqlite3"
 import { randomUUID } from "node:crypto"
 export type { ApiCollectionRecord, ApiCookieRecord, ApiEnvironmentRecord, ApiHistoryRecord, ApiRequestRecord } from "@vessel/type/api-client"
@@ -61,6 +61,14 @@ export class ApiClientStore {
         name TEXT NOT NULL,
         variables TEXT NOT NULL,
         is_active INTEGER NOT NULL DEFAULT 0
+      );
+
+      CREATE TABLE IF NOT EXISTS api_scripts (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        code TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS api_cookies (
@@ -267,6 +275,27 @@ export class ApiClientStore {
   }
 
   // --- Environments ---
+
+  // --- Scripts ---
+
+  listScripts(): ApiScriptRecord[] {
+    return this.db.prepare("SELECT id, name, code, sort_order as sortOrder, updated_at as updatedAt FROM api_scripts ORDER BY sort_order ASC, updated_at DESC").all() as ApiScriptRecord[]
+  }
+
+  saveScript(record: ApiScriptRecord): ApiScriptRecord {
+    const existing = this.db.prepare("SELECT sort_order as sortOrder FROM api_scripts WHERE id = ?").get(record.id) as { sortOrder: number } | undefined
+    const sortOrder = existing?.sortOrder ?? (this.db.prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 as next FROM api_scripts").get() as { next: number }).next
+    const updatedAt = Date.now()
+    const name = record.name.trim().slice(0, 80) || "未命名脚本"
+    this.db.prepare("INSERT INTO api_scripts (id, name, code, sort_order, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, code = excluded.code, updated_at = excluded.updated_at")
+      .run(record.id, name, record.code, sortOrder, updatedAt)
+    return { id: record.id, name, code: record.code, sortOrder, updatedAt }
+  }
+
+  deleteScript(id: string): ApiScriptRecord[] {
+    this.db.prepare("DELETE FROM api_scripts WHERE id = ?").run(id)
+    return this.listScripts()
+  }
 
   /** Lists environments. */
   listEnvironments(): ApiEnvironmentRecord[] {

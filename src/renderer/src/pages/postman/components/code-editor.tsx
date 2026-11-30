@@ -2,6 +2,7 @@ import "@/components/core/canvas/variants/code/monaco"
 import { registerMonacoTheme } from "@/components/core/canvas/variants/code/theme"
 import { useMonacoTheme } from "@/features/editor-appearance/use-monaco-theme"
 import Editor, { type Monaco, type OnMount } from "@monaco-editor/react"
+import { installApiFindTooltips } from "./find-tooltips"
 
 const PM_TYPINGS = `
 interface PmHeaders { add(h: { key: string; value: string }): void; upsert(h: { key: string; value: string }): void; remove(key: string): void; get(key: string): string | undefined; has(key: string): boolean; toObject(): Record<string, string> }
@@ -36,7 +37,7 @@ export function ApiCodeEditor({ value, onChange, language, readOnly, ariaLabel, 
       height="100%"
       theme={editorTheme}
       beforeMount={beforeMount}
-      onMount={onMount}
+      onMount={(instance, monaco) => { installApiFindTooltips(instance); onMount?.(instance, monaco) }}
       language={language}
       value={value}
       onChange={(next) => onChange?.(next ?? "")}

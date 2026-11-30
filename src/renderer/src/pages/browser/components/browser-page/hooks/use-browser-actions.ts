@@ -1,5 +1,5 @@
 import { browserNavigationError } from "@/pages/browser/navigation-error"
-import { browserPopupOverlapsPane } from "@/pages/browser/popup-overlap"
+import { browserPopupOverlapsPane, watchBrowserPopupOverlap } from "@/pages/browser/popup-overlap"
 import { newTab, Tab } from "@/pages/browser/components/index-shared"
 import { withGuest } from "@/pages/browser/guest-lifecycle"
 import { browserURL } from "@/pages/browser/url"
@@ -137,6 +137,7 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
     /** Synchronizes sync. */
     const sync = () => {
       if (disposed) return
+      popupOpen = hasPopup()
       const { x, y, width, height } = element.getBoundingClientRect()
       const control = document.querySelector<HTMLElement>('[data-vessel-control="true"]')
       const button = control?.querySelector("button")
@@ -163,11 +164,13 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
     }
     // Native WebContentsViews sit above DOM portals, irrespective of CSS z-index.
     let syncFrame = 0
-    const popupObserver = new MutationObserver((mutations) => {
-      const next = hasPopup()
-      const controlChanged = mutations.some(({ target }) => target instanceof Element && target.closest('[data-vessel-control="true"]'))
-      if (next === popupOpen && !controlChanged) return
+    const stopWatchingPopups = watchBrowserPopupOverlap(() => element.getBoundingClientRect(), (next) => {
       popupOpen = next
+      sync()
+    })
+    const popupObserver = new MutationObserver((mutations) => {
+      const controlChanged = mutations.some(({ target }) => target instanceof Element && target.closest('[data-vessel-control="true"]'))
+      if (!controlChanged) return
       cancelAnimationFrame(syncFrame)
       syncFrame = requestAnimationFrame(sync)
     })
@@ -189,6 +192,7 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
       disposed = true
       observer.disconnect()
       popupObserver.disconnect()
+      stopWatchingPopups()
       cancelAnimationFrame(syncFrame)
       view.removeEventListener("dom-ready", sync)
       window.removeEventListener("resize", sync)
@@ -196,7 +200,7 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
       // Defer closing so a dock/font change reuses the open DevTools instead of tearing it down and reopening (which left it blank).
       devtoolsCloseTimer.current = setTimeout(() => void window.electronAPI.setBrowserDevtools(null).catch(() => {}), 80)
     }
-  }, [visible, devtoolsOpen, tab.id, tab.url, tab.title, input, dock, consoleFont, consoleSize, consoleLanguage, inspectRevision])
+  }, [visible, devtoolsOpen, tab.id, tab.url, tab.ready, tab.title, input, dock, consoleFont, consoleSize, consoleLanguage, inspectRevision])
 
   /** Performs the navigate operation. */
   const navigate = (value: string) => {

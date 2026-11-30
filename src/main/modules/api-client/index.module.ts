@@ -2,7 +2,7 @@ import { assertDataClient, runDataOperation, withDataDomainLease } from "@main/d
 import { ApiClientService, type ApiSendOptions } from "@main/modules/api-client/api-client-service"
 import { ApiClientStore } from "@main/modules/api-client/store"
 import { BaseModule } from "@main/modules/base/index"
-import type { ApiImportPayload, ApiOrderItem, ApiRunConfig } from "@vessel/type/api-client"
+import type { ApiImportPayload, ApiOrderItem, ApiRunConfig, ApiScriptRecord, ApiScriptRunConfig } from "@vessel/type/api-client"
 import { BrowserWindow, app, dialog, ipcMain } from "electron"
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
@@ -35,6 +35,21 @@ export class ApiClientModule extends BaseModule {
         }
       },
       "api-client:runner:cancel": (_e, runId: string) => { runs.get(runId)?.abort() },
+
+      /** Runs a use()/queue() script; log and request events stream back while it runs. */
+      "api-client:script:run": async (e, runId: string, config: ApiScriptRunConfig) => {
+        const controller = new AbortController()
+        runs.set(runId, controller)
+        try {
+          return await service.runScript(config, controller.signal, (event) => { if (!e.sender.isDestroyed()) e.sender.send("api-client:script:event", { ...event, runId }) })
+        } finally {
+          runs.delete(runId)
+        }
+      },
+      "api-client:script:cancel": (_e, runId: string) => { runs.get(runId)?.abort() },
+      "api-client:scripts:list": () => store.listScripts(),
+      "api-client:scripts:save": (_e, record: ApiScriptRecord) => store.saveScript(record),
+      "api-client:scripts:delete": (_e, id: string) => store.deleteScript(id),
 
       // 集合 Collections
 
@@ -99,7 +114,7 @@ export class ApiClientModule extends BaseModule {
       // 环境变量 Environments
 
       /** Everything the page needs on open, read in ONE database operation instead of four queued ones. */
-      "api-client:bootstrap": () => ({ collections: store.listCollections(), requests: store.listRequests(), history: store.listHistory(200), environments: store.listEnvironments() }),
+      "api-client:bootstrap": () => ({ collections: store.listCollections(), requests: store.listRequests(), history: store.listHistory(200), environments: store.listEnvironments(), scripts: store.listScripts() }),
 
       /** Performs the "api client:environments:list" operation. */
       "api-client:environments:list": () => store.listEnvironments(),
@@ -116,14 +131,15 @@ export class ApiClientModule extends BaseModule {
 
     for (const [channel, handler] of Object.entries(handlers)) {
       ipcMain.handle(channel, (event, ...args) => {
-        if (channel === "api-client:pick-file" || channel === "api-client:save-file" || channel === "api-client:runner:cancel") return handler(event, ...args)
+        if (channel === "api-client:pick-file" || channel === "api-client:save-file" || channel === "api-client:runner:cancel" || channel === "api-client:script:cancel") return handler(event, ...args)
         assertDataClient(event?.sender?.id)
-        if (channel === 'api-client:send' || channel === 'api-client:runner:run') return withDataDomainLease(() => handler(event, ...args))
+        if (channel === 'api-client:send' || channel === 'api-client:runner:run' || channel === 'api-client:script:run') return withDataDomainLease(() => handler(event, ...args))
         const readTables = ({
           'api-client:collections:list': ['api_collections'], 'api-client:requests:list': ['api_requests'],
           'api-client:history:list': ['api_history'], 'api-client:environments:list': ['api_environments'],
           'api-client:cookies:list': ['api_cookies'],
-          'api-client:bootstrap': ['api_collections', 'api_requests', 'api_history', 'api_environments']
+          'api-client:scripts:list': ['api_scripts'],
+          'api-client:bootstrap': ['api_collections', 'api_requests', 'api_history', 'api_environments', 'api_scripts']
         } as Record<string, string[]>)[channel]
         return runDataOperation(["api_client.sqlite"], () => handler(event, ...args), readTables ? { readTables: { 'api_client.sqlite': readTables } } : undefined)
       })

@@ -3,13 +3,13 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbS
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { LunarMonthCalendar } from "@/components/lunar-month-calendar"
 import { cn } from "@/lib/utils"
-import { dateKey, festivalLabel, fromKey, lunarLabel, monthDays } from "@/pages/todos/calendar"
+import { fromKey, lunarLabel } from "@/pages/todos/calendar"
 import TodoTableSection from "@/pages/todos/components/todo-table-section"
 import "@/pages/todos/todo-calendar.css"
 import type { Todo } from "@vessel/type"
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleCheck, Trash2 } from "lucide-react"
+import { CircleCheck, Trash2 } from "lucide-react"
 import { useState } from "react"
 
 /** Renders the todo main component. */
@@ -36,12 +36,7 @@ export default function TodoMain({
 }) {
   const [title, setTitle] = useState("")
   const day = fromKey(selected),
-    today = dateKey(new Date()),
     items = todos.filter((todo) => todo.date === selected)
-  const days = monthDays(month)
-
-  /** Moves move. */
-  const move = (delta: number) => onMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1, 12))
   return (
     <ScrollArea className="min-h-0 min-w-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
       <main className="todo-calendar bg-[#faf9f7] p-5">
@@ -55,95 +50,7 @@ export default function TodoMain({
           </BreadcrumbList>
         </Breadcrumb>
         <div className="todo-calendar-layout mt-4">
-          <section
-            aria-label="月份日历"
-            className="overflow-hidden rounded-2xl border border-stone-200 bg-white"
-          >
-            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-4 py-4">
-              <div>
-                <h1 className="text-xl font-bold">
-                  {month.getFullYear()}年{month.getMonth() + 1}月{Math.min(day.getDate(), new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate())}日
-                </h1>
-              </div>
-              <TooltipProvider>
-                <div className="flex gap-1.5">
-                  {[
-                    { label: "上一年", delta: -12, Icon: ChevronsLeft },
-                    { label: "上个月", delta: -1, Icon: ChevronLeft },
-                    { label: "今天", delta: 0, Icon: null },
-                    { label: "下个月", delta: 1, Icon: ChevronRight },
-                    { label: "下一年", delta: 12, Icon: ChevronsRight }
-                  ].map(({ label, delta, Icon }) => (
-                    <Tooltip key={label}>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="outline"
-                          className={cn("todo-calendar-nav h-8 px-2 hover:bg-green-700 active:bg-green-800 hover:!text-white active:!text-white", !Icon && "bg-green-700 !text-white hover:bg-green-800 hover:!text-white")}
-                          data-today={!Icon ? "true" : undefined}
-                          aria-label={label}
-                          onClick={() => (delta ? move(delta) : onSelect(today))}
-                        >
-                          {Icon ? <Icon className="size-4" /> : label}
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{label}</TooltipContent>
-                    </Tooltip>
-                  ))}
-                </div>
-              </TooltipProvider>
-            </header>
-            <div className="p-3">
-              <div className="grid grid-cols-[repeat(7,64px)] gap-1">
-                {"一二三四五六日".split("").map((label, i) => (
-                  <div
-                    key={label}
-                    className={cn("py-2 text-center text-xs", i < 5 ? "font-bold text-black dark:text-stone-100" : "font-normal text-stone-500")}
-                  >
-                    {label}
-                  </div>
-                ))}
-              </div>
-              <div className="grid grid-cols-[repeat(7,64px)] gap-1">
-                {days.map((date) => {
-                  const key = dateKey(date),
-                    count = todos.filter((todo) => todo.date === key).length
-                  return (
-                    <button
-                      key={key}
-                      aria-label={`${key} ${lunarLabel(date, true)}`}
-                      aria-pressed={key === selected}
-                      onClick={() => onSelect(key)}
-                      className={cn(
-                        "todo-calendar-day relative flex h-16 w-16 shrink-0 flex-col items-center justify-center overflow-hidden rounded-lg border border-transparent bg-white p-1 text-center hover:bg-emerald-50",
-                        date.getMonth() !== month.getMonth() && "opacity-40",
-                        key === selected && "border-green-600 bg-emerald-50"
-                      )}
-                    >
-                      <span className={cn("relative inline-flex h-5 items-center justify-center text-sm font-normal text-stone-500", date.getMonth() === month.getMonth() && date.getDay() >= 1 && date.getDay() <= 5 && "font-bold text-black dark:text-stone-100")}>
-                        {date.getDate()}
-                        {key === today && (
-                          <span
-                            aria-label="今天"
-                            className="absolute -bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-green-600"
-                          />
-                        )}
-                      </span>
-                      <span className={cn("mt-1.5 block max-w-full truncate text-[10px]", festivalLabel(date) ? "text-red-500" : "text-stone-400")}>{festivalLabel(date) || lunarLabel(date)}</span>
-                      {count > 0 && (
-                        <span
-                          className="absolute bottom-0.5 right-1 text-[8px] text-green-700"
-                          aria-label={`${count} 项待办`}
-                        >
-                          {"●".repeat(Math.min(count, 3))}
-                          {count > 3 ? ` +${count - 3}` : ""}
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          </section>
+          <LunarMonthCalendar selected={selected} month={month} onSelect={onSelect} onMonth={onMonth} getCount={(key) => todos.filter(todo => todo.date === key).length} />
           <section
             aria-label="当天待办"
             className="space-y-4"

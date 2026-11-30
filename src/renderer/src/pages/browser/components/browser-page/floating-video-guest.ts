@@ -1,5 +1,5 @@
 /** Runs in the guest so the video retains its authenticated, blob or streaming source. */
-export function floatingVideoGuest(command: "list" | "open" | "close" | "bounds", id?: number) {
+export function floatingVideoGuest(command: "list" | "open" | "close" | "bounds", id?: number, assets?: { css: string; sprite: string }) {
   const popupId = "vessel-floating-video"
   const existing = document.getElementById(popupId)
   if (command === "bounds") {
@@ -27,13 +27,13 @@ export function floatingVideoGuest(command: "list" | "open" | "close" | "bounds"
     })
   }
   if (command === "close") {
-    existing?.shadowRoot?.querySelector("button")?.click()
+    existing?.shadowRoot?.querySelector<HTMLButtonElement>("button[data-role=close]")?.click()
     return undefined
   }
   const video = videos.find((candidate) => registry.ids.get(candidate) === id)
   if (!video || !hasSource(video)) throw new Error("视频源已变化")
   if (video === floating) return undefined
-  existing?.shadowRoot?.querySelector("button")?.click()
+  existing?.shadowRoot?.querySelector<HTMLButtonElement>("button[data-role=close]")?.click()
 
   const moveVideo = (parent: Node, anchor: Node | null) => {
     const container = parent as Node & { moveBefore?: (node: Node, anchor: Node | null) => void }
@@ -89,7 +89,7 @@ export function floatingVideoGuest(command: "list" | "open" | "close" | "bounds"
       white-space: nowrap;
       text-overflow: ellipsis;
     }
-    select, button {
+    header select, header button, footer button {
       box-sizing: border-box;
       height: 28px;
       border: 1px solid #ffffff16;
@@ -100,11 +100,11 @@ export function floatingVideoGuest(command: "list" | "open" | "close" | "bounds"
       font: 500 12px system-ui, sans-serif;
       cursor: pointer;
     }
-    select { padding-inline: 7px 3px; font-variant-numeric: tabular-nums; }
+    header select { padding-inline: 7px 3px; font-variant-numeric: tabular-nums; }
     option { background: #24262b; }
-    button { width: 28px; padding: 0; font-size: 18px; line-height: 1; }
-    select:hover, button:hover { background: #ffffff20; }
-    select:focus-visible, button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
+    header button, footer button { width: 28px; padding: 0; font-size: 18px; line-height: 1; }
+    header select:hover, header button:hover, footer button:hover { background: #ffffff20; }
+    header select:focus-visible, header button:focus-visible, footer button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
   `)
   shadow.adoptedStyleSheets = [theme]
   const bar = document.createElement("header")
@@ -127,10 +127,14 @@ export function floatingVideoGuest(command: "list" | "open" | "close" | "bounds"
   const titleTimer = window.setInterval(updateTitle, 1000)
   const speed = document.createElement("select")
   speed.setAttribute("aria-label", "播放速度")
-  for (const value of [1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6]) speed.add(new Option(`${value}×`, String(value)))
+  const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6]
+  for (const value of speeds) speed.add(new Option(`${value}×`, String(value)))
   speed.value = speed.querySelector(`option[value="${rate}"]`) ? String(rate) : "1"
   speed.onchange = () => { video.playbackRate = Number(speed.value) }
+  let plyr: { destroy: (callback?: () => void, soft?: boolean) => void } | undefined
   const dock = () => {
+    const position = video.currentTime
+    const playing = !video.paused
     video.controls = controls
     if (document.pictureInPictureElement !== video) video.playbackRate = rate
     if (style === null) video.removeAttribute("style")
@@ -139,10 +143,20 @@ export function floatingVideoGuest(command: "list" | "open" | "close" | "bounds"
       const anchor = next?.parentNode === parent ? next : null
       moveVideo(parent, anchor)
     } else video.pause()
+    if (plyr) {
+      // Soft destroy keeps the page's own element (a normal destroy swaps in a clone); it also stops playback, so put the state back.
+      const instance = plyr
+      plyr = undefined
+      try { instance.destroy(undefined, true) } catch { /* The wrapper is already gone. */ }
+      video.controls = controls
+      try { video.currentTime = position } catch { /* Live streams cannot seek. */ }
+      if (playing && parent?.isConnected) void video.play().catch(() => {})
+    }
   }
   const close = document.createElement("button")
   close.type = "button"
   close.textContent = "×"
+  close.dataset.role = "close"
   close.setAttribute("aria-label", "关闭悬浮视频")
   close.onclick = () => {
     window.clearInterval(titleTimer)
@@ -157,6 +171,18 @@ export function floatingVideoGuest(command: "list" | "open" | "close" | "bounds"
   popout.setAttribute("aria-label", popout.title)
   if (!document.pictureInPictureEnabled) popout.hidden = true
   popout.onclick = () => {
+    // The native window has no speed menu, so map its previous/next track buttons to slower/faster and expose play, pause and seek.
+    const steps = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6]
+    const shift = (direction: 1 | -1) => {
+      const current = steps.findIndex((value) => value >= video.playbackRate - 0.001)
+      video.playbackRate = steps[Math.min(steps.length - 1, Math.max(0, (current < 0 ? steps.length - 1 : current) + direction))]
+    }
+    const handlers: [MediaSessionAction, () => void][] = [
+      ["play", () => void video.play()], ["pause", () => video.pause()],
+      ["seekbackward", () => { video.currentTime = Math.max(0, video.currentTime - 10) }], ["seekforward", () => { video.currentTime += 10 }],
+      ["previoustrack", () => shift(-1)], ["nexttrack", () => shift(1)]
+    ]
+    for (const [action, handler] of handlers) { try { navigator.mediaSession?.setActionHandler(action, handler) } catch { /* Unsupported action. */ } }
     // Native picture-in-picture is an OS-level always-on-top window that can be dragged anywhere on screen.
     video.disablePictureInPicture = false
     video.removeAttribute("disablepictureinpicture")
@@ -167,6 +193,31 @@ export function floatingVideoGuest(command: "list" | "open" | "close" | "bounds"
       popout.title = "当前视频不支持独立悬浮窗口"
       popout.style.opacity = "0.4"
     })
+  }
+  const shot = document.createElement("button")
+  shot.type = "button"
+  shot.textContent = "▣"
+  shot.title = "截取当前画面"
+  shot.setAttribute("aria-label", shot.title)
+  shot.onclick = () => {
+    try {
+      const canvas = document.createElement("canvas")
+      canvas.width = video.videoWidth
+      canvas.height = video.videoHeight
+      canvas.getContext("2d")!.drawImage(video, 0, 0)
+      canvas.toBlob((blob) => {
+        if (!blob) { shot.title = "当前视频不允许截图"; shot.style.opacity = "0.4"; return }
+        const clock = new Date(Math.floor(video.currentTime) * 1000).toISOString().slice(11, 19).replace(/:/g, "-")
+        const link = document.createElement("a")
+        link.href = URL.createObjectURL(blob)
+        link.download = `${(title.textContent || "video").replace(/[\\/:*?"<>|]/g, "_").slice(0, 60)}-${clock}.png`
+        link.click()
+        window.setTimeout(() => URL.revokeObjectURL(link.href), 4000)
+      }, "image/png")
+    } catch {
+      shot.title = "受保护的视频画面不能截图"
+      shot.style.opacity = "0.4"
+    }
   }
   const place = (left: number, top: number) => {
     popup.style.right = "auto"
@@ -195,7 +246,7 @@ export function floatingVideoGuest(command: "list" | "open" | "close" | "bounds"
     place(event.clientX - drag.x, event.clientY - drag.y)
   }
   bar.onlostpointercapture = () => { drag = undefined }
-  bar.append(title, speed, popout, close)
+  bar.append(title, speed, shot, popout, close)
   shadow.append(bar)
   document.documentElement.append(popup)
   popup.showPopover()
@@ -232,6 +283,38 @@ export function floatingVideoGuest(command: "list" | "open" | "close" | "bounds"
   shadow.append(surface, footer)
   window.addEventListener("resize", keepInView)
   moveVideo(surface, null)
+  const PlyrConstructor = (window as unknown as { Plyr?: new (element: HTMLVideoElement, options: object) => typeof plyr }).Plyr
+  if (PlyrConstructor && assets) {
+    try {
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync(`${assets.css}
+        .plyr { --plyr-color-main: #22c55e; --plyr-video-background: #000; border-radius: 0; }
+        .plyr--video { max-height: 70vh; }
+        .plyr__menu__container { z-index: 5; }`)
+      shadow.adoptedStyleSheets = [theme, sheet]
+      const sprite = document.createElement("div")
+      sprite.hidden = true
+      sprite.innerHTML = assets.sprite
+      shadow.append(sprite)
+      plyr = new PlyrConstructor(video, {
+        controls: ["play-large", "rewind", "play", "fast-forward", "progress", "current-time", "duration", "mute", "volume", "settings", "pip", "fullscreen"],
+        settings: ["speed"],
+        speed: { selected: speeds.includes(rate) ? rate : 1, options: speeds },
+        loadSprite: false,
+        iconUrl: "",
+        seekTime: 10,
+        keyboard: { focused: true, global: false },
+        tooltips: { controls: true, seek: true },
+        clickToPlay: true,
+        hideControls: true,
+        i18n: { play: "播放", pause: "暂停", rewind: "后退 {seektime} 秒", fastForward: "快进 {seektime} 秒", speed: "倍速", normal: "正常", settings: "设置", mute: "静音", unmute: "取消静音", enterFullscreen: "全屏", exitFullscreen: "退出全屏", pip: "画中画", volume: "音量", currentTime: "当前时间", duration: "时长", seek: "拖动进度" }
+      })
+      speed.hidden = true
+    } catch {
+      plyr = undefined
+      video.controls = true
+    }
+  }
   void video.play().catch(() => {})
   return undefined
 }

@@ -33,3 +33,6 @@ resources/markitdown/
 
 # Generated from pinned eSearch sources by the renderer build.
 /src/renderer/public/vendor/esearch/
+
+# Complete eSearch runtime built from vendored original source
+/packages/@vessel/esearch-full/dist/

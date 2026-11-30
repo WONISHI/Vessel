@@ -282,6 +282,73 @@ pm.expect(json.data.meta).to.eql({ page: 1, size: 20 })
       </ul>
     </>
   }
+  ,{
+    id: "flow",
+    title: "自动化脚本 use / queue",
+    body: <>
+      <P>在侧栏「脚本」页签里新建脚本，用 <C>use()</C> 直接调用已保存的接口，用 <C>queue()</C> 批量或组合调用，不用再逐个点发送。脚本在 Monaco 编辑器里编写，点「运行」执行，输出和每次请求的结果显示在下方。</P>
+      <H>调用一个接口</H>
+      <Code>{`use('接口id或名称').resolve((data, res) => {
+  console.log(data)        // 成功时的响应数据：JSON 会自动解析，否则是文本
+  console.log(res.status)  // 状态码，另有 statusText、headers、durationMs、body
+})`}</Code>
+      <P>接口可以用<strong>接口 id</strong> 或<strong>名称</strong>引用。名称重复时会报错并列出各自的 id；在侧栏右键接口选「复制调用代码」可以直接得到 <C>use('id')</C>。成功的定义：状态码 2xx/3xx；接口写了 Tests 时，则要求断言全部通过。</P>
+      <H>传入参数</H>
+      <Code>{`use('用户详情').params({ id: 42, page: 1 }).resolve(user => console.log(user))`}</Code>
+      <Api rows={[
+        ["params({ 名: 值 })", <>按顺序匹配：① 接口里有 <C>{"{{名}}"}</C> 占位符就替换它；② 否则覆盖同名的 Query 参数或表单字段；③ 覆盖 JSON 请求体里同名的顶层字段；④ 都没有时，GET / HEAD / DELETE / OPTIONS 追加到 Query，其他方法加入 JSON 请求体。</>],
+        ["headers({ 名: 值 })", "设置或覆盖请求头，名称不区分大小写。"],
+        ["body({ 字段: 值 })", "把字段浅合并进 JSON 请求体（没有请求体时自动创建）。"]
+      ]} />
+      <Note>参数只在发出请求前设置，请求发出后再调用会报错。<C>use()</C> 本身不会发请求，需要接上 <C>.resolve()</C>、<C>.reject()</C> 或 <C>await</C> 才会执行。</Note>
+      <H>链式调用</H>
+      <P><C>.resolve()</C> 的回调如果返回另一个 <C>use()</C>，下一个 <C>.resolve()</C> 拿到的就是它的结果；回调不返回任何值时，数据原样传给下一步。</P>
+      <Code>{`use('登录').params({ user: 'admin', password: '123456' })
+  .resolve(login => use('用户列表').headers({ Authorization: 'Bearer ' + login.token }))
+  .resolve(list => console.log('共', list.total, '条'))
+  .reject(error => console.error('失败：', error.message))`}</Code>
+      <Api rows={[
+        ["resolve(cb)", <>成功回调 <C>(data, response)</C>。返回值作为下一步的数据，可继续 <C>.resolve()</C>。</>],
+        ["reject(cb)", <>失败回调，参数是错误对象：<C>message</C>、<C>status</C>、<C>response</C>、<C>data</C>。处理后链上之后的步骤继续执行。</>],
+        ["finally(cb)", "无论成败都执行。"],
+        ["await use('…')", <>也可以用 <C>await</C>，直接得到响应数据；失败会抛出异常，可用 <C>try / catch</C>。</>]
+      ]} />
+      <P>没有被 <C>.reject()</C> 处理的失败会让脚本结束并标记为失败，同时停止后面还没发出的请求。</P>
+      <H>批量请求 queue</H>
+      <Code>{`queue([use('获取字典'), use('获取菜单'), use('用户列表').params({ page: 2 })])
+  .resolve((results, responses) => {
+    const [dict, menu, users] = results   // 与传入顺序一致
+    console.log(dict, menu, users)
+  })`}</Code>
+      <Api rows={[
+        ["queue([use(), use()])", "默认按顺序逐个执行；任意一个失败就停止，并让脚本失败（除非用 reject 处理）。"],
+        ["queue(list, { concurrency: 3 })", "最多同时发出 3 个请求（上限 20），结果仍按传入顺序返回。"],
+        ["queue(list, { settle: true })", <>全部执行完再返回，每项形如 <C>{"{ ok, data }"}</C> 或 <C>{"{ ok: false, error }"}</C>，失败不会中断。</>],
+        ["queue(ids.map(id => use('详情').params({ id })))", "用同一个接口批量请求不同参数。"]
+      ]} />
+      <H>其他可用对象</H>
+      <Api rows={[
+        ["env.get(k) / env.set(k, v) / env.unset(k)", "读写当前环境变量；运行结束后会写回当前选中的环境，接口自己的 pm.environment 修改也会同步到这里。"],
+        ["env.all()", "返回当前所有变量的副本。"],
+        ["sleep(ms)", <>等待一段时间，最长 5 分钟，例如 <C>await sleep(500)</C>。</>],
+        ["use.list()", "返回所有接口的 id、名称、方法和 URL。"],
+        ["console.log / info / warn / error", "输出到下方的「输出」面板，对象会自动格式化为 JSON。"]
+      ]} />
+      <H>完整示例：分页拉取并汇总</H>
+      <Code>{`const pages = [1, 2, 3, 4, 5]
+const all = await queue(pages.map(page => use('用户列表').params({ page })), { concurrency: 2 })
+const names = all.flatMap(result => result.records.map(user => user.name))
+console.log('共', names.length, '人')
+env.set('lastUserCount', names.length)`}</Code>
+      <H>限制与注意</H>
+      <ul className="my-1.5 list-disc space-y-1 pl-5 leading-relaxed text-muted-foreground">
+        <li>请求使用当前选中的环境变量，并和手动发送一样处理 Cookie、Pre-request、Tests；每次请求都会进入请求历史。</li>
+        <li>脚本最长运行 10 分钟；同步的死循环 5 秒后会被终止；运行中可以点「停止」，已经发出的请求会被取消。</li>
+        <li>脚本运行在本机，不是安全沙箱，请只运行你信任的脚本。</li>
+        <li>修改或删除接口后，脚本里用名称或 id 引用它的地方会报「找不到接口」，需要同步更新。</li>
+      </ul>
+    </>
+  }
 ]
 
 /** In-app manual for scripts, variables and the full pm API. */
@@ -292,7 +359,7 @@ export function ApiHelpDialog({ onClose }: { onClose: () => void }) {
     document.getElementById(`api-help-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" })
   }
   return (
-    <ApiDialog onClose={onClose} icon={CircleQuestionMark} title="使用说明" description="Pre-request / Tests 脚本、环境变量与 pm 对象完整参考" className="max-w-[920px]" footer={<Button type="button" size="sm" className={primaryButton} onClick={onClose}>知道了</Button>}>
+    <ApiDialog onClose={onClose} icon={CircleQuestionMark} title="使用说明" description="Pre-request / Tests 脚本、环境变量、pm 对象，以及 use / queue 自动化脚本" className="max-w-[920px]" footer={<Button type="button" size="sm" className={primaryButton} onClick={onClose}>知道了</Button>}>
       <div className="-mx-5 -my-4 grid h-[68vh] grid-cols-[11rem_minmax(0,1fr)]">
         <nav aria-label="说明目录" className="space-y-0.5 overflow-y-auto border-r p-2">
           {SECTIONS.map((section) => (

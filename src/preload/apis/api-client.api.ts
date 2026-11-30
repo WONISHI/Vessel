@@ -1,4 +1,4 @@
-import type { ApiCollectionRecord, ApiCookieRecord, ApiEnvironmentRecord, ApiHistoryRecord, ApiImportPayload, ApiOrderItem, ApiRequestRecord, ApiResponseData, ApiRunConfig, ApiRunEvent, ApiRunResult, ApiSendOptions } from "@vessel/type"
+import type { ApiCollectionRecord, ApiCookieRecord, ApiEnvironmentRecord, ApiHistoryRecord, ApiImportPayload, ApiOrderItem, ApiRequestRecord, ApiResponseData, ApiRunConfig, ApiRunEvent, ApiRunResult, ApiScriptEvent, ApiScriptRecord, ApiScriptResult, ApiScriptRunConfig, ApiSendOptions } from "@vessel/type"
 import { ipcRenderer } from "electron"
 
 export const apiClientAPI = {
@@ -7,6 +7,17 @@ export const apiClientAPI = {
 
   /** Runs a batch of saved requests; progress arrives through onRunEvent. */
   runBatch: (runId: string, config: ApiRunConfig): Promise<ApiRunResult> => ipcRenderer.invoke("api-client:runner:run", runId, config),
+  /** Runs a use()/queue() script; progress arrives through onScriptEvent. */
+  runScript: (runId: string, config: ApiScriptRunConfig): Promise<ApiScriptResult> => ipcRenderer.invoke("api-client:script:run", runId, config),
+  cancelScript: (runId: string): Promise<void> => ipcRenderer.invoke("api-client:script:cancel", runId),
+  onScriptEvent: (callback: (event: ApiScriptEvent) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, value: ApiScriptEvent) => callback(value)
+    ipcRenderer.on("api-client:script:event", handler)
+    return () => ipcRenderer.removeListener("api-client:script:event", handler)
+  },
+  listScripts: (): Promise<ApiScriptRecord[]> => ipcRenderer.invoke("api-client:scripts:list"),
+  saveScript: (record: ApiScriptRecord): Promise<ApiScriptRecord> => ipcRenderer.invoke("api-client:scripts:save", record),
+  deleteScript: (id: string): Promise<ApiScriptRecord[]> => ipcRenderer.invoke("api-client:scripts:delete", id),
   cancelRun: (runId: string): Promise<void> => ipcRenderer.invoke("api-client:runner:cancel", runId),
   onRunEvent: (listener: (event: ApiRunEvent) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: ApiRunEvent) => listener(payload)
@@ -15,7 +26,7 @@ export const apiClientAPI = {
   },
 
   /** Collections, requests, history and environments in a single round trip. */
-  bootstrap: (): Promise<{ collections: ApiCollectionRecord[]; requests: ApiRequestRecord[]; history: ApiHistoryRecord[]; environments: ApiEnvironmentRecord[] }> => ipcRenderer.invoke("api-client:bootstrap"),
+  bootstrap: (): Promise<{ collections: ApiCollectionRecord[]; requests: ApiRequestRecord[]; history: ApiHistoryRecord[]; environments: ApiEnvironmentRecord[]; scripts: ApiScriptRecord[] }> => ipcRenderer.invoke("api-client:bootstrap"),
 
   /** Lists collections. */
   listCollections: (): Promise<ApiCollectionRecord[]> => ipcRenderer.invoke("api-client:collections:list"),

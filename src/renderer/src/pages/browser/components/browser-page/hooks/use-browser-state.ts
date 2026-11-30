@@ -1,3 +1,4 @@
+import { useBookmarkLayout } from '@/pages/browser/use-bookmark-layout'
 import { useBrowserBookmarks } from "@/pages/browser/use-browser-bookmarks"
 import { freezeBrowserTab, useTabFreezing, wakeBrowserTab } from "@/pages/browser/use-tab-freezing"
 import { useBrowserWindows } from "@/pages/browser/use-browser-windows"
@@ -97,9 +98,9 @@ export function useBrowserState(visible: boolean) {
     setSearchInput("")
     setFindOpen(false)
     setFindText("")
-    setDevtoolsOpen(false)
   }
-  const { bookmarks, setBookmarks, removeBookmark, resetBookmarks, importBookmarks, bookmarksReady } = useBrowserBookmarks()
+  const { bookmarks, setBookmarks, removeBookmark, resetBookmarks, importBookmarks, bookmarksReady } = useBrowserBookmarks(tabs, browserWindows.incognito)
+  const { layout: bookmarkLayout, editLayout: editBookmarkLayout } = useBookmarkLayout(bookmarks, bookmarksReady)
   const views = useRef(new Map<string, WebviewTag>())
 
   /** Registers view. */
@@ -199,7 +200,7 @@ export function useBrowserState(visible: boolean) {
     enterIncognito: async () => { await browserWindows.enterIncognito(apply => transitionPage(() => { apply(); resetWindowControls() }, "browser", { contentReady: true })) },
     closeIncognito: async () => { await browserWindows.closeIncognito(); resetWindowControls() },
     switchUserWindow: () => { void transitionPage(() => { browserWindows.switchUserWindow(); resetWindowControls() }, "browser", { contentReady: true }).catch(console.error) },
-    bookmarksVisible, setBookmarksVisible, router, deviceViewport, setDeviceViewport, toolbarCollapsed, setToolbarCollapsed, deviceMode, setDeviceMode, initialTabsState, tabs, setTabs, findOpen, setFindOpen, matchCase, setMatchCase, findText, setFindText, findResult, setFindResult, findInput, findPosition, setFindPosition, findDrag, consoleWidth, setConsoleWidth, consoleHeight, setConsoleHeight, devtoolsOpen, setDevtoolsOpen, dock, setDock, consoleFont, setConsoleFont, consoleSize, setConsoleSize, consoleLanguage, setConsoleLanguage, devtoolsHost, active, setActive, lastActivation, freezeTab, activatedTabs, input, setInput, searchInput, setSearchInput, bookmarks, setBookmarks, removeBookmark, resetBookmarks, importBookmarks, bookmarksReady, views, registerView, tab, split, splitPair, setSplit, getActivePageData, lastSavedTabs }
+    bookmarksVisible, setBookmarksVisible, router, deviceViewport, setDeviceViewport, toolbarCollapsed, setToolbarCollapsed, deviceMode, setDeviceMode, initialTabsState, tabs, setTabs, findOpen, setFindOpen, matchCase, setMatchCase, findText, setFindText, findResult, setFindResult, findInput, findPosition, setFindPosition, findDrag, consoleWidth, setConsoleWidth, consoleHeight, setConsoleHeight, devtoolsOpen, setDevtoolsOpen, dock, setDock, consoleFont, setConsoleFont, consoleSize, setConsoleSize, consoleLanguage, setConsoleLanguage, devtoolsHost, active, setActive, lastActivation, freezeTab, activatedTabs, input, setInput, searchInput, setSearchInput, bookmarks, setBookmarks, removeBookmark, resetBookmarks, importBookmarks, bookmarksReady, bookmarkLayout, editBookmarkLayout, views, registerView, tab, split, splitPair, setSplit, getActivePageData, lastSavedTabs }
 }
 
 export type BrowserState = ReturnType<typeof useBrowserState>

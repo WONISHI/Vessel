@@ -12,6 +12,7 @@ vi.mock("electron", () => ({
 }))
 vi.mock("@main/vault/system-auth", () => ({ authenticatePasswordReveal: mock.authenticate }))
 import { attachVaultGuest, lockVault, registerVault, readGitCredential, saveGitCredential, eraseGitCredential } from "@main/vault/service"
+import { LocalVaultStorage } from '@main/vault/storage'
 function storedCiphertext() {
   const db = new Database(join(mock.directory, 'password-vault.sqlite'), { readonly: true })
   try { return JSON.stringify(db.prepare('SELECT ciphertext FROM vault_document').all()) }
@@ -22,7 +23,7 @@ it("protects the vault lifecycle, validates IPC and isolates credentials by orig
   const frame = {}, guestFrame = { send: mock.fill }
   const host = { mainFrame: frame, ipc: { handle: (name: string, fn: any) => mock.handlers.set(name, fn) }, once: vi.fn(), send: mock.send, isDestroyed: () => false }
   let url = "https://example.test/login"
-  const guest = { id: 1, mainFrame: guestFrame, ipc: { on: (name: string, fn: any) => mock.guestHandlers.set(name, fn), handle: (name: string, fn: any) => mock.guestHandlers.set(name, fn) }, once: vi.fn(), isDestroyed: () => false, getURL: () => url }
+  const guest = { id: 1, send: vi.fn(), mainFrame: guestFrame, ipc: { on: (name: string, fn: any) => mock.guestHandlers.set(name, fn), handle: (name: string, fn: any) => mock.guestHandlers.set(name, fn) }, once: vi.fn(), isDestroyed: () => false, getURL: () => url }
   registerVault(host as never); attachVaultGuest(guest as never, host as never)
   let now = 10000
   const clock = vi.spyOn(Date, "now").mockImplementation(() => now)
@@ -62,8 +63,17 @@ it("protects the vault lifecycle, validates IPC and isolates credentials by orig
     await request("fill", { id: entry.id, guestId: "1" })
     expect(mock.fill).toHaveBeenCalledWith("vault:fill", expect.objectContaining({ password: "private-site-secret" }))
     // Focusing a login field suggests saved usernames for this origin only; the password is sent after the user picks one.
-    const suggestions = await mock.guestHandlers.get("vault:suggest")!({ senderFrame: guestFrame })
+    const reads = vi.spyOn(LocalVaultStorage.prototype, 'read')
+    const suggest = () => mock.guestHandlers.get('vault:suggest')!({ senderFrame: guestFrame })
+    const [suggestions, concurrent] = await Promise.all([suggest(), suggest()])
     expect(suggestions).toEqual([{ id: entry.id, username: "private-user" }])
+    expect(concurrent).toEqual(suggestions)
+    expect(await suggest()).toEqual(suggestions)
+    expect(reads).toHaveBeenCalledTimes(1)
+    now += 15001
+    expect(await suggest()).toEqual(suggestions)
+    expect(reads).toHaveBeenCalledTimes(2)
+    reads.mockRestore()
     expect(await mock.guestHandlers.get("vault:suggest")!({ senderFrame: {} })).toEqual([])
     mock.fill.mockClear()
     await mock.guestHandlers.get("vault:use")!({ senderFrame: guestFrame }, entry.id)
@@ -78,6 +88,9 @@ it("protects the vault lifecycle, validates IPC and isolates credentials by orig
     await request("export", { exportPassword: "another export password" })
     expect(await readFile(mock.exported, "utf8")).not.toContain("private-site-secret")
     await request("delete", { id: entry.id })
+    url = 'https://example.test/login'
+    expect(await suggest()).toEqual([])
+    expect(guest.send).toHaveBeenCalledWith('vault:suggestions-changed')
     expect(await request("list")).toHaveLength(0)
     await request("import", { exportPassword: "another export password" })
     expect(await request("list")).toHaveLength(1)

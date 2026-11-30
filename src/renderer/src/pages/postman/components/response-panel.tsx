@@ -119,7 +119,7 @@ export function ResponsePanel({ response, loading, onManageCookies }: { response
           </div>
           <div className="flex items-center gap-0.5">
             {mode !== "preview" && !binary && <>
-              <button type="button" className={iconButton} aria-label="搜索响应" data-title="搜索 (⌘/Ctrl + F)" onClick={() => void editorRef.current?.getAction("actions.find")?.run()}><Search className="size-3.5" /></button>
+              <button type="button" className={iconButton} aria-label="搜索响应" data-title="搜索 (⌘/Ctrl + F)" onClick={() => { editorRef.current?.focus(); void editorRef.current?.getAction("actions.find")?.run() }}><Search className="size-3.5" /></button>
               <button type="button" className={`${iconButton} ${wrap ? "!text-amber-600" : ""}`} aria-label="自动换行" data-title="自动换行" onClick={() => setWrap(!wrap)}><WrapText className="size-3.5" /></button>
             </>}
             {!binary && <button type="button" className={iconButton} aria-label="复制响应" data-title="复制响应" onClick={copy}>{copied ? <Check className="size-3.5 text-green-600" /> : <Copy className="size-3.5" />}</button>}

@@ -52,11 +52,12 @@ function TransitImageContent({ src, name, detailsHidden: controlledDetailsHidden
     ...(bytes ? [["文件大小", `${bytes.toLocaleString()} 字节（${(bytes / 1024).toFixed(1)} KB）`] as [string, string]] : [])
   ]
   return (
-    <div ref={setContainer} className={`grid min-h-0 min-w-0 flex-1 ${detailsHidden ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_minmax(180px,260px)]"} gap-4 overflow-hidden bg-white p-4`}>
+    <div ref={setContainer} className={`transit-image-canvas grid min-h-0 min-w-0 flex-1 ${detailsHidden ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_minmax(180px,260px)]"} gap-4 overflow-hidden bg-white p-4`}>
       <ScrollArea viewportRef={setViewport} horizontal className="min-h-0 min-w-0 rounded-xl bg-stone-50 [&_[data-radix-scroll-area-viewport]>div]:!flex [&_[data-radix-scroll-area-viewport]>div]:min-h-full">
         <div className="flex min-w-full w-max shrink-0 items-center justify-center p-4">
           <div className="shrink-0" style={{ width: size.width ? size.width * scale : 480 }}>
             <Image
+              loading="eager"
               resizable={false}
               onZoomIn={() => setZoom((value) => Math.min(8 / fit, value * 1.25))}
               onZoomOut={() => setZoom((value) => Math.max(0.1, value / 1.25))}

@@ -6,11 +6,11 @@ import { RadioGroup } from "@/components/ui/radio-group"
 import { NameDialog } from "@/pages/postman/components/api-dialog"
 import { ApiRadio } from "@/pages/postman/components/api-controls"
 import { METHOD_COLOR } from "@/pages/postman/lib/model"
-import type { ApiCollectionRecord, ApiEnvironmentRecord, ApiHistoryRecord, ApiRequestRecord } from "@vessel/type"
-import { ChevronRight, Copy, LoaderCircle, Download, Folder, FolderOpen, FolderPlus, Pencil, Play, Plus, Search, Trash2, Import, X } from "lucide-react"
+import type { ApiCollectionRecord, ApiEnvironmentRecord, ApiHistoryRecord, ApiRequestRecord, ApiScriptRecord } from "@vessel/type"
+import { ChevronRight, Copy, FileCode2, LoaderCircle, Download, Folder, FolderOpen, FolderPlus, Pencil, Play, Plus, Search, Trash2, Import, X } from "lucide-react"
 import { useState, type DragEvent, type ReactNode } from "react"
 
-type SidebarTab = "collections" | "history" | "environments"
+type SidebarTab = "collections" | "history" | "environments" | "scripts"
 type DragItem = { kind: "collection" | "request"; id: string }
 type DropHint = { id: string; position: "before" | "after" | "inside" }
 type NameRequest = { title: string; label: string; initial?: string; icon: typeof Folder; confirmText?: string; submit: (value: string) => Promise<void> }
@@ -53,6 +53,9 @@ export interface ApiSidebarProps {
   activeRequestId: string | null
   dirtyRequestIds: Set<string>
   onReload: () => Promise<void>
+  scripts?: ApiScriptRecord[]
+  onOpenScript?: (script: ApiScriptRecord | null) => void
+  onScriptsChange?: (scripts: ApiScriptRecord[]) => void
   onOpenRequest: (record: ApiRequestRecord) => void
   onNewRequest: (collectionId: string) => void
   onOpenHistory: (entry: ApiHistoryRecord) => void
@@ -272,6 +275,7 @@ export function ApiSidebar(props: ApiSidebarProps) {
       <ContextMenuContent className="api-history-menu w-36">
         <ContextMenuItem onSelect={() => props.onOpenRequest(request)}><FolderOpen className="size-3.5" />打开</ContextMenuItem>
         <ContextMenuItem onSelect={() => setNameRequest({ title: "重命名请求", label: "名称", initial: request.name, icon: Pencil, submit: async (name) => { await api.saveRequest({ ...request, name }); props.onRequestRenamed(request.id, name); await onReload() } })}><Pencil className="size-3.5" />重命名</ContextMenuItem>
+        <ContextMenuItem onSelect={() => void navigator.clipboard.writeText(`use('${request.id}')`).then(() => toast.success("已复制调用代码"), () => toast.error("复制失败，请重试"))}><FileCode2 className="size-3.5" />复制调用代码</ContextMenuItem>
         <ContextMenuItem onSelect={() => void api.duplicateRequest(request.id).then(onReload).catch((error) => toast.error(String(error)))}><Copy className="size-3.5" />复制</ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem className="api-menu-danger" onSelect={() => setDeleteRequest({ title: "删除请求", description: `确定删除请求「${request.name}」吗？此操作无法撤销。`, run: async () => { await api.deleteRequest(request.id); props.onRequestsDeleted([request.id]); await onReload() } })}><Trash2 className="size-3.5" />删除</ContextMenuItem>
@@ -301,10 +305,10 @@ export function ApiSidebar(props: ApiSidebarProps) {
     <aside className="flex h-full flex-col overflow-hidden bg-stone-50/50">
       <div className="flex border-b border-stone-200 text-xs font-medium" role="tablist">
         {tabButton("collections", "集合")}
-        {tabButton("history", "历史")}
+        {tabButton("scripts", "脚本")}
         {tabButton("environments", "环境")}
       </div>
-      {tab !== "environments" && (
+      {(tab === "collections" || tab === "history") && (
         <div className="flex items-center gap-1 border-b border-stone-200 px-2 py-1.5">
           <div className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded border border-stone-200 bg-white px-2 focus-within:border-amber-500">
             <Search className="size-3 shrink-0 text-stone-400" />
@@ -361,6 +365,31 @@ export function ApiSidebar(props: ApiSidebarProps) {
             ))}
           </div>
         )))}
+
+        {tab === "scripts" && (
+          <div className="space-y-1">
+            <div className="flex items-center justify-between px-1 pb-1 font-semibold text-stone-500">
+              <span>脚本</span>
+              <button type="button" aria-label="新建脚本" data-title="新建脚本" className={smallButton} onClick={() => props.onOpenScript?.(null)}><Plus className="size-3.5" /></button>
+            </div>
+            {(props.scripts ?? []).map((script) => (
+              <div key={script.id} className="group flex h-8 items-center gap-2 rounded px-2 hover:bg-stone-100">
+                <FileCode2 className="size-3.5 shrink-0 text-amber-500" />
+                <button type="button" className="min-w-0 flex-1 truncate text-left text-stone-700" aria-label={`打开脚本 ${script.name}`} onClick={() => props.onOpenScript?.(script)}>{script.name}</button>
+                <button type="button" aria-label={`删除脚本 ${script.name}`} data-title="删除" className="rounded p-1 text-stone-400 opacity-0 hover:text-red-500 group-hover:opacity-100 group-focus-within:opacity-100"
+                  onClick={() => setDeleteRequest({ title: "删除脚本", description: `确定删除脚本「${script.name}」吗？此操作无法撤销。`, run: async () => { props.onScriptsChange?.(await api.deleteScript(script.id)) } })}><Trash2 className="size-3.5" /></button>
+              </div>
+            ))}
+            {!(props.scripts ?? []).length && (
+              <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-stone-400">
+                <FileCode2 className="size-8 text-stone-300" />
+                <p>用脚本批量或组合调用接口</p>
+                <p className="text-[11px] leading-relaxed">{"use('接口').params({}).resolve(…)"}<br />{"queue([use(), use()]).resolve(…)"}</p>
+                <button type="button" className="rounded border border-stone-200 bg-white px-2 py-1 text-stone-600 hover:border-amber-400" onClick={() => props.onOpenScript?.(null)}>新建脚本</button>
+              </div>
+            )}
+          </div>
+        )}
 
         {tab === "environments" && (
           <div className="space-y-1">

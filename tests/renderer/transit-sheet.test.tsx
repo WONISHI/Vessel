@@ -42,6 +42,21 @@ it("switches fragments from the icon strip and closes the sheet", () => {
   expect(state.select).toHaveBeenCalledWith(null)
 })
 
+it("reserves the remaining panel row for content when navigation and status bars are hidden", () => {
+  vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
+  localStorage.setItem("vessel-transit-tabs-visible", "true")
+  try {
+    render(<TransitPanel />)
+    const surface = document.querySelector<HTMLElement>('[data-transit-surface]')!
+    expect(surface.style.display).toBe("grid")
+    expect(surface.style.gridTemplateRows).toBe("32px 32px minmax(0, 1fr) 32px")
+    fireEvent.click(screen.getByRole("button", { name: "隐藏中转站标签栏" }))
+    fireEvent.click(screen.getByRole("button", { name: "隐藏底部状态栏" }))
+    expect(surface.style.gridTemplateRows).toBe("32px 0px minmax(0, 1fr) 0px")
+    expect(screen.getByText("示例文本")).toBeTruthy()
+  } finally { localStorage.removeItem("vessel-transit-tabs-visible") }
+})
+
 it("shows four tabs per page and the remaining two when advancing past item four", () => {
   const original = state.items
   state.items = Array.from({ length: 6 }, (_, index) => ({ id: `item-${index}`, kind: "text", title: `片段${index + 1}`, content: `内容${index + 1}` }))

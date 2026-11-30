@@ -7,6 +7,9 @@ import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { setFloatingGuest } from "./floating-video-overlay"
 import { floatingVideoGuest } from "./floating-video-guest"
+import plyrCss from "plyr/dist/plyr.css?raw"
+import plyrScript from "plyr/dist/plyr.min.js?raw"
+import plyrSprite from "plyr/dist/plyr.svg?raw"
 
 type Video = { id: number; duration: number | null; live: boolean; width: number; height: number; floating: boolean }
 
@@ -77,7 +80,7 @@ export function FloatingVideo({ visible, tabId, url, getGuest }: {
 
   const play = (id: number) => {
     const guest = guestRef.current()
-    const request = withGuest(guest, (view) => view.executeJavaScript(`(${floatingVideoGuest.toString()})("open", ${JSON.stringify(id)})`, true))
+    const request = withGuest(guest, (view) => view.executeJavaScript(`if(!window.Plyr){(function(define,exports,module){${plyrScript}\n}).call(window,undefined,undefined,undefined)}\n(${floatingVideoGuest.toString()})("open", ${JSON.stringify(id)}, ${JSON.stringify({ css: plyrCss, sprite: plyrSprite })})`, true))
     if (!request || !guest) {
       toast.error("网页尚未就绪，请稍后重试")
       return

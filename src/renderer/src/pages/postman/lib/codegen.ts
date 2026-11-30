@@ -55,12 +55,17 @@ const js = (value: unknown) => JSON.stringify(value)
 const py = (text: string) => JSON.stringify(text)
 const encodeForm = (fields: [string, string][]) => fields.map(([k, val]) => `${encodeURIComponent(k)}=${encodeURIComponent(val)}`).join("&")
 
+/** Same shape as Chrome's "Copy as cURL": URL first, short flags, and no -X when the method is implied by the body. */
 function curl(req: NormalizedRequest) {
-  const lines = [`curl --location --request ${req.method} ${shellQuote(req.url)}`]
-  for (const [key, value] of req.headers) lines.push(`--header ${shellQuote(`${key}: ${value}`)}`)
+  const hasBody = req.body.type !== "none"
+  const impliedMethod = (req.method === "GET" && !hasBody) || (req.method === "POST" && hasBody)
+  const lines = [`curl ${shellQuote(req.url)}`]
+  if (req.method === "HEAD") lines.push("-I")
+  else if (!impliedMethod) lines.push(`-X ${req.method}`)
+  for (const [key, value] of req.headers) lines.push(`-H ${shellQuote(`${key}: ${value}`)}`)
   if (req.body.type === "raw") lines.push(`--data-raw ${shellQuote(req.body.text)}`)
-  if (req.body.type === "urlencoded") for (const [key, value] of req.body.fields) lines.push(`--data-urlencode ${shellQuote(`${key}=${value}`)}`)
-  if (req.body.type === "form") for (const field of req.body.fields) lines.push(`--form ${shellQuote(field.file ? `${field.key}=@"${field.value}"` : `${field.key}=${field.value}`)}`)
+  if (req.body.type === "urlencoded") lines.push(`--data-raw ${shellQuote(encodeForm(req.body.fields))}`)
+  if (req.body.type === "form") for (const field of req.body.fields) lines.push(`-F ${shellQuote(field.file ? `${field.key}=@"${field.value}"` : `${field.key}=${field.value}`)}`)
   return lines.join(" \\\n  ")
 }
 

@@ -3,14 +3,16 @@ import { useState } from "react"
 
 /** Renders the bookmark icon component. */
 export function BookmarkIcon({ url, favicon }: { url: string; favicon?: string }) {
-  const [failed, setFailed] = useState(false)
-  let iconUrl = favicon
-  if (!iconUrl && url && /^https?:\/\//i.test(url)) {
+  const [failed, setFailed] = useState<string[]>([])
+  const candidates = [favicon]
+  if (url && /^https?:\/\//i.test(url)) {
     try {
-      iconUrl = `${new URL(url).origin}/favicon.ico`
-    } catch {}
+      const origin = new URL(url).origin
+      candidates.push(`${origin}/favicon.ico`, `${origin}/apple-touch-icon.png`)
+    } catch { /* Invalid addresses use the default globe. */ }
   }
-  if (!iconUrl || failed) {
+  const iconUrl = candidates.find((source) => source && !failed.includes(source))
+  if (!iconUrl) {
     return (
       <Globe
         size={12}
@@ -20,10 +22,11 @@ export function BookmarkIcon({ url, favicon }: { url: string; favicon?: string }
   }
   return (
     <img
+      key={iconUrl}
       src={iconUrl}
       alt=""
       className="size-3.5 shrink-0 object-contain"
-      onError={() => setFailed(true)}
+      onError={() => setFailed(current => [...current, iconUrl])}
     />
   )
 }

@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest'
-import { browserPopupOverlapsPane, popupOverlapsPane } from '@/pages/browser/popup-overlap'
+import { expect, it, vi } from 'vitest'
+import { browserPopupOverlapsPane, popupOverlapsPane, watchBrowserPopupOverlap } from '@/pages/browser/popup-overlap'
 const pane={left:960,right:1400,top:160,bottom:900,width:440,height:740}
 it('keeps right-docked DevTools visible when the left activity menu opens',()=>{
  expect(popupOverlapsPane({left:52,right:280,top:300,bottom:480,width:228,height:180},pane)).toBe(false)
@@ -64,8 +64,38 @@ it('keeps the browser more menu above DevTools and restores the console when dis
  try {
   expect(browserPopupOverlapsPane(pane)).toBe(true)
   menu.dataset.state = 'closed'
+  expect(browserPopupOverlapsPane(pane)).toBe(true)
+  menu.remove()
   expect(browserPopupOverlapsPane(pane)).toBe(false)
  } finally { menu.remove() }
+})
+
+it('follows animated menu geometry without further DOM mutations and stops after disposal', async () => {
+ const frames = new Map<number, FrameRequestCallback>()
+ let id = 0
+ vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.set(++id, callback); return id })
+ vi.stubGlobal('cancelAnimationFrame', (value: number) => frames.delete(value))
+ const tick = () => { const queued = [...frames.values()]; frames.clear(); queued.forEach(callback => callback(0)) }
+ const menu = document.createElement('div')
+ menu.className = 'vessel-browser-more-popup'; menu.dataset.state = 'open'
+ let top = -600
+ menu.getBoundingClientRect = () => ({left:1100,right:1380,top,bottom:top+500,width:280,height:500} as DOMRect)
+ const changed = vi.fn()
+ const stop = watchBrowserPopupOverlap(() => pane, changed)
+ try {
+  document.body.append(menu)
+  await Promise.resolve(); tick()
+  expect(changed).not.toHaveBeenCalled()
+  top = 100 // Popper/animation moves it on a later paint without a mutation.
+  tick()
+  expect(changed).toHaveBeenLastCalledWith(true)
+  menu.dataset.state = 'closed'; tick()
+  expect(changed).toHaveBeenCalledTimes(1)
+  menu.remove(); tick()
+  expect(changed).toHaveBeenLastCalledWith(false)
+  stop()
+  expect(frames.size).toBe(0)
+ } finally { stop(); menu.remove(); vi.unstubAllGlobals() }
 })
 
 it('keeps native DevTools behind a browser Sheet throughout its exit animation', () => {

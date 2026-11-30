@@ -215,7 +215,10 @@ function workspaceGraphAssets() {
 
 export default defineConfig({
   main: {
-    plugins: [workspaceGraphAssets(), macPasswordAuthentication()],
+    plugins: [{ name: 'vessel-complete-esearch', configResolved() {
+      execFileSync(process.execPath, [resolveFromRoot('scripts/prepare-esearch-full.mjs')], { cwd: projectRoot, stdio: 'inherit' })
+      execFileSync(process.execPath, [resolveFromRoot('scripts/prepare-esearch-full-assets.cjs'), '--ensure'], { cwd: projectRoot, stdio: 'inherit' })
+    } }, workspaceGraphAssets(), macPasswordAuthentication()],
     root: projectRoot,
     // Workspace 包导出 TS 源码，必须编译进产物，不能留给 Electron require。
     build: {
@@ -240,7 +243,7 @@ export default defineConfig({
   preload: {
     root: projectRoot,
     build: {
-      rollupOptions: { input: { index: resolveFromRoot("src/preload/index.ts"), clipboard: resolveFromRoot("src/preload/clipboard.ts"), screenshot: resolveFromRoot("src/preload/screenshot.ts"), "browser-guest": resolveFromRoot("src/preload/browser-guest.ts"), "browser-devtools": resolveFromRoot("src/preload/browser-devtools.ts") } },
+      rollupOptions: { input: { index: resolveFromRoot("src/preload/index.ts"), clipboard: resolveFromRoot("src/preload/clipboard.ts"), "browser-guest": resolveFromRoot("src/preload/browser-guest.ts"), "browser-devtools": resolveFromRoot("src/preload/browser-devtools.ts") } },
       externalizeDeps: { exclude: ["@electron-toolkit/preload", "@vessel/obsidian", "@vessel/utils", "@vessel/react-router", "@vessel/sync", "@vessel/type"] }
     },
     resolve: {
@@ -266,10 +269,12 @@ export default defineConfig({
     },
     worker: { format: "es" },
     optimizeDeps: { exclude: ["wasm-onlyoffice-sdk", "@vessel/obsidian"] },
-    build: { minify: "esbuild", reportCompressedSize: false, rollupOptions: { input: { index: resolveFromRoot("src/renderer/index.html"), office: resolveFromRoot("src/renderer/office.html"), screenshot: resolveFromRoot("src/renderer/screenshot.html"), clipboard: resolveFromRoot("src/renderer/clipboard.html") } } },
+    build: { minify: "esbuild", reportCompressedSize: false, rollupOptions: { input: { index: resolveFromRoot("src/renderer/index.html"), office: resolveFromRoot("src/renderer/office.html"), clipboard: resolveFromRoot("src/renderer/clipboard.html") } } },
     resolve: {
       dedupe: ["react", "react-dom"],
       alias: [
+        // Resolve offline assets before the package export map, preserving ?raw.
+        { find: /^plyr\/dist\/(plyr\.min\.js|plyr\.svg)(?=\?|$)/, replacement: resolveFromRoot(createRequire(import.meta.url).resolve("plyr"), "../$1") },
         // IMG.LY runs on CPU and supplies its own wasm URLs; the WASM-only build avoids shipping an unused 23MB JSEP/WebGPU wasm.
         { find: /^onnxruntime-web(\/webgpu)?$/, replacement: "onnxruntime-web/wasm" },
         { find: /^@vessel\/obsidian\/callouts\/style\.css/, replacement: resolveFromRoot("packages/@vessel/obsidian/src/callouts/style.css") },
@@ -289,6 +294,6 @@ export default defineConfig({
         }).map(([find, replacement]) => ({ find, replacement }))
       ]
     },
-    plugins: [{ name: "vessel-esearch-capture", configResolved() { execFileSync(process.execPath, [resolveFromRoot("scripts/prepare-esearch-capture.mjs")], { cwd: projectRoot, stdio: "inherit" }) } }, guestScriptPlugin(projectRoot), localMattingAssets(), localOcrAssets(), localVditorAssets(), localFileIconAssets(), patchScreenShotPlugin(), react(), svgr()]
+    plugins: [guestScriptPlugin(projectRoot), localMattingAssets(), localOcrAssets(), localVditorAssets(), localFileIconAssets(), patchScreenShotPlugin(), react(), svgr()]
   }
 })

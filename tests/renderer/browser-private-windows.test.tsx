@@ -15,6 +15,17 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks() })
 const user = { ...newTab(), id: "user-tab", url: "https://user.example/", title: "User" }
+it.each([true, false])('retains the console open state (%s) through private-window switches', async (open) => {
+  const { result } = renderHook(() => useBrowserState(false))
+  act(() => result.current.setDevtoolsOpen(open))
+  await act(() => result.current.enterIncognito())
+  expect(result.current.devtoolsOpen).toBe(open)
+  act(() => result.current.switchUserWindow())
+  expect(result.current.devtoolsOpen).toBe(open)
+  await act(() => result.current.enterIncognito())
+  await act(() => result.current.closeIncognito())
+  expect(result.current.devtoolsOpen).toBe(open)
+})
 it("retains both collections across switches, then destroys private tabs and starts fresh", async () => {
   const { result } = renderHook(() => useBrowserWindows({ tabs: [user], activeId: user.id }))
   await act(() => result.current.enterIncognito())

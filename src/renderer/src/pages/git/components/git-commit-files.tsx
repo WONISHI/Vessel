@@ -5,13 +5,13 @@ import { GitCommitMessage } from "./git-commit-message"
 import { GitFileIcon } from "./git-file-icon"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Copy, FileText, FolderOpen } from "lucide-react"
+import { CodeXml, Copy, FileText, FolderOpen } from "lucide-react"
 import type { GitPageModel } from "@/pages/git/hooks/use-git-page"
 import { useState } from "react"
 
 /** 选定提交的详情与变更文件 */
 export function GitCommitFiles({ g }: { g: GitPageModel }) {
-  const { repoPath, commitDetail, setDiffText, getFullPath, copyToClipboard, handleRevealInFinder } = g
+  const { repoPath, commitDetail, setDiffText, getFullPath, copyToClipboard, handleRevealInFinder, handleOpenInEditor } = g
   const [selection, setSelection] = useState<{ commit: string; path: string }>()
   const selectionKey = `${repoPath}:${commitDetail?.hash}`
   const selectedPath = selection?.commit === selectionKey ? selection.path : commitDetail?.files[0]?.path
@@ -77,6 +77,10 @@ export function GitCommitFiles({ g }: { g: GitPageModel }) {
                                     >
                                       <FileText className="size-3.5 text-stone-500" />
                                       <span>查看文件差异</span>
+                                    </ContextMenuItem>
+                                    <ContextMenuItem onSelect={() => void handleOpenInEditor(f.path)}>
+                                      <CodeXml className="size-3.5 text-stone-500" />
+                                      <span>在编辑器中打开</span>
                                     </ContextMenuItem>
                                     <ContextMenuItem onSelect={() => void handleRevealInFinder(f.path)}>
                                       <FolderOpen className="size-3.5 text-stone-500" />

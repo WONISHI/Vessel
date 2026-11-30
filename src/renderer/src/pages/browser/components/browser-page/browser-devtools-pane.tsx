@@ -70,6 +70,8 @@ export function BrowserDevtoolsPane({ b }: { b: BrowserPageModel }) {
                     ref={devtoolsHost}
                     className="relative min-h-0 flex-1 overflow-hidden"
                   >
+                    {!b.tab.url && <p role="status" className="p-4 text-xs text-stone-400">打开网页后显示控制台</p>}
+                    {b.tab.url && preview?.tabId === tabId && !image && <p role="status" className="p-4 text-xs text-stone-400">关闭浮层后恢复实时控制台</p>}
                     {image && <img ref={previewImage} src={image} alt="被浮层遮挡的控制台画面" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-contain object-left-top" />}
                   </div>
                 </section>

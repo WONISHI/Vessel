@@ -45,7 +45,7 @@ export default function StandalonePreview() {
       <span className="transit-strip-count">{Math.max(0, index + 1)}/{items.length}</span>
       <LayoutVisibilityControls activity={false} />
     </nav>
-    <main className="flex min-h-0 flex-1 overflow-hidden">{error ? <p role="alert" className="p-5 text-red-600">{error}</p> : item ? <FilePreview key={item.id} item={item} /> : <p className="p-5 text-stone-400">正在读取文件…</p>}</main>
+    <main className="transit-sheet-body">{error ? <p role="alert" className="p-5 text-red-600">{error}</p> : item ? <FilePreview key={item.id} item={item} /> : <p className="p-5 text-stone-400">正在读取文件…</p>}</main>
     {statusVisible && <footer aria-label="底部状态栏" className="flex h-8 shrink-0 items-center gap-2 border-t bg-stone-50 px-3 text-xs text-stone-500"><FileText className="size-3.5" /><span className="truncate">{item?.title}</span><span className="ml-auto">独立预览</span></footer>}
   </div><Toaster /></TooltipProvider>
 }

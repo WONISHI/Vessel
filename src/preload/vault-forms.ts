@@ -53,6 +53,22 @@ export function bindVaultForms() {
   // Chrome-style suggestions: focusing the account or password field lists saved accounts for this origin.
   type Suggestion = { id: string; username: string }
   let menu: HTMLDivElement | undefined, menuInput: HTMLInputElement | undefined, suggestions: Suggestion[] = []
+  let cached: { items: Suggestion[]; expires: number } | undefined
+  let pending: Promise<Suggestion[]> | undefined
+  let cacheRevision = 0, menuRevision = 0
+  const loadSuggestions = () => {
+    if (cached && cached.expires > Date.now()) return Promise.resolve(cached.items)
+    if (pending) return pending
+    const revision = cacheRevision
+    const request = Promise.resolve().then(() => ipcRenderer.invoke('vault:suggest')).then((value: unknown) => {
+      if (revision !== cacheRevision) return []
+      const items = Array.isArray(value) ? value.filter((item): item is Suggestion => item && typeof item.id === 'string' && typeof item.username === 'string') : []
+      cached = { items, expires: Date.now() + 15000 }
+      return items
+    }).catch(() => []).finally(() => { if (pending === request) pending = undefined })
+    pending = request
+    return request
+  }
   const loginFields = (input: HTMLInputElement) => {
     const pair = fields(input.form ?? document)
     return pair && (input === pair.password || input === pair.username)
@@ -64,7 +80,10 @@ export function bindVaultForms() {
     siteColor = color
     menu?.style.setProperty("--vessel-site-color", color)
   })
-  const closeMenu = () => { menu?.remove(); menu = undefined; menuInput = undefined }
+  const closeMenu = () => { menuRevision++; menu?.remove(); menu = undefined; menuInput = undefined }
+  ipcRenderer.on('vault:suggestions-changed', () => {
+    cacheRevision++; cached = undefined; pending = undefined; closeMenu()
+  })
   const place = () => {
     if (!menu || !menuInput?.isConnected) return closeMenu()
     const rect = menuInput.getBoundingClientRect()
@@ -72,8 +91,12 @@ export function bindVaultForms() {
   }
   const open = async (input: HTMLInputElement) => {
     if (!loginFields(input)) return
-    const list = (await ipcRenderer.invoke("vault:suggest").catch(() => [])) as Suggestion[]
-    if (!Array.isArray(list) || !list.length || document.activeElement !== input) return
+    if (menuInput !== input) closeMenu()
+    menuInput = input
+    const revision = ++menuRevision
+    const list = cached && cached.expires > Date.now() ? cached.items : await loadSuggestions()
+    if (revision !== menuRevision || document.activeElement !== input || !input.isConnected) return
+    if (!list.length) { closeMenu(); return }
     suggestions = list
     closeMenu()
     menuInput = input
@@ -116,7 +139,17 @@ export function bindVaultForms() {
     if (event.isTrusted && event.target instanceof HTMLInputElement) void open(event.target)
   }, true)
   window.addEventListener("input", (event) => {
-    if (event.isTrusted && menuInput && event.target === menuInput) { void open(menuInput) }
+    if (event.isTrusted && event.target instanceof HTMLInputElement) void open(event.target)
+  }, true)
+  // Start the potentially remote read before the first click, then filter locally while typing.
+  const prefetch = () => { if (fields(document)) void loadSuggestions() }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', prefetch, { once: true })
+  else prefetch()
+  window.addEventListener('pointerover', (event) => {
+    if (event.isTrusted && event.target instanceof HTMLInputElement && loginFields(event.target)) void loadSuggestions()
+  }, true)
+  window.addEventListener('click', (event) => {
+    if (event.isTrusted && event.target instanceof HTMLInputElement) void open(event.target)
   }, true)
   window.addEventListener("focusout", () => setTimeout(() => { if (document.activeElement !== menuInput) closeMenu() }, 150), true)
   window.addEventListener("keydown", (event) => { if (event.key === "Escape") closeMenu() }, true)

@@ -12,3 +12,4 @@ src/renderer/public/**
 resources/**
 build/**
 *.tsbuildinfo
+packages/@vessel/esearch-full/upstream/**

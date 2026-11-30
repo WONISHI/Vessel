@@ -1,3 +1,10 @@
+# Legacy capture adapter (inactive)
+
+This former reduced integration is no longer built, packaged or used by Vessel.
+The active complete integration is `packages/@vessel/esearch-full`. Its renderer,
+main-process features and original settings replace this adapter. Legacy sources
+remain available for migration and historical algorithm tests only.
+
 # eSearch capture integration
 
 Source: https://github.com/xushengfeng/eSearch

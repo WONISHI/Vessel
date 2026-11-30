@@ -1,0 +1,3 @@
+
+# Preserve the exact pinned upstream bytes across platforms.
+packages/@vessel/esearch-full/upstream/** -text

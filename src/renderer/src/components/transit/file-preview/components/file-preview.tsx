@@ -51,7 +51,7 @@ export function FilePreview({ item, onLoaded, imageDetailsHidden, onImageDetails
     )
   if (file.kind === "office")
     return (
-      <div className="min-h-0 flex-1">
+      <div className="transit-file-canvas min-h-0 flex-1">
         <OfficePreview file={file} />
       </div>
     )
@@ -63,8 +63,9 @@ export function FilePreview({ item, onLoaded, imageDetailsHidden, onImageDetails
     )
   if (file.kind === "image") return <TransitImageViewer src={file.content} name={item.title} detailsHidden={imageDetailsHidden} onDetailsHiddenChange={onImageDetailsHiddenChange} />
   return (
-    <div className="min-h-0 flex-1">
+    <div className="transit-file-canvas min-h-0 flex-1">
       <Editor
+        wrapperProps={{ style: { position: "absolute", inset: 0, width: "100%", height: "100%" } }}
           theme={editorTheme}
           beforeMount={registerMonacoTheme}
         height="100%"

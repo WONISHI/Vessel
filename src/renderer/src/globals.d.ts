@@ -166,6 +166,8 @@ interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAP
   /** 根据 key 读取应用状态。 */
   getWorkspaceSession: <T>(key: string) => Promise<T | null>
   setWorkspaceSession: (key: string, value: unknown) => Promise<void>
+  /** Device-local state kept by the main process, independent of the active data domain. */
+  localState: { get: <T>(key: string) => Promise<T | null>; set: (key: string, value: unknown) => Promise<void> }
   getAppState: <T>(key: string) => Promise<T | null>
 
   /** 保存或覆盖应用状态。 */
@@ -234,6 +236,7 @@ interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAP
   deleteObsidianImage: (root: string, documentPath: string, reference: string, confirmedPath: string) => Promise<boolean>
   openDevTool: () => Promise<void>
   previewScreenshot: () => Promise<void>
+  openScreenshotSettings: () => Promise<void>
   onRequestClose?: (callback: () => void) => () => void
   confirmQuit?: () => Promise<void>
   reportCrash?: (crashed: boolean) => Promise<void>

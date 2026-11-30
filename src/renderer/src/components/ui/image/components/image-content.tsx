@@ -65,11 +65,12 @@ export function ImageContent({
   onDownloadLocal,
   sourceKey: _sourceKey,
   placeholderRatio = "4x3",
-  loading: _loading,
+  loading,
   ...props
 }: ImageProps) {
   const host = useRef<HTMLSpanElement>(null)
-  const [visible, setVisible] = useState(false)
+  const [intersecting, setVisible] = useState(false)
+  const visible = loading === "eager" || intersecting
   const [resolved, setResolved] = useState<string>()
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -84,6 +85,7 @@ export function ImageContent({
     else onZoomOut?.()
   }, loaded && !failed && !!(onZoomIn || onZoomOut))
   useEffect(() => {
+    if (loading === "eager") return
     if (!host.current) return
     let active = true
     if (typeof IntersectionObserver === "undefined") {
@@ -108,7 +110,7 @@ export function ImageContent({
       active = false
       observer.disconnect()
     }
-  }, [])
+  }, [loading])
   useEffect(() => {
     if (!visible) return
     let active = true

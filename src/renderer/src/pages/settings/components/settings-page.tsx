@@ -367,8 +367,11 @@ export function SettingsPage() {
                     <Button variant="outline" size="sm" onClick={() => void window.electronAPI.openExternal("https://github.com/EcoPasteHub/EcoPaste")}>开源项目</Button>
                   </div>
                   <div className="settings-card mb-4 flex items-center justify-between gap-4 p-4 text-sm">
-                    <div><p className="font-medium">截图编辑器 · eSearch</p><p className="mt-1 text-xs text-muted-foreground">使用 eSearch 开源截图编辑模块，遵循 GPL-3.0 许可证。</p></div>
-                    <Button variant="outline" size="sm" onClick={() => void window.electronAPI.openExternal("https://github.com/xushengfeng/eSearch")}>开源项目</Button>
+                    <div><p className="font-medium">截图编辑器 · eSearch</p><p className="mt-1 text-xs text-muted-foreground">完整移植 eSearch 截图模块，在 Vessel 内运行，遵循 GPL-3.0 许可证。</p></div>
+                    <div className="flex shrink-0 gap-2">
+                      <Button variant="outline" size="sm" onClick={() => void window.electronAPI.openScreenshotSettings()}>截图设置</Button>
+                      <Button variant="outline" size="sm" onClick={() => void window.electronAPI.openExternal("https://github.com/xushengfeng/eSearch")}>开源项目</Button>
+                    </div>
                   </div>
                   <div className="settings-card flex items-center gap-4 p-6">
                       <span className="flex size-16 items-center justify-center overflow-hidden rounded-2xl bg-green-100 text-2xl font-bold text-green-700">

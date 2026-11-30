@@ -175,11 +175,11 @@ export function TransitPanel() {
         {/* Keep the preview at the same DOM location across dock/fullscreen changes. */}
         <div
           data-transit-surface={full ? "full" : dock}
-          className={`transit-sheet pointer-events-auto absolute flex min-h-0 min-w-0 flex-col ${dock === "floating" && !full ? "overflow-hidden rounded-xl border shadow-xl" : "shadow-lg"}`}
-          style={full ? { inset: 0, height: "100%" } : dock === "floating"
+          className={`transit-sheet pointer-events-auto absolute min-h-0 min-w-0 ${dock === "floating" && !full ? "overflow-hidden rounded-xl border shadow-xl" : "shadow-lg"}`}
+          style={{ display: "grid", gridTemplateRows: `32px ${tabsVisible && items.length > 1 ? "32px" : "0px"} minmax(0, 1fr) ${statusVisible ? "32px" : "0px"}`, ...(full ? { inset: 0, height: "100%" } : dock === "floating"
             ? { left: Math.max(0, position.x - (activityCollapsed ? 0 : 52)), top: position.y, height: "80vh", width: Math.min(width, window.innerWidth - (activityCollapsed ? 0 : 52)) }
             : vertical ? { [dock === "top" ? "top" : "bottom"]: 0, left: 0, right: 0, height }
-            : { top: 0, bottom: 0, height: "100%", [left ? "left" : "right"]: 0, width: Math.min(width, window.innerWidth - (activityCollapsed ? 0 : 52)) }}
+            : { top: 0, bottom: 0, height: "100%", [left ? "left" : "right"]: 0, width: Math.min(width, window.innerWidth - (activityCollapsed ? 0 : 52)) }) }}
         >
           {content}
           <div

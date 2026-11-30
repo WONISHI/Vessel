@@ -90,9 +90,9 @@ export function DiffViewer({ diffText, filePath, isStaged, isConflict, stageDisa
             >
               <Columns className="size-3.5" />
             </button>
+            {onToggleDock && <button type="button" aria-label={bottomDocked ? "停靠到右侧" : "在底部面板显示差异"} data-title={bottomDocked ? "停靠到右侧" : "在底部面板显示差异"} className="flex size-6 items-center justify-center rounded text-stone-400 hover:bg-stone-200 hover:text-stone-700" onClick={onToggleDock}>{bottomDocked ? <PanelRightOpen className="size-3.5" /> : <PanelBottomOpen className="size-3.5" />}</button>}
           </div>
 
-          {onToggleDock && <button type="button" aria-label={bottomDocked ? "停靠到右侧" : "在底部面板显示差异"} data-title={bottomDocked ? "停靠到右侧" : "在底部面板显示差异"} className="flex size-7 items-center justify-center rounded text-stone-400 hover:bg-stone-200 hover:text-stone-700" onClick={onToggleDock}>{bottomDocked ? <PanelRightOpen className="size-3.5" /> : <PanelBottomOpen className="size-3.5" />}</button>}
           <button
             type="button"
             data-title="复制 Diff"

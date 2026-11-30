@@ -8,6 +8,8 @@ import Layout from "@/components/layout/index"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { toast } from "@/components/ui/sonner"
 import { StatusBar } from "@/components/ui/status-bar"
+import { ScriptWorkbench } from "@/pages/postman/components/script-workbench"
+import { ApiHistorySheet } from "@/pages/postman/components/api-history-sheet"
 import { ApiSidebar } from "@/pages/postman/components/api-sidebar"
 import { ApiHelpDialog } from "@/pages/postman/components/api-help-dialog"
 import { CodeDialog, CookiesDialog, EnvironmentDialog, ImportDialog, SaveRequestDialog } from "@/pages/postman/components/api-dialogs"
@@ -18,7 +20,7 @@ import { ResponsePanel } from "@/pages/postman/components/response-panel"
 import { applyEnvUpdates, createTab, draftFromRecord, draftToRecord, draftToSendOptions, envRows, envVarMap, isDirty, newDraft, snapshotOf, type RequestDraft, type RequestTab } from "@/pages/postman/lib/model"
 import { exportPostman } from "@/pages/postman/lib/postman-collection"
 import { paramsFromUrl, splitUrl, urlWithParams } from "@/pages/postman/lib/url-params"
-import type { ApiCollectionRecord, ApiEnvironmentRecord, ApiHistoryRecord, ApiRequestRecord, ApiRunResult, ApiSendOptions } from "@vessel/type"
+import type { ApiCollectionRecord, ApiEnvironmentRecord, ApiHistoryRecord, ApiRequestRecord, ApiRunResult, ApiScriptRecord, ApiSendOptions } from "@vessel/type"
 import { Activity, ChevronRight, CircleQuestionMark, Cookie, Eye, FlaskConical, Globe, HardDrive, Loader2, Send, Timer, Import } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { useNavigate } from "react-router-dom"
@@ -87,13 +89,16 @@ export default function PostmanPage() {
   }
 
   const api = window.electronAPI.apiClient
-  const [sidebarTab, setSidebarTab] = useState<"collections" | "history" | "environments">("collections")
+  const [sidebarTab, setSidebarTab] = useState<"collections" | "history" | "environments" | "scripts">("collections")
   const [collections, setCollections] = useState<ApiCollectionRecord[]>([])
   const [requests, setRequests] = useState<ApiRequestRecord[]>([])
   const [history, setHistory] = useState<ApiHistoryRecord[]>([])
   const [environments, setEnvironments] = useState<ApiEnvironmentRecord[]>([])
   const [activeEnvId, setActiveEnvId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [scripts, setScripts] = useState<ApiScriptRecord[]>([])
+  const [scriptEditor, setScriptEditor] = useState<{ script: ApiScriptRecord | null; key: number } | null>(null)
   const [initial] = useState(loadTabs)
   const [tabs, setTabs] = useState<RequestTab[]>(initial.tabs)
   const [activeId, setActiveId] = useState(initial.activeId)
@@ -110,10 +115,17 @@ export default function PostmanPage() {
     tabsRef.current = tabs
   }, [tabs])
 
+  useEffect(() => {
+    const open = () => setHistoryOpen(true)
+    window.addEventListener("vessel:api-open-history", open)
+    return () => window.removeEventListener("vessel:api-open-history", open)
+  }, [])
+
   /** Loads data. */
   const loadData = useCallback(async () => {
     try {
-      const { collections: colls, requests: reqs, history: hist, environments: envs } = await api.bootstrap()
+      const { collections: colls, requests: reqs, history: hist, environments: envs, scripts: savedScripts } = await api.bootstrap()
+      setScripts(savedScripts ?? [])
       setCollections(colls)
       setRequests(reqs)
       setHistory(hist)
@@ -207,8 +219,12 @@ export default function PostmanPage() {
     const id = tab.draft.savedId ?? `req-${crypto.randomUUID()}`
     const draft: RequestDraft = { ...tab.draft, savedId: id, ...(location ?? {}) }
     try {
-      await api.saveRequest(draftToRecord(draft, id))
-      updateTab(tabId, (current) => ({ ...current, draft: { ...current.draft, savedId: id, ...(location ?? {}) }, saved: snapshotOf(draft) }))
+      // The open tab remembers where the request lived when it was opened; it may have been moved or reordered since,
+      // so an existing request keeps the location stored in the database instead of writing the stale one back.
+      const stored = tab.draft.savedId && !location ? (await api.listRequests()).find((item) => item.id === id) : undefined
+      const record = stored ? { ...draftToRecord(draft, id), collectionId: stored.collectionId, sortOrder: stored.sortOrder } : draftToRecord(draft, id)
+      await api.saveRequest(record)
+      updateTab(tabId, (current) => ({ ...current, draft: { ...current.draft, savedId: id, ...(stored ? { collectionId: stored.collectionId } : {}), ...(location ?? {}) }, saved: snapshotOf(draft) }))
       setRequests(await api.listRequests())
       toast.success("请求已保存")
     } catch (error) {
@@ -335,6 +351,9 @@ export default function PostmanPage() {
               activeRequestId={activeTab.draft.savedId}
               dirtyRequestIds={dirtyRequestIds}
               onReload={loadData}
+              scripts={scripts}
+              onOpenScript={(script) => setScriptEditor({ script, key: Date.now() })}
+              onScriptsChange={setScripts}
               onOpenRequest={openRequest}
               onNewRequest={(collectionId) => newTab(collectionId)}
               onOpenHistory={(entry) => addTab(createTab(draftFromHistory(entry)))}
@@ -417,6 +436,8 @@ export default function PostmanPage() {
         </StatusBar>
 
         {envDialog !== undefined && <EnvironmentDialog key={envDialog?.id ?? "new"} environment={envDialog} onClose={() => setEnvDialog(undefined)} onChanged={(list, nextActive) => { setEnvironments(list); if (nextActive !== undefined) setActiveEnvId(nextActive) }} />}
+        {scriptEditor && <ScriptWorkbench key={scriptEditor.key} script={scriptEditor.script} requests={requests} envVariables={vars} onClose={() => setScriptEditor(null)} onEnvUpdates={(updates) => void persistEnvUpdates(updates)} onSaved={(record) => setScripts((current) => [...current.filter((item) => item.id !== record.id), record].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)))} />}
+        <ApiHistorySheet open={historyOpen} onOpenChange={setHistoryOpen} history={history} loading={loading} onChange={setHistory} onOpen={(entry) => addTab(createTab(draftFromHistory(entry)))} />
         {saveTarget && <SaveRequestDialog draft={saveTarget.draft} collections={collections} onClose={() => setSaveTabId(null)} onSave={(name, collectionId) => saveTab(saveTarget.id, { name, collectionId })} />}
         {importOpen && <ImportDialog onClose={() => setImportOpen(false)} onCurl={(draft) => addTab(createTab(draft))} onImported={async (list) => { if (list) setEnvironments(list); await loadData(); setSidebarTab("collections") }} />}
         {codeOpen && <CodeDialog draft={activeTab.draft} vars={vars} onClose={() => setCodeOpen(false)} />}

@@ -2,6 +2,7 @@ import { installCacheBudgets } from "./cache-budget"
 import { applyPendingLocalDatabaseDeletion, cancelPendingLocalDatabaseDeletion } from "./database/reset-local"
 import { registerDatabaseSync } from "./sync/database-sync"
 import { registerLayoutPreferences } from "./settings/layout-preferences"
+import { registerLocalState } from "./settings/local-state"
 import { registerVault } from "./vault/service"
 import { registerWindowSwitcher } from "./window-switcher"
 import { startClipboardHistory } from "./clipboard/service"
@@ -19,6 +20,7 @@ import { registerFileWatch } from "@main/files/file-watch"
 import { registerMarkdownOpening } from "@main/files/open-markdown"
 import { registerOffice } from "@main/office/office"
 import { registerScreenshotShortcut, startScreenshot } from "@main/screenshot/screenshot"
+import { openFullESearchSettings } from "@main/screenshot/esearch-full"
 import { registerSettings } from "@main/settings/settings"
 import { registerTerminal, resumeTerminalStarts } from "@main/terminal/terminal"
 import { registerTransit } from "@main/transit/transit"
@@ -275,6 +277,11 @@ function createWindow(): void {
   ipcMain.removeHandler("open-devtools")
   ipcMain.removeHandler("preview-screenshot")
   ipcMain.handle("preview-screenshot", (event) => startScreenshot(event.sender))
+  ipcMain.removeHandler("open-screenshot-settings")
+  ipcMain.handle("open-screenshot-settings", (event) => {
+    if (event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame) return
+    return openFullESearchSettings()
+  })
   ipcMain.handle("open-devtools", (event) => {
     const contents = event.sender
     if (contents.isDevToolsOpened()) {
@@ -294,6 +301,7 @@ registerWindowSwitcher()
 
 app.whenReady().then(() => {
   registerLayoutPreferences()
+  registerLocalState()
   registerImageResources()
   electronApp.setAppUserModelId("com.wonishi.vessel")
 

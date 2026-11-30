@@ -27,6 +27,7 @@ export function PasswordVault({ guestId, url }: { guestId?: () => number | undef
   const [importLocalOpen, setImportLocalOpen] = useState(false)
   const [revealed, setRevealed] = useState<{ id: string; password: string } | null>(null)
   const revealRevision = useRef(0)
+  const initiallyLoaded = useRef(false)
   useEffect(() => {
     const show = () => { revealRevision.current++; setRevealed(null); setSiteOpen(false); setSiteSelectedId(null); setManage(true); setUnlockRequested(false); setPreviewId(null); setOpen(true) }
     window.addEventListener("vessel-open-password-vault", show)
@@ -66,25 +67,35 @@ export function PasswordVault({ guestId, url }: { guestId?: () => number | undef
   }
   useEffect(() => api.onVaultCandidate((next) => { revealRevision.current++; setRevealed(null); setCandidate(next); setSiteOpen(false); setManage(false); setOpen(true) }), [])
   useEffect(() => {
+    if (!open && !siteOpen && initiallyLoaded.current) return
+    initiallyLoaded.current = true
     const initial = setTimeout(() => void refresh().catch((reason) => setError(String(reason))), 0)
-    const timer = setInterval(() => void refresh().catch(() => {}), open || siteOpen ? 3000 : 10000)
+    const timer = open || siteOpen ? setInterval(() => void refresh().catch(() => {}), 3000) : undefined
     return () => { clearTimeout(initial); clearInterval(timer) }
   }, [open, siteOpen, url])
   const run = async (action: string, data?: Record<string, string>, quiet = false) => {
     if (busy) return
     setBusy(true); setError("")
+    const deciding = action === "candidate"
+    const notice = deciding && data?.choice === "save" ? toast.loading("正在保存账号和密码…") : undefined
+    if (deciding) { revealRevision.current++; setRevealed(null); setOpen(false) }
     try {
       await api.vaultRequest(action, data)
       setPassword(""); setConfirmation(""); setExportPassword("")
+      if (deciding) {
+        setCandidate(current => current?.id === data?.id ? null : current)
+        if (notice !== undefined) toast.success("账号和密码已保存", { id: notice })
+        return true
+      }
       await refresh()
       if (action === "unlock") setUnlockRequested(false)
-      if (action === "candidate") setCandidate(null)
       if (action === "fill") { revealRevision.current++; setRevealed(null); setOpen(false) }
       return true
     } catch (reason) {
       const message = (reason instanceof Error ? reason.message : String(reason)).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "")
+      if (deciding) setCandidate(current => current?.id === data?.id ? null : current)
       // Quiet runs have no visible form to host an inline error, so report through a toast.
-      if (quiet) toast.error(message); else setError(message)
+      if (quiet || deciding) toast.error(message, notice === undefined ? undefined : { id: notice }); else setError(message)
       return false
     }
     finally { setBusy(false) }
@@ -191,9 +202,9 @@ export function PasswordVault({ guestId, url }: { guestId?: () => number | undef
               {candidate && <div className="space-y-2 rounded border p-3">
                 <p>保存此网站的账号和密码？</p><p className="break-all">{candidate.origin} · {candidate.username || "未提供账号"}</p>
                 <div className="flex flex-wrap gap-2">
-                  <Button disabled={busy} onClick={() => void run("candidate", { id: candidate.id, choice: "save" })}>保存 / 更新</Button>
-                  <Button variant="outline" className="hover:!bg-stone-100 dark:hover:!bg-white/10" disabled={busy} onClick={() => void run("candidate", { id: candidate.id, choice: "dismiss" })}>此次不保存</Button>
-                  <Button variant="outline" className="hover:!bg-stone-100 dark:hover:!bg-white/10" disabled={busy} onClick={() => void run("candidate", { id: candidate.id, choice: "never" })}>此网站永不保存</Button>
+                  <Button data-vault-choice="save" disabled={busy} onClick={() => void run("candidate", { id: candidate.id, choice: "save" })}>保存 / 更新</Button>
+                  <Button data-vault-choice="dismiss" variant="outline" disabled={busy} onClick={() => void run("candidate", { id: candidate.id, choice: "dismiss" })}>此次不保存</Button>
+                  <Button data-vault-choice="never" variant="outline" disabled={busy} onClick={() => void run("candidate", { id: candidate.id, choice: "never" })}>此网站永不保存</Button>
                 </div>
               </div>}
               {!candidate && <p className="text-muted-foreground">已保存 {items.length} 个账号；只能填充到相同网站来源，协议、主机和端口均须一致。</p>}
