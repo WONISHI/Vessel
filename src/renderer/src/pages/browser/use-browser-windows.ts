@@ -1,3 +1,4 @@
+import { getBrowserDefaultZoom, subscribeBrowserDefaultZoom } from "./default-zoom"
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react"
 import { newTab, type Tab } from "./components/index-shared"
 import { pinnedTabsFirst } from "./tab-order"
@@ -37,6 +38,12 @@ export function useBrowserWindows(initial: { tabs: Tab[]; activeId: string }) {
     user: { ...value.user, tabs: update(value.user.tabs) },
     private: value.private && { ...value.private, tabs: update(value.private.tabs) }
   })), [change])
+  useEffect(() => {
+    const apply = (next: number, old: number) => setAllTabs(tabs => tabs.map(tab => tab.zoom === old || !tab.url ? { ...tab, zoom: next } : tab))
+    const currentDefault = getBrowserDefaultZoom()
+    if (currentDefault !== 1) apply(currentDefault, 1)
+    return subscribeBrowserDefaultZoom(apply)
+  }, [setAllTabs])
   const setActiveId = useCallback((id: string) => change(value => {
     const key = value.private?.tabs.some(tab => tab.id === id) ? "private" : "user"
     const target = value[key]

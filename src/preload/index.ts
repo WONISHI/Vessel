@@ -1,3 +1,4 @@
+import { networkTestAPI } from "./apis/network-test.api"
 import { databaseSyncAPI } from "./apis/database-sync.api"
 import type { LayoutPreferences } from "@vessel/type/layout-preferences"
 import type { AppUpdateState } from "../shared/app-update"
@@ -196,8 +197,8 @@ const vesselAPI = {
     return () => ipcRenderer.removeListener("browser:control", listener)
   },
 
-  onBrowserDevtoolsPreview: (callback: (preview: { id: number; image?: string }) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, preview: { id: number; image?: string }) => callback(preview)
+  onBrowserDevtoolsPreview: (callback: (preview: { id: number; image?: string; token?: number }) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, preview: { id: number; image?: string; token?: number }) => callback(preview)
     ipcRenderer.on("browser:devtools-preview", listener)
     return () => ipcRenderer.removeListener("browser:devtools-preview", listener)
   },
@@ -261,6 +262,7 @@ const vesselAPI = {
   },
 
   /** Sets browser devtools. */
+  setBrowserDevtoolsPreviewReady: (token: number): Promise<void> => ipcRenderer.invoke("browser:devtools-preview-ready", token),
   setBrowserDevtoolsTransition: (token: number, active: boolean): Promise<{ id: number; image: string } | undefined> => ipcRenderer.invoke("browser:devtools-transition", token, active),
   setBrowserDevtools: (id: number | null, bounds?: Electron.Rectangle, appearance?: { font: string; size: number; language?: "zh" | "en-US"; detached?: boolean; hidden?: boolean; occluded?: boolean; pageTitle?: string; pageURL?: string; inspect?: { x: number; y: number; property?: string; targetKey?: string }; control?: { x: number; y: number; width: number; height: number; icon: string; color: string; background: string; border: string; shadow: string } }): Promise<void> => ipcRenderer.invoke("browser:devtools", id, bounds, appearance),
 
@@ -300,6 +302,7 @@ const vesselAPI = {
   ...databaseSyncAPI,
   ...todosAPI,
   ...welcomeAPI,
+  ...networkTestAPI,
   ...filesAPI,
   ...developerAPI,
   ...nativeMenuAPI,

@@ -9,15 +9,32 @@ import type { BrowserPageModel } from "@/pages/browser/components/browser-page/h
 export function BrowserDevtoolsPane({ b }: { b: BrowserPageModel }) {
   const { dock, devtoolsHost } = b
 
-  const [preview, setPreview] = useState<{ tabId: string; image?: string }>()
-  const [transitionPreview, setTransitionPreview] = useState<{ tabId: string; image: string }>()
+  const [preview, setPreview] = useState<{ tabId: string; dock: BrowserPageModel["dock"]; image?: string }>()
+  const [transitionPreview, setTransitionPreview] = useState<{ tabId: string; dock: BrowserPageModel["dock"]; image: string }>()
   const previewImage = useRef<HTMLImageElement>(null)
   const previewToken = useRef<number | undefined>(undefined)
   const tabId = b.tab.id
   const views = b.views
-  useEffect(() => window.electronAPI.onBrowserDevtoolsPreview?.((value) => {
-    if (withGuest(views.current.get(tabId), guest => guest.getWebContentsId()) === value.id) setPreview({ tabId, image: value.image })
-  }), [tabId, views])
+  useEffect(() => {
+    let alive = true
+    let latestToken: number | undefined
+    const unsubscribe = window.electronAPI.onBrowserDevtoolsPreview?.((value) => {
+      if (withGuest(views.current.get(tabId), guest => guest.getWebContentsId()) !== value.id) return
+      latestToken = value.token
+      flushSync(() => setPreview({ tabId, dock, image: value.image }))
+      const image = previewImage.current
+      if (!value.image || !value.token || !image) return
+      void (async () => {
+        try {
+          await image.decode?.()
+          // A frame must reach the compositor, not merely the React tree.
+          await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+          if (alive && latestToken === value.token && previewImage.current === image && image.getAttribute("src") === value.image) await window.electronAPI.setBrowserDevtoolsPreviewReady?.(value.token!)
+        } catch { /* Keep the live console visible if image decoding fails. */ }
+      })()
+    })
+    return () => { alive = false; unsubscribe?.() }
+  }, [dock, tabId, views])
   useEffect(() => {
     if (dock === "detached" || !window.electronAPI.setBrowserDevtoolsTransition) return
     let alive = true
@@ -27,7 +44,7 @@ export function BrowserDevtoolsPane({ b }: { b: BrowserPageModel }) {
         const snapshot = await window.electronAPI.setBrowserDevtoolsTransition(token, true)
         if (!alive || previewToken.current !== token || !snapshot) return
         if (withGuest(views.current.get(tabId), guest => guest.getWebContentsId()) !== snapshot.id) return
-        flushSync(() => setTransitionPreview({ tabId, image: snapshot.image }))
+        flushSync(() => setTransitionPreview({ tabId, dock, image: snapshot.image }))
         await previewImage.current?.decode?.().catch(() => {})
       },
       finish: async (token) => {
@@ -40,7 +57,7 @@ export function BrowserDevtoolsPane({ b }: { b: BrowserPageModel }) {
     })
     return () => { alive = false; stop() }
   }, [dock, tabId, views])
-  const image = transitionPreview?.tabId === tabId ? transitionPreview.image : preview?.tabId === tabId ? preview.image : undefined
+  const image = transitionPreview?.tabId === tabId && transitionPreview.dock === dock ? transitionPreview.image : preview?.tabId === tabId && preview.dock === dock ? preview.image : undefined
 
   return (
                 <section
@@ -53,7 +70,7 @@ export function BrowserDevtoolsPane({ b }: { b: BrowserPageModel }) {
                     ref={devtoolsHost}
                     className="relative min-h-0 flex-1 overflow-hidden"
                   >
-                    {image && <img ref={previewImage} src={image} alt="被浮层遮挡的控制台画面" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-fill" />}
+                    {image && <img ref={previewImage} src={image} alt="被浮层遮挡的控制台画面" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-contain object-left-top" />}
                   </div>
                 </section>
   )

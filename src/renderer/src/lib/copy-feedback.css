@@ -1,0 +1,7 @@
+/* Feedback stays on the button; no copied content is placed in the DOM. */
+[data-copy-feedback] { position: relative; color: #16a34a !important; background-color: #16a34a18 !important; animation: vessel-copy-pop 360ms cubic-bezier(.2,.9,.3,1.4); box-shadow: 0 0 0 3px #16a34a12; }
+[data-copy-feedback] > svg { opacity: 0 !important; }
+[data-copy-feedback]::after { content: ""; position: absolute; width: 16px; height: 16px; left: var(--copy-check-left, 50%); top: var(--copy-check-top, 50%); margin: -8px; background: #16a34a; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' d='m5 12 4 4L19 6'/%3E%3C/svg%3E") center / contain no-repeat; animation: vessel-copy-check 300ms ease-out; pointer-events: none; }
+@keyframes vessel-copy-pop { 0% { transform: scale(.85); box-shadow: 0 0 0 0 #16a34a30; } 55% { transform: scale(1.12); } 100% { transform: scale(1); box-shadow: 0 0 0 3px #16a34a12; } }
+@keyframes vessel-copy-check { from { opacity: 0; transform: translateY(3px) scale(.5) rotate(-15deg); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { [data-copy-feedback], [data-copy-feedback]::after { animation: none; } }

@@ -1,8 +1,14 @@
 import { toast } from "sonner"
+import { showCopyFeedback } from "@/lib/copy-feedback"
 
-/** Copies copy. */
-export const copy = (text: string) =>
-  void navigator.clipboard
-    .writeText(text)
-    .then(() => toast.success("已复制"))
-    .catch((e) => toast.error(String(e)))
+export const copy = async (text: string, button?: HTMLButtonElement) => {
+  try {
+    await navigator.clipboard.writeText(text)
+    if (button) showCopyFeedback(button)
+    else toast.success("已复制")
+    return true
+  } catch {
+    toast.error("复制失败，请重试")
+    return false
+  }
+}

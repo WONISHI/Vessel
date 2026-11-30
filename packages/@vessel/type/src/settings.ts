@@ -31,6 +31,8 @@ export interface AppSettings {
   fileIconWorkspace?: boolean
   fileIconResources?: boolean
   catppuccinFlavor?: "auto" | "latte" | "frappe" | "macchiato" | "mocha"
+  /** Default browser page zoom factor, shared by normal and private tabs. */
+  browserDefaultZoom?: number
   searchEngine?: "bing" | "google" | "baidu" | "duckduckgo"
   proxyEnabled?: boolean
   browserGroupSameDomain?: boolean

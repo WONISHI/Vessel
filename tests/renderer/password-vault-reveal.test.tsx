@@ -1,8 +1,10 @@
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { PasswordVault } from "@/pages/browser/components/password-vault"
 
-afterEach(cleanup)
+beforeEach(() => { vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() }) })
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it("opens from the browser menu and only displays a password after system authentication", async () => {
   let approve!: (value: { password: string }) => void
   const authentication = new Promise<{ password: string }>((resolve) => { approve = resolve })
@@ -33,7 +35,8 @@ it("opens from the browser menu and only displays a password after system authen
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } })
     await act(async () => { await vi.advanceTimersByTimeAsync(9000) })
-    fireEvent.click(result.getByRole("button", { name: "复制密码" }))
+    await act(async () => { fireEvent.click(result.getByRole("button", { name: "复制密码" })) })
+    expect(result.queryByText("site-secret")).toBeNull()
     expect(request).toHaveBeenCalledWith("copy", { id: "entry" })
     expect(writeText).not.toHaveBeenCalled()
     expect(request.mock.calls.filter(([action]) => action === "reveal")).toHaveLength(2)
@@ -43,6 +46,10 @@ it("opens from the browser menu and only displays a password after system authen
     await act(async () => { fireEvent.click(result.getByRole("button", { name: "查看密码" })) })
     expect(request.mock.calls.filter(([action]) => action === "reveal")).toHaveLength(3)
     expect(result.getByText("site-secret")).toBeTruthy()
+    await act(async () => { await vi.advanceTimersByTimeAsync(9999) })
+    expect(result.getByText("site-secret")).toBeTruthy()
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+    expect(result.queryByText("site-secret")).toBeNull()
   } finally { vi.useRealTimers(); vi.unstubAllGlobals() }
 })
 

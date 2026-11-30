@@ -28,6 +28,7 @@ function lazyPage<P extends object>(factory: () => Promise<{ default: ComponentT
 
 const debugLoading: RouteLoadingOptions = { skeleton: true }
 const GraphPage = lazyWithRetry(() => import("@/components/workspace/graph/graph-page"))
+// eslint-disable-next-line react-refresh/only-export-components -- Route-local wrapper in the shared router table.
 function WorkspaceGraphPage() {
   return <Suspense fallback={null}><GraphPage /></Suspense>
 }
@@ -39,6 +40,7 @@ const CaseConvertTool = lazyPage<object>(async () => ({ default: (await import("
 const Base64Tool = lazyPage<object>(async () => ({ default: (await import("@/pages/debug/base64/index")).Base64Tool }), debugLoading)
 const ColorTool = lazyPage<object>(async () => ({ default: (await import("@/pages/debug/color/index")).ColorTool }), debugLoading)
 const JsonTool = lazyPage<object>(async () => ({ default: (await import("@/pages/debug/json/index")).JsonTool }), debugLoading)
+const NetworkTool = lazyPage(() => import("@/pages/debug/network"), debugLoading)
 const ProxyTool = lazyPage(() => import("@/pages/debug/proxy"), debugLoading)
 const SshTool = lazyPage(() => import("@/pages/debug/ssh"), debugLoading)
 const DatabaseTool = lazyPage(() => import("@/pages/debug/database"), debugLoading)
@@ -51,6 +53,7 @@ const LoginPage = lazyPage(() => import("@/pages/login"), { icon: <LogIn />, tit
 const PerformancePage = lazyPage(() => import("@/pages/debug/performance"), debugLoading)
 const SystemInfoPage = lazyPage(() => import("@/pages/debug/system-info"), debugLoading)
 /** 浏览器页由 BrowserKeepAlive 懒加载并常驻；路由本身不渲染内容（同 @/pages/browser 的 BrowserRoute），避免静态引入整个浏览器模块 */
+// eslint-disable-next-line react-refresh/only-export-components -- BrowserKeepAlive owns the rendered page.
 function BrowserRoute() {
   return null
 }
@@ -141,6 +144,7 @@ export const routes: AppRouteRecordRaw[] = [
         { path: "translate", component: TranslateTool, title: "翻译" },
         { path: "ssh", component: SshTool, title: "SSH 连接" },
         { path: "database", component: DatabaseTool, title: "数据库" },
+        { path: "network", component: NetworkTool, title: "网络测试" },
         { path: "proxy", component: ProxyTool, title: "代理" }
       ].map((tool) => ({ path: tool.path, name: `devtools-${tool.path}`, component: tool.component, meta: { title: tool.title } })),
       {

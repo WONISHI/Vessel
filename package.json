@@ -144,6 +144,15 @@
     ],
     "extraResources": [
       {
+        "from": "resources/licenses/ecopaste",
+        "to": "licenses/ecopaste"
+      },
+      {
+        "from": "packages/@vessel/esearch-capture",
+        "to": "licenses/esearch-capture",
+        "filter": ["upstream/**/*", "tests/**/*", "*.ts", "*.cjs", "*.json", "*.md"]
+      },
+      {
         "from": "resources/office",
         "to": "office",
         "filter": [
@@ -175,6 +184,7 @@
     ],
     "compression": "maximum",
     "afterPack": "scripts/verify-office-package.cjs",
+    "afterAllArtifactBuild": "scripts/cleanup-mac-package.cjs",
     "electronLanguages": [
       "zh_CN",
       "zh_TW",
@@ -201,6 +211,10 @@
     }
   },
   "pnpm": {
+    "overrides": {
+      "fabric>canvas": "-",
+      "fabric>jsdom": "-"
+    },
     "onlyBuiltDependencies": [
       "cpu-features",
       "better-sqlite3",

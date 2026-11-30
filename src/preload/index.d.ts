@@ -1,3 +1,4 @@
+import type { NetworkTestAPI } from "@vessel/type/network-test"
 import type { DatabaseSyncAPI } from "@vessel/type/database-sync"
 import type { LayoutPreferencesAPI } from "@vessel/type/layout-preferences"
 import type { WorkspaceGraph } from "../../packages/@vessel/workspace/src/graph/types"
@@ -92,7 +93,7 @@ export interface StorageInfo {
   sessionId: string
 }
 
-export interface VesselAPI extends LayoutPreferencesAPI, DatabaseSyncAPI, AppUpdateAPI, BrowserProxyAPI, BrowserToolsAPI, SettingsAPI, BrowserExtensionsAPI, TodosAPI, TerminalAPI, FileWatchAPI, NativeMenuAPI {
+export interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAPI, AppUpdateAPI, BrowserProxyAPI, BrowserToolsAPI, SettingsAPI, BrowserExtensionsAPI, TodosAPI, TerminalAPI, FileWatchAPI, NativeMenuAPI {
   moveImageToAttachments(root: string, path: string): Promise<string>
   listAttachments(root: string): Promise<Array<{ name: string; path: string; size: number; relativePath: string; mtime: number }>>
   translateText(text: string, from: string, to: string): Promise<{ text: string; detectedLanguage: string; alternatives?: { word: string; partOfSpeech: string; meanings: string[] }[] }>
@@ -140,6 +141,7 @@ export interface VesselAPI extends LayoutPreferencesAPI, DatabaseSyncAPI, AppUpd
   onBrowserNewTab: (callback: (url: string, opener?: number) => void) => () => void
   takePendingMarkdownFiles: () => Promise<string[]>
   onOpenMarkdown: (callback: (path: string) => void) => () => void
+  scanWorkspaceActivity: (root: string) => Promise<Record<string, { date: string; create: number; update: number; delete: number }>>
   readWorkspaceDirectory: (root: string, directory: string, options?: { includeIgnored?: boolean; hideAttachmentFolders?: boolean; metadata?: boolean }) => Promise<Array<{ name: string; path: string; type: "file" | "directory"; ctime?: number; mtime?: number }>>
   openDirectory: () => Promise<WorkspaceData | null>
   pickDirectory: () => Promise<{ name: string; path: string } | null>

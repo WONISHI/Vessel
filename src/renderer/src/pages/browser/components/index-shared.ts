@@ -1,3 +1,4 @@
+import { getBrowserDefaultZoom } from "@/pages/browser/default-zoom"
 export const PAGE_EXTRACTOR_SCRIPT = `(() => {
   try {
     let selectedText = "";
@@ -188,7 +189,7 @@ export const PAGE_EXTRACTOR_SCRIPT = `(() => {
 export type Tab = { faviconColor?: string; frozen?: boolean; lastActiveAt?: number; mediaPlaying?: boolean; devError?: string; videoPlaying?: boolean; ready?: boolean; openerId?: string; favicon?: string; id: string; url: string; title: string; loading: boolean; back: boolean; forward: boolean; error: string; zoom: number; pinned?: boolean; picker?: boolean }
 
 /** Performs the new tab operation. */
-export const newTab = (): Tab => ({ lastActiveAt: Date.now(), id: crypto.randomUUID(), url: "", title: "新标签页", loading: false, back: false, forward: false, error: "", zoom: 1 })
+export const newTab = (): Tab => ({ lastActiveAt: Date.now(), id: crypto.randomUUID(), url: "", title: "新标签页", loading: false, back: false, forward: false, error: "", zoom: getBrowserDefaultZoom() })
 export type BookmarkItem = { title: string; url: string; favicon?: string }
 export const BROWSER_TABS_KEY = "browser-tabs"
 export const BROWSER_ACTIVE_TAB_KEY = "browser-active-tab"
@@ -225,7 +226,7 @@ export function loadSavedBrowserTabs(): { tabs: Tab[]; activeId: string } {
             back: false,
             forward: false,
             error: "",
-            zoom: typeof item.zoom === "number" ? item.zoom : 1
+            zoom: typeof item.zoom === "number" ? item.zoom : getBrowserDefaultZoom()
           }))
         if (restored.length > 0) {
           const activeId = restored.some((t) => t.id === savedActiveId) ? savedActiveId : restored[0].id

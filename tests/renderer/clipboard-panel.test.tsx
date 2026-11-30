@@ -8,6 +8,8 @@ let changed: () => void
 const api = {
   state: vi.fn(async () => state), copy: vi.fn(async () => {}), pin: vi.fn(async () => {}), remove: vi.fn(async () => {}),
   paste: vi.fn(async () => {}),
+  favorite: vi.fn(async () => {}), annotate: vi.fn(async () => {}), createGroup: vi.fn(async () => {}), removeGroup: vi.fn(async () => {}),
+  detail: vi.fn(async () => ({ text: "full clipboard text", files: [] })),
   clear: vi.fn(async () => {}), pause: vi.fn(async () => {}), keepOpen: vi.fn(async () => {}), close: vi.fn(async () => {}),
   onChange: vi.fn((callback: () => void) => { changed = callback; return () => {} }), onShow: vi.fn(() => () => {})
 } satisfies ClipboardHistoryAPI
@@ -73,4 +75,41 @@ it("pastes on a single card click while keeping the explicit copy action copy-on
   await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: "复制这条记录" })[0]) })
   expect(api.copy).toHaveBeenCalledWith(1, false)
   expect(api.paste).toHaveBeenCalledTimes(1)
+})
+
+it('filters favorites and groups, previews complete text and saves notes without pasting', async () => {
+  state = { ...state, groups: [{ id: 7, name: '常用回复' }] }
+  render(<ClipboardPanel />)
+  await ready()
+  fireEvent.click(screen.getByRole('button', { name: '收藏' }))
+  await ready()
+  expect(api.state).toHaveBeenLastCalledWith({ query: '', kind: undefined, pinnedOnly: false, favoriteOnly: true })
+  fireEvent.click(screen.getByRole('button', { name: '常用回复' }))
+  await ready()
+  expect(api.state).toHaveBeenLastCalledWith({ query: '', kind: undefined, pinnedOnly: false, groupId: 7 })
+  await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: '预览与备注' })[0]) })
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(screen.getByText('full clipboard text')).toBeTruthy()
+  fireEvent.change(screen.getByRole('textbox', { name: '备注' }), { target: { value: '常用话术' } })
+  fireEvent.change(screen.getByRole('combobox', { name: '分组' }), { target: { value: '7' } })
+  // Editing the note must not invoke the history Enter-to-paste shortcut.
+  fireEvent.keyDown(screen.getByRole('textbox', { name: '备注' }), { key: 'Enter' })
+  expect(api.paste).not.toHaveBeenCalled()
+  await act(async () => { fireEvent.submit(screen.getByRole('button', { name: '保存' }).closest('form')!) })
+  expect(api.annotate).toHaveBeenCalledWith(1, '常用话术', 7)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('creates groups in a dialog and Escape closes the dialog before the window', async () => {
+  render(<ClipboardPanel />)
+  await ready()
+  fireEvent.click(screen.getByRole('button', { name: '新增分组' }))
+  fireEvent.change(screen.getByRole('textbox', { name: '分组名称' }), { target: { value: '代码片段' } })
+  await act(async () => { fireEvent.submit(screen.getByRole('button', { name: '创建' }).closest('form')!) })
+  expect(api.createGroup).toHaveBeenCalledWith('代码片段')
+  expect(api.paste).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '新增分组' }))
+  fireEvent.keyDown(screen.getByRole('textbox', { name: '分组名称' }), { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(api.close).not.toHaveBeenCalled()
 })

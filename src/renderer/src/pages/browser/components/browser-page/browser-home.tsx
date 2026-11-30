@@ -51,6 +51,7 @@ export function BrowserHome({ b }: { b: BrowserPageModel }) {
                     {shortcuts.map((item) => (
                       <button
                         key={item.url}
+                        type="button"
                         onClick={() => navigate(item.url)}
                       >
                         <span>{item.favicon ? <ShortcutLogo src={item.favicon} fallback={item.title[0]} /> : item.title[0]}</span>

@@ -1,3 +1,4 @@
+import type { NetworkTestAPI } from "@vessel/type/network-test"
 import type { DatabaseSyncAPI } from "@vessel/type/database-sync"
 import type { LayoutPreferencesAPI } from "@vessel/type/layout-preferences"
 import type { WorkspaceGraph } from "@vessel/workspace"
@@ -94,7 +95,7 @@ interface StorageInfo {
 }
 
 /** preload 暴露给 React 渲染进程的完整 API。 */
-interface VesselAPI extends LayoutPreferencesAPI, DatabaseSyncAPI, AppUpdateAPI, BrowserProxyAPI, BrowserToolsAPI, SettingsAPI, BrowserExtensionsAPI, TodosAPI, TerminalAPI, FileWatchAPI, NativeMenuAPI {
+interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAPI, AppUpdateAPI, BrowserProxyAPI, BrowserToolsAPI, SettingsAPI, BrowserExtensionsAPI, TodosAPI, TerminalAPI, FileWatchAPI, NativeMenuAPI {
   getWindowFullscreenState(): Promise<boolean>
   onWindowFullscreenChanged(callback: (fullscreen: boolean) => void): () => void
   browserFaviconData(id: number, url: string, options?: { fresh?: boolean }): Promise<string | undefined>
@@ -134,7 +135,7 @@ interface VesselAPI extends LayoutPreferencesAPI, DatabaseSyncAPI, AppUpdateAPI,
   saveOffice(name: string, bytes: Uint8Array): Promise<boolean>
 
   onBrowserControl: (callback: (delta?: { dx: number; dy: number }) => void) => () => void
-  onBrowserDevtoolsPreview: (callback: (preview: { id: number; image?: string }) => void) => () => void
+  onBrowserDevtoolsPreview: (callback: (preview: { id: number; image?: string; token?: number }) => void) => () => void
   onBrowserDevtoolsClosed: (callback: () => void) => () => void
   onOpenSettings: (callback: () => void) => () => void
   onCommandPalette: (callback: (command?: string) => void) => () => void
@@ -147,6 +148,7 @@ interface VesselAPI extends LayoutPreferencesAPI, DatabaseSyncAPI, AppUpdateAPI,
   onBrowserNewTab: (callback: (url: string, opener?: number) => void) => () => void
   takePendingMarkdownFiles: () => Promise<string[]>
   onOpenMarkdown: (callback: (path: string) => void) => () => void
+  scanWorkspaceActivity: (root: string) => Promise<Record<string, { date: string; create: number; update: number; delete: number }>>
   readWorkspaceDirectory: (root: string, directory: string, options?: { includeIgnored?: boolean; hideAttachmentFolders?: boolean; metadata?: boolean }) => Promise<Array<{ name: string; path: string; type: "file" | "directory"; ctime?: number; mtime?: number }>>
   /** 选择文件夹并记录工作区打开信息。 */
   openDirectory: () => Promise<WorkspaceData | null>

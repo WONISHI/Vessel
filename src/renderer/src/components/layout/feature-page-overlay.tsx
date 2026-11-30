@@ -17,6 +17,7 @@ const tools = {
   translate: lazyWithRetry(() => import("@/pages/debug/translate")),
   ssh: lazyWithRetry(() => import("@/pages/debug/ssh")),
   database: lazyWithRetry(() => import("@/pages/debug/database")),
+  network: lazyWithRetry(() => import("@/pages/debug/network")),
   proxy: lazyWithRetry(() => import("@/pages/debug/proxy"))
 }
 

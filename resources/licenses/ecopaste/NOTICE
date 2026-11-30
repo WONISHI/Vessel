@@ -1,0 +1,19 @@
+EcoPaste — https://github.com/EcoPasteHub/EcoPaste
+Copyright EcoPaste contributors. Licensed under the Apache License, Version 2.0.
+Source revision: 5139d30b0f4c1309356a9b308c05092f1038bc9b
+
+Vessel adapts the following EcoPaste presentation components:
+- src/components/Highlight/index.tsx
+- src/pages/Clipboard/components/cards/ClipboardCard.tsx
+- src/pages/Clipboard/components/cards/TextCard.tsx
+- src/pages/Clipboard/components/cards/FilesCard.tsx
+- src/pages/Clipboard/components/cards/ImageCard.tsx
+- src/pages/Clipboard/components/cards/ClipboardQuickActions.tsx
+
+Changes by Vessel contributors: replace Tauri commands and Valtio stores with
+an isolated Electron preload API and props; replace UnoCSS / Ant Design / icon
+classes with scoped CSS and Lucide icons; connect previews, notes, favorites
+and groups to Vessel's existing local SQLite history; preserve OS-native paste
+and password exclusion. The complete EcoPaste application and Rust backend
+are not distributed or launched by Vessel. This is an adapted integration,
+not an official EcoPaste product. See LICENSE in this directory.

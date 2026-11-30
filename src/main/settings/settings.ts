@@ -96,6 +96,7 @@ function validate(value: AppSettings): AppSettings {
   if (!value || !value.backup) throw new Error("设置格式无效")
   if (value.fileIconTheme !== undefined && !["default", "catppuccin", "symbols", "material"].includes(value.fileIconTheme)) throw new Error("文件图标库无效")
   if (value.catppuccinFlavor !== undefined && !["auto", "latte", "frappe", "macchiato", "mocha"].includes(value.catppuccinFlavor)) throw new Error("图标配色无效")
+  if (value.browserDefaultZoom !== undefined && (typeof value.browserDefaultZoom !== "number" || !Number.isFinite(value.browserDefaultZoom) || value.browserDefaultZoom < 0.5 || value.browserDefaultZoom > 2)) throw new Error("浏览器默认缩放应为 50%–200%")
   if (value.browserGroupSameDomain !== undefined && typeof value.browserGroupSameDomain !== "boolean") throw new Error("同域名标签折叠设置无效")
   if (value.resourceTreeStickyScroll !== undefined && typeof value.resourceTreeStickyScroll !== "boolean") throw new Error("项目资源库粘性滚动设置无效")
   if (value.browserDevtoolsFollowWindow !== undefined && typeof value.browserDevtoolsFollowWindow !== "boolean") throw new Error("控制台窗口跟随设置无效")
@@ -152,6 +153,7 @@ function validate(value: AppSettings): AppSettings {
     fileIconResources: value.fileIconResources !== false,
     catppuccinFlavor: value.catppuccinFlavor ?? "auto",
     searchEngine: ["bing", "google", "baidu", "duckduckgo"].includes(value.searchEngine || "") ? value.searchEngine : "bing",
+    browserDefaultZoom: value.browserDefaultZoom ?? 1,
     proxyEnabled: value.proxyEnabled === true,
     browserGroupSameDomain: value.browserGroupSameDomain !== false,
     resourceTreeStickyScroll: value.resourceTreeStickyScroll !== false,

@@ -13,6 +13,7 @@ vi.mock("electron", async () => {
   return { app: Object.assign(new EventEmitter(), { isPackaged: true }), BrowserWindow: {}, clipboard: { availableFormats: mock.formats }, globalShortcut: { register: mock.register, unregister: mock.unregister }, nativeImage: {}, screen: {} }
 })
 vi.mock("../../src/main/clipboard/history", () => ({ ClipboardHistory: class {
+  groups() { return [] }
   list() { return [] }
   count() { return 0 }
   close = mock.close

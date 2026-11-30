@@ -290,7 +290,7 @@ export function FileActions({
                   onSelect={() => {
                     sessionStorage.setItem("vessel-browser-pending-url", localFileURL(node.path))
                     window.dispatchEvent(new Event("vessel-browser-open-url"))
-                    void router.push("/browser")
+                    void router.push({ path: "/browser", state: { vesselFilePreview: true } })
                   }}
                 >
                   <Globe />

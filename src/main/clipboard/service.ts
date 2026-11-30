@@ -39,7 +39,7 @@ export function startClipboardHistory(options: Options = {}) {
   let shortcutRegistered = false
   const shortcut = process.platform === "darwin" ? "Control+V" : "Control+Shift+V"
   const notify = () => { if (panel && !panel.isDestroyed()) panel.webContents.send("clipboard:changed") }
-  const state = (filter?: ClipboardFilter): ClipboardState => ({ entries: history.list(filter), total: history.count(), paused, keepOpen, shortcut, shortcutRegistered })
+  const state = (filter?: ClipboardFilter): ClipboardState => ({ entries: history.list(filter), groups: history.groups(), total: history.count(), paused, keepOpen, shortcut, shortcutRegistered })
   const hide = (restore = false) => {
     panel?.hide()
     if (restore && previousWindow && !previousWindow.isDestroyed() && previousWindow.isVisible()) previousWindow.focus()
@@ -144,7 +144,7 @@ export function startClipboardHistory(options: Options = {}) {
 
   const createPanel = () => {
     const window = new BrowserWindow({
-      width: 1100, height: 380, show: false, frame: false, transparent: true,
+      width: 560, height: 720, show: false, frame: false, transparent: true,
       backgroundColor: "#00000000", resizable: false, minimizable: false, maximizable: false,
       fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: true,
       ...(process.platform === "darwin" ? { type: "panel", vibrancy: "under-window", visualEffectState: "active" } as const : {}),
@@ -164,6 +164,15 @@ export function startClipboardHistory(options: Options = {}) {
     handle("clipboard:copy", (_event, id: number, plainText: boolean) => copy(id, plainText === true))
     handle("clipboard:paste", (_event, id: number, plainText: boolean) => paste(id, plainText === true))
     handle("clipboard:pin", (_event, id: number) => runDataOperation(["clipboard-history.sqlite"], () => history.pin(id)).then(notify))
+    handle("clipboard:favorite", (_event, id: number) => runDataOperation(["clipboard-history.sqlite"], () => history.favorite(id)).then(notify))
+    handle("clipboard:annotate", (_event, id: number, note: string, groupId?: number) => runDataOperation(["clipboard-history.sqlite"], () => history.annotate(id, note, groupId)).then(notify))
+    handle("clipboard:group-create", (_event, name: string) => runDataOperation(["clipboard-history.sqlite"], () => history.createGroup(name)).then(notify))
+    handle("clipboard:group-remove", (_event, id: number) => runDataOperation(["clipboard-history.sqlite"], () => history.removeGroup(id)).then(notify))
+    handle("clipboard:detail", (_event, id: number) => runDataOperation(["clipboard-history.sqlite"], () => {
+      const entry = history.get(id)
+      if (!entry) throw new Error('这条记录已不存在')
+      return { text: entry.text, files: entry.files || [], image: entry.image ? `data:image/png;base64,${entry.image.toString('base64')}` : undefined }
+    }))
     handle("clipboard:remove", (_event, id: number) => runDataOperation(["clipboard-history.sqlite"], () => history.remove(id)).then(notify))
     handle("clipboard:clear", () => runDataOperation(["clipboard-history.sqlite"], () => history.clear()).then(notify))
     handle("clipboard:pause", (_event, value: boolean) => {
@@ -187,8 +196,8 @@ export function startClipboardHistory(options: Options = {}) {
     capture()
     const window = panel && !panel.isDestroyed() ? panel : createPanel()
     const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-    const width = Math.max(320, workArea.width - 24), height = Math.min(380, workArea.height - 24)
-    window.setBounds({ x: workArea.x + 12, y: workArea.y + workArea.height - height - 12, width, height })
+    const width = Math.min(560, workArea.width - 24), height = Math.min(720, workArea.height - 24)
+    window.setBounds({ x: Math.round(workArea.x + (workArea.width - width) / 2), y: Math.round(workArea.y + (workArea.height - height) / 2), width, height })
     await loading
     if (disposed || window.isDestroyed()) return
     window.show()

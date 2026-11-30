@@ -260,3 +260,50 @@ it("lets each pane of a split tab be clicked to focus it, and marks which pane i
   view.rerender(<BrowserTabs b={model(items[0])} />)
   expect(segments().map(node => node.classList.contains("selected"))).toEqual([true, false])
 })
+
+
+it("recovers the group list on pointer movement after dismissal without requiring another mouseenter", async () => {
+  vi.stubGlobal("electronAPI", { getSettings: vi.fn(async () => ({ browserGroupSameDomain: true })) })
+  vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
+  const b = { tabs, tab: tabs[0], close: vi.fn(), setActive: vi.fn(), setInput: vi.fn(), add: vi.fn(), setDragTabId: vi.fn() } as unknown as BrowserPageModel
+  const view = render(<BrowserTabs b={b} />)
+  const wrapper = view.container.querySelector('.browser-tab-group')!
+  fireEvent.pointerMove(wrapper, { pointerType: "mouse", buttons: 0 })
+  expect(await screen.findByText("已打开 2 个标签页")).toBeTruthy()
+  fireEvent.keyDown(screen.getByRole("menuitem", { name: "文档一" }), { key: "Escape" })
+  await waitFor(() => expect(screen.queryByText("已打开 2 个标签页")).toBeNull())
+  fireEvent.pointerMove(wrapper, { pointerType: "mouse", buttons: 0 })
+  expect(await screen.findByText("已打开 2 个标签页")).toBeTruthy()
+})
+
+it("does not steal the address field focus when hovering a group", async () => {
+  vi.stubGlobal("electronAPI", { getSettings: vi.fn(async () => ({ browserGroupSameDomain: true })) })
+  vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
+  const b = { tabs, tab: tabs[0], close: vi.fn(), setActive: vi.fn(), setInput: vi.fn(), add: vi.fn(), setDragTabId: vi.fn() } as unknown as BrowserPageModel
+  const view = render(<><input aria-label="地址" /><BrowserTabs b={b} /></>)
+  const address = screen.getByLabelText("地址")
+  address.focus()
+  fireEvent.mouseEnter(view.container.querySelector('.browser-tab-group')!)
+  expect(await screen.findByText("已打开 2 个标签页")).toBeTruthy()
+  expect(document.activeElement).toBe(address)
+})
+
+
+it("cancels all pending close timers when moving into the group popup", async () => {
+  vi.stubGlobal("electronAPI", { getSettings: vi.fn(async () => ({ browserGroupSameDomain: true })) })
+  vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
+  const b = { tabs, tab: tabs[0], close: vi.fn(), setActive: vi.fn(), setInput: vi.fn(), add: vi.fn(), setDragTabId: vi.fn() } as unknown as BrowserPageModel
+  const view = render(<BrowserTabs b={b} />)
+  const wrapper = view.container.querySelector('.browser-tab-group')!
+  fireEvent.mouseEnter(wrapper)
+  expect(await screen.findByText("已打开 2 个标签页")).toBeTruthy()
+  vi.useFakeTimers()
+  try {
+    fireEvent.mouseLeave(wrapper)
+    await act(async () => { await vi.advanceTimersByTimeAsync(80) })
+    fireEvent.mouseLeave(wrapper)
+    fireEvent.mouseEnter(screen.getByRole("menu"))
+    await act(async () => { await vi.advanceTimersByTimeAsync(200) })
+    expect(screen.getByText("已打开 2 个标签页")).toBeTruthy()
+  } finally { vi.useRealTimers() }
+})

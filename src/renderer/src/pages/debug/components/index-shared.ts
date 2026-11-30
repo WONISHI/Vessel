@@ -1,4 +1,4 @@
-import { CaseSensitive, Binary, Code, Database, Languages, Link, Palette, Terminal, Waypoints } from "lucide-react"
+import { CaseSensitive, Binary, Code, Database, Languages, Link, Palette, Terminal, Waypoints, Wifi } from "lucide-react"
 export const groups = [
   {
     title: "数据与颜色",
@@ -25,6 +25,4 @@ export const groups = [
   }
 ]
 
-export const getDevToolGroups = (proxyEnabled: boolean) => proxyEnabled
-  ? [...groups, { title: "网络", items: [{ id: "proxy", title: "代理", icon: Waypoints }] }]
-  : groups
+export const getDevToolGroups = (proxyEnabled: boolean) => [...groups, { title: "网络", items: [{ id: "network", title: "网络测试", icon: Wifi }, ...(proxyEnabled ? [{ id: "proxy", title: "代理", icon: Waypoints }] : [])] }]

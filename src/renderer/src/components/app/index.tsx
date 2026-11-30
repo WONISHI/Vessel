@@ -1,3 +1,4 @@
+import { setBrowserDefaultZoom } from "@/pages/browser/default-zoom"
 import { consumeDatabaseSyncSuccess, reloadDataDomainRenderer } from "@/lib/data-domain-renderer"
 import { NativeFileMenu } from "@/components/native-file-menu"
 import { hasSavedStartupRoute } from "@/router/route-persistence"
@@ -76,6 +77,7 @@ function App() {
         .then((settings) => {
           applyAppearance(settings)
           setSearchEngine(settings.searchEngine || "bing")
+          setBrowserDefaultZoom(settings.browserDefaultZoom)
         })
         .catch(console.error)
     }

@@ -154,6 +154,11 @@
   gap: 28px;
 }
 .browser-shortcuts button {
+  cursor: pointer;
+  padding: 10px 12px;
+  margin: -10px -12px;
+  border-radius: 14px;
+  transition: background-color 150ms ease, color 150ms ease;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -162,6 +167,7 @@
   color: #78716c;
 }
 .browser-shortcuts span {
+  transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
   display: grid;
   place-items: center;
   width: 44px;
@@ -172,9 +178,31 @@
   font-size: 20px;
   font-weight: 700;
 }
-.browser-shortcuts button:hover span {
+.browser-shortcuts button:is(:hover, :focus-visible) {
+  background: #16a34a0d;
+  color: #15803d;
+}
+.browser-shortcuts button:is(:hover, :focus-visible) > span {
   background: #dcfce7;
   color: #15803d;
+  box-shadow: 0 3px 10px #15803d1a;
+  transform: translateY(-2px);
+}
+.browser-shortcuts button:focus-visible {
+  outline: 2px solid #16a34a;
+  outline-offset: 3px;
+}
+.browser-shortcuts button:active > span {
+  transform: translateY(0);
+  box-shadow: none;
+}
+html.dark .browser-shortcuts button { color: #a8a29e; }
+html.dark .browser-shortcuts button > span { background: #ffffff12; color: #e7e5e4; }
+html.dark .browser-shortcuts button:is(:hover, :focus-visible) { background: #22c55e14; color: #86efac; }
+html.dark .browser-shortcuts button:is(:hover, :focus-visible) > span { background: #15803d40; color: #86efac; }
+@media (prefers-reduced-motion: reduce) {
+  .browser-shortcuts button, .browser-shortcuts button > span { transition: none; }
+  .browser-shortcuts button:is(:hover, :focus-visible) > span { transform: none; }
 }
 .browser-status {
   display: flex;

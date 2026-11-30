@@ -53,6 +53,11 @@ const ownerWindow = () => Object.assign(new EventEmitter(), {
 })
 beforeEach(() => { mock.follow = false })
 
+function acknowledgePreview(host: { send: ReturnType<typeof vi.fn> }) {
+  const preview = host.send.mock.calls.filter(([channel, value]) => channel === "browser:devtools-preview" && value.token).at(-1)![1]
+  mock.handlers.get("browser:devtools-preview-ready")!({}, preview.token)
+}
+
 it("attaches DevTools before inspecting and mirrors the host control above its native surface", () => {
   const host = Object.assign(new EventEmitter(), { ipc: { handle: (name: string, handler: (...args: any[]) => any) => mock.handlers.set(name, handler) }, isDestroyed: () => false, send: vi.fn() })
   const order: string[] = []
@@ -206,7 +211,8 @@ it("retains a console preview under overlapping portals and drops stale captures
   sync({}, 7, bounds, options)
   sync({}, 7, bounds, { ...options, hidden: true, occluded: true })
   await Promise.resolve()
-  expect(host.send).toHaveBeenCalledWith("browser:devtools-preview", { id: 7, image: "data:image/png;base64,console" })
+  expect(host.send).toHaveBeenCalledWith("browser:devtools-preview", expect.objectContaining({ id: 7, image: "data:image/png;base64,console" }))
+  acknowledgePreview(host)
   await vi.waitFor(() => expect(mock.panel.getVisible()).toBe(false))
   expect(mock.panel.webContents.capturePage).toHaveBeenCalledOnce()
   sync({}, 7, bounds, { ...options, hidden: true, occluded: true })
@@ -270,7 +276,7 @@ it("does not let a late transition capture hide the restored console", async () 
 })
 
 
-it("sizes an initially covered console and retries empty frames while keeping the overlay above it", async () => {
+it("keeps the live console until a nonempty preview has been displayed", async () => {
   vi.useFakeTimers()
   try {
     const host = Object.assign(new EventEmitter(), { ipc: { handle: (name: string, handler: (...args: any[]) => any) => mock.handlers.set(name, handler) }, isDestroyed: () => false, send: vi.fn() })
@@ -285,11 +291,14 @@ it("sizes an initially covered console and retries empty frames while keeping th
     expect(mock.panel.setBounds).toHaveBeenCalledWith(bounds)
     expect(mock.panel.setBounds.mock.invocationCallOrder[0]).toBeLessThan(mock.panel.webContents.capturePage.mock.invocationCallOrder[0])
     await vi.advanceTimersByTimeAsync(0)
-    expect(host.send).not.toHaveBeenCalledWith("browser:devtools-preview", { id: 7, image: "data:," })
-    expect(mock.panel.getVisible()).toBe(false)
+    expect(host.send).not.toHaveBeenCalledWith("browser:devtools-preview", expect.objectContaining({ id: 7, image: "data:," }))
+    expect(mock.panel.getVisible()).toBe(true)
     await vi.advanceTimersByTimeAsync(250)
-    expect(host.send).toHaveBeenCalledWith("browser:devtools-preview", { id: 7, image: "data:image/png;base64,console" })
+    expect(host.send).toHaveBeenCalledWith("browser:devtools-preview", expect.objectContaining({ id: 7, image: "data:image/png;base64,console" }))
     expect(mock.panel.webContents.capturePage).toHaveBeenLastCalledWith(undefined, { stayHidden: true, stayAwake: true })
+    expect(mock.panel.getVisible()).toBe(true)
+    acknowledgePreview(host)
+    expect(mock.panel.getVisible()).toBe(false)
     await vi.advanceTimersByTimeAsync(250)
     expect(mock.panel.webContents.capturePage).toHaveBeenCalledTimes(3)
     sync({}, 7, bounds, options)
@@ -298,4 +307,111 @@ it("sizes an initially covered console and retries empty frames while keeping th
     expect(mock.panel.webContents.capturePage).toHaveBeenCalledTimes(3)
     sync({}, null)
   } finally { vi.useRealTimers() }
+})
+
+it('recaptures an occluded console after docking changes and rejects frames with the old dimensions', async () => {
+  vi.useFakeTimers()
+  const host = Object.assign(new EventEmitter(), { ipc: { handle: (name: string, handler: (...args: any[]) => any) => mock.handlers.set(name, handler) }, isDestroyed: () => false, send: vi.fn() })
+  mock.guest = Object.assign(new EventEmitter(), { id: 7, hostWebContents: host, session: {}, isDestroyed: () => false, closeDevTools: vi.fn(), setDevToolsWebContents: vi.fn(), openDevTools: vi.fn() })
+  mock.window = ownerWindow()
+  registerBrowserDevtools(host as any)
+  const sync = mock.handlers.get('browser:devtools')!
+  try {
+    const options = { font: 'Menlo', size: 13, hidden: true, occluded: true }
+    sync({}, 7, { x: 0, y: 500, width: 1000, height: 300 }, options)
+    await vi.advanceTimersByTimeAsync(0)
+    host.send.mockClear()
+    mock.panel.webContents.capturePage.mockResolvedValueOnce({ isEmpty: () => false, getSize: () => ({ width: 1000, height: 300 }), toDataURL: () => 'old-horizontal-frame' })
+    sync({}, 7, { x: 600, y: 100, width: 400, height: 700 }, options)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(host.send).toHaveBeenCalledWith('browser:devtools-preview', { id: 7 })
+    expect(host.send).not.toHaveBeenCalledWith('browser:devtools-preview', expect.objectContaining({ id: 7, image: 'old-horizontal-frame' }))
+    mock.panel.webContents.capturePage.mockResolvedValueOnce({ isEmpty: () => false, getSize: () => ({ width: 400, height: 700 }), toDataURL: () => 'right-dock-frame' })
+    await vi.advanceTimersByTimeAsync(250)
+    expect(host.send).toHaveBeenCalledWith('browser:devtools-preview', expect.objectContaining({ id: 7, image: 'right-dock-frame' }))
+  } finally { sync({}, null); vi.useRealTimers() }
+})
+
+it('accepts HiDPI console captures and retains the last valid frame while settings recapture', async () => {
+  vi.useFakeTimers()
+  const host = Object.assign(new EventEmitter(), { ipc: { handle: (name: string, handler: (...args: any[]) => any) => mock.handlers.set(name, handler) }, isDestroyed: () => false, send: vi.fn() })
+  mock.guest = Object.assign(new EventEmitter(), { id: 7, hostWebContents: host, session: {}, isDestroyed: () => false, closeDevTools: vi.fn(), setDevToolsWebContents: vi.fn(), openDevTools: vi.fn() })
+  mock.window = ownerWindow()
+  registerBrowserDevtools(host as any)
+  const sync = mock.handlers.get('browser:devtools')!
+  const bounds = { x: 600, y: 100, width: 400, height: 700 }
+  const options = { font: 'Menlo', size: 13 }
+  try {
+    sync({}, 7, bounds, options)
+    mock.panel.webContents.capturePage.mockResolvedValueOnce({ isEmpty: () => false, getSize: () => ({ width: 800, height: 1401 }), toDataURL: () => 'hidpi-console' })
+    sync({}, 7, bounds, { ...options, hidden: true, occluded: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(host.send).toHaveBeenCalledWith('browser:devtools-preview', expect.objectContaining({ id: 7, image: 'hidpi-console' }))
+    sync({}, 7, bounds, options)
+    host.send.mockClear()
+    let finish!: (value: unknown) => void
+    mock.panel.webContents.capturePage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    sync({}, 7, bounds, { ...options, hidden: true, occluded: true })
+    expect(host.send).toHaveBeenCalledWith('browser:devtools-preview', expect.objectContaining({ id: 7, image: 'hidpi-console' }))
+    expect(host.send).not.toHaveBeenCalledWith('browser:devtools-preview', { id: 7 })
+    finish({ isEmpty: () => true, getSize: () => ({ width: 0, height: 0 }) })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(host.send).not.toHaveBeenCalledWith('browser:devtools-preview', { id: 7 })
+  } finally { sync({}, null); vi.useRealTimers() }
+})
+
+
+it("does not hide the native view until the current image is acknowledged and ignores stale acknowledgements", async () => {
+  const host = Object.assign(new EventEmitter(), { ipc: { handle: (name: string, handler: (...args: any[]) => any) => mock.handlers.set(name, handler) }, isDestroyed: () => false, send: vi.fn() })
+  mock.guest = Object.assign(new EventEmitter(), { id: 7, hostWebContents: host, session: {}, isDestroyed: () => false, closeDevTools: vi.fn(), setDevToolsWebContents: vi.fn(), openDevTools: vi.fn() })
+  mock.window = ownerWindow()
+  registerBrowserDevtools(host as any)
+  const sync = mock.handlers.get("browser:devtools")!
+  const ready = mock.handlers.get("browser:devtools-preview-ready")!
+  const bounds = { x: 600, y: 100, width: 400, height: 700 }, options = { font: "Menlo", size: 13 }
+  sync({}, 7, bounds, options)
+  sync({}, 7, bounds, { ...options, hidden: true, occluded: true })
+  await Promise.resolve()
+  const frame = host.send.mock.calls.filter(([channel, value]) => channel === "browser:devtools-preview" && value.token).at(-1)![1]
+  expect(mock.panel.getVisible()).toBe(true)
+  ready({}, frame.token + 1)
+  expect(mock.panel.getVisible()).toBe(true)
+  ready({}, frame.token)
+  expect(mock.panel.getVisible()).toBe(false)
+  sync({}, 7, bounds, options)
+  ready({}, frame.token)
+  expect(mock.panel.getVisible()).toBe(true)
+  sync({}, null)
+})
+
+it('keeps painting through blank captures and retains its valid preview when hidden captures turn white', async () => {
+  vi.useFakeTimers()
+  const host = Object.assign(new EventEmitter(), { ipc: { handle: (name: string, handler: (...args: any[]) => any) => mock.handlers.set(name, handler) }, isDestroyed: () => false, send: vi.fn() })
+  mock.guest = Object.assign(new EventEmitter(), { id: 7, hostWebContents: host, session: {}, isDestroyed: () => false, closeDevTools: vi.fn(), setDevToolsWebContents: vi.fn(), openDevTools: vi.fn() })
+  mock.window = ownerWindow()
+  registerBrowserDevtools(host as any)
+  const sync = mock.handlers.get('browser:devtools')!
+  const bounds = { x: 600, y: 100, width: 400, height: 700 }, options = { font: 'Menlo', size: 13 }
+  const white = { isEmpty: () => false, toDataURL: () => 'blank', resize: () => ({ toBitmap: () => Buffer.alloc(24 * 24 * 4, 255) }) }
+  try {
+    sync({}, 7, bounds, options)
+    mock.panel.webContents.capturePage.mockResolvedValueOnce(white)
+    sync({}, 7, bounds, { ...options, hidden: true, occluded: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mock.panel.getVisible()).toBe(true)
+    expect(host.send).not.toHaveBeenCalledWith('browser:devtools-preview', expect.objectContaining({ image: 'blank' }))
+    await vi.advanceTimersByTimeAsync(250)
+    expect(mock.panel.getVisible()).toBe(true)
+    acknowledgePreview(host)
+    expect(mock.panel.getVisible()).toBe(false)
+    host.send.mockClear()
+    mock.panel.webContents.capturePage.mockResolvedValueOnce(white)
+    await vi.advanceTimersByTimeAsync(250)
+    expect(mock.panel.getVisible()).toBe(false)
+    expect(host.send).not.toHaveBeenCalled()
+    mock.panel.webContents.capturePage.mockResolvedValueOnce(white)
+    sync({}, 7, { x: 52, y: 400, width: 948, height: 368 }, { ...options, hidden: true, occluded: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mock.panel.getVisible()).toBe(true)
+  } finally { sync({}, null); vi.useRealTimers() }
 })

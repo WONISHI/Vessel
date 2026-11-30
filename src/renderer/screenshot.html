@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws:;"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: ws:; worker-src 'self' blob:;"
     />
     <meta
       name="viewport"
@@ -16,7 +16,7 @@
     <div id="root"></div>
     <script
       type="module"
-      src="/src/features/screenshot/screenshot.ts"
+      src="/src/features/screenshot/screenshot-entry.ts"
     ></script>
   </body>
 </html>

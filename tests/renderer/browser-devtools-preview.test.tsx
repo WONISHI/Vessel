@@ -19,11 +19,16 @@ it("shows the occluded console frame and removes it when the live view returns",
   expect(screen.queryByAltText("被浮层遮挡的控制台画面")).toBeNull()
   act(() => receive({ id: 7, image: "data:image/png;base64,console" }))
   expect(screen.getByAltText("被浮层遮挡的控制台画面").getAttribute("src")).toBe("data:image/png;base64,console")
+  expect(screen.getByAltText("被浮层遮挡的控制台画面").className).toContain('object-contain')
+  view.rerender(<BrowserDevtoolsPane b={{ ...b, dock: 'right' }} />)
+  expect(screen.queryByAltText("被浮层遮挡的控制台画面")).toBeNull()
+  act(() => receive({ id: 7, image: "data:image/png;base64,right" }))
+  expect(screen.getByAltText("被浮层遮挡的控制台画面").getAttribute('src')).toBe('data:image/png;base64,right')
   act(() => receive({ id: 7 }))
   expect(screen.queryByAltText("被浮层遮挡的控制台画面")).toBeNull()
   guest.remove()
   view.unmount()
-  expect(unsubscribe).toHaveBeenCalledOnce()
+  expect(unsubscribe).toHaveBeenCalledTimes(2) // Redocking replaces the preview subscription; unmount releases the new one.
 })
 
 it("retains its DOM snapshot during page transitions even when normal visibility sync clears portal previews", async () => {
@@ -44,4 +49,33 @@ it("retains its DOM snapshot during page transitions even when normal visibility
   expect(transition.mock.calls).toEqual([[1, true], [1, false]])
   view.unmount(); guest.remove()
   expect(pageTransitionSurfaces()).toHaveLength(0)
+})
+
+it('acknowledges a preview only after decoding and two paint frames, cancelling stale images', async () => {
+  vi.useFakeTimers()
+  let receive!: (value: { id: number; image?: string; token?: number }) => void
+  let decoded!: () => void
+  const original = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode')
+  Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: () => new Promise<void>(resolve => { decoded = resolve }) })
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => setTimeout(() => callback(0), 16))
+  const ready = vi.fn(async () => {})
+  vi.stubGlobal('electronAPI', { setBrowserDevtoolsPreviewReady: ready, onBrowserDevtoolsPreview: (callback: typeof receive) => { receive = callback; return () => {} } })
+  const guest = Object.assign(document.createElement('webview'), { getWebContentsId: () => 7 }) as unknown as WebviewTag
+  document.body.append(guest); markGuestReady(guest, true)
+  const b = { tab: { id: 'one' }, views: { current: new Map([['one', guest]]) }, dock: 'right', devtoolsHost: { current: null }, setDevtoolsOpen: vi.fn(), setDock: vi.fn(), setConsoleFont: vi.fn(), setConsoleSize: vi.fn() } as unknown as BrowserPageModel
+  const view = render(<BrowserDevtoolsPane b={b} />)
+  try {
+    act(() => receive({ id: 7, image: 'first', token: 1 }))
+    expect(ready).not.toHaveBeenCalled()
+    await act(async () => { decoded(); await Promise.resolve(); await vi.advanceTimersByTimeAsync(32) })
+    expect(ready).toHaveBeenCalledExactlyOnceWith(1)
+    act(() => receive({ id: 7, image: 'second', token: 2 }))
+    act(() => receive({ id: 7 }))
+    await act(async () => { decoded(); await Promise.resolve(); await vi.advanceTimersByTimeAsync(32) })
+    expect(ready).toHaveBeenCalledTimes(1)
+  } finally {
+    view.unmount(); guest.remove(); vi.useRealTimers()
+    if (original) Object.defineProperty(HTMLImageElement.prototype, 'decode', original)
+    else delete (HTMLImageElement.prototype as Partial<HTMLImageElement>).decode
+  }
 })

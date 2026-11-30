@@ -362,6 +362,14 @@ export function SettingsPage() {
                   <h2>关于 Vessel</h2>
                   <p className="settings-description">应用信息、个人资料和版本详情</p>
                   <AppUpdateSettings />
+                  <div className="settings-card mb-4 flex items-center justify-between gap-4 p-4 text-sm">
+                    <div><p className="font-medium">剪贴板界面 · EcoPaste</p><p className="mt-1 text-xs text-muted-foreground">基于 EcoPaste 适配，使用 Apache-2.0 许可证，历史记录仅保存在本机。</p></div>
+                    <Button variant="outline" size="sm" onClick={() => void window.electronAPI.openExternal("https://github.com/EcoPasteHub/EcoPaste")}>开源项目</Button>
+                  </div>
+                  <div className="settings-card mb-4 flex items-center justify-between gap-4 p-4 text-sm">
+                    <div><p className="font-medium">截图编辑器 · eSearch</p><p className="mt-1 text-xs text-muted-foreground">使用 eSearch 开源截图编辑模块，遵循 GPL-3.0 许可证。</p></div>
+                    <Button variant="outline" size="sm" onClick={() => void window.electronAPI.openExternal("https://github.com/xushengfeng/eSearch")}>开源项目</Button>
+                  </div>
                   <div className="settings-card flex items-center gap-4 p-6">
                       <span className="flex size-16 items-center justify-center overflow-hidden rounded-2xl bg-green-100 text-2xl font-bold text-green-700">
                         {draft.avatar ? (
@@ -489,6 +497,14 @@ export function SettingsPage() {
                               {label}
                             </SelectItem>
                           ))}
+                        </SelectContent>
+                      </Select>
+                    </Row>
+                    <Row title="浏览器默认缩放" description="新标签页打开的网页和搜索结果使用此比例，普通与无痕模式均生效。100% 为原始大小。">
+                      <Select value={String(draft.browserDefaultZoom ?? 1)} onValueChange={value => { if (value) update("browserDefaultZoom", Number(value)) }}>
+                        <SelectTrigger aria-label="浏览器默认缩放"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {[0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2].map(value => <SelectItem key={value} value={String(value)}>{Math.round(value * 100)}%</SelectItem>)}
                         </SelectContent>
                       </Select>
                     </Row>

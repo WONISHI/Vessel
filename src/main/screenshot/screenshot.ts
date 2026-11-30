@@ -1,3 +1,4 @@
+import { registerESearchBridge } from "./esearch-bridge"
 import { registerPinMenu, togglePins } from "@main/screenshot/pin-menu"
 import { fullscreenPreviewWindow } from "./preview-fullscreen"
 import { translateScreenshot } from "@main/screenshot/translate"
@@ -31,7 +32,8 @@ function create(bounds: Electron.Rectangle, resizable = true) {
     enableLargerThanScreen: true,
     alwaysOnTop: true,
     skipTaskbar: true,
-    backgroundColor: "#ffffff",
+    transparent: !resizable,
+    backgroundColor: resizable ? "#ffffff" : "#00000000",
     webPreferences: { preload: join(__dirname, "../preload/screenshot.js"), contextIsolation: true, nodeIntegration: false, sandbox: true }
   })
   // macOS 会把普通窗口约束在菜单栏下方，导致截图窗口整体下移、露出系统菜单栏；放开约束后强制贴合屏幕边界。
@@ -130,7 +132,8 @@ export async function startScreenshot(previewSource?: Electron.WebContents) {
       win.show()
       win.focus()
     }, 2500)
-    win.webContents.ipc.handle("shot:data", () => ({ mode: "capture", image }))
+    registerESearchBridge(win, display, () => previewSource ? previewSource.capturePage().then(image => image.toDataURL()) : captureDisplay(display))
+    win.webContents.ipc.handle("shot:data", () => ({ mode: "capture", image, display: { id: display.id, bounds: display.bounds, size: display.size, scaleFactor: display.scaleFactor }, platform: process.platform, canScroll: !previewSource }))
     let finishing = false
     win.webContents.ipc.handle("shot:finish", async (_event, data: string, pinned?: boolean) => {
       if (typeof data !== "string" || !data.startsWith("data:image/png;base64,") || data.length > 100 * 1024 * 1024) throw new Error("截图数据无效")

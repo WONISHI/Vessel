@@ -28,3 +28,5 @@ export * from "@vessel/type/connections"
 
 export * from "@vessel/type/workspace"
 export * from "#vessel-type/json-share"
+
+export type * from "./network-test"

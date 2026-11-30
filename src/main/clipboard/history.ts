@@ -1,5 +1,5 @@
 import { createDomainDatabase } from "@main/database/data-domain"
-import type { ClipboardEntry, ClipboardFilter, ClipboardKind } from "@vessel/type"
+import type { ClipboardEntry, ClipboardFilter, ClipboardGroup, ClipboardKind } from "@vessel/type"
 import Database from "better-sqlite3"
 import { createHash } from "node:crypto"
 
@@ -43,6 +43,11 @@ export class ClipboardHistory {
       thumbnail TEXT, files TEXT NOT NULL, fileFormat TEXT NOT NULL, fileData BLOB,
       createdAt INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, size INTEGER NOT NULL
     ); CREATE INDEX IF NOT EXISTS clips_time ON clips(pinned DESC, createdAt DESC)`)
+    const columns = this.db.prepare('PRAGMA table_info(clips)').all() as { name: string }[]
+    for (const [name, type] of [['favorite', 'INTEGER NOT NULL DEFAULT 0'], ['note', "TEXT NOT NULL DEFAULT ''"], ['groupId', 'INTEGER']]) {
+      if (!columns.some(column => column.name === name)) this.db.exec(`ALTER TABLE clips ADD COLUMN ${name} ${type}`)
+    }
+    this.db.exec('CREATE TABLE IF NOT EXISTS clip_groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)')
   }
 
   add(capture: ClipboardCapture, now = Date.now()): number | undefined {
@@ -62,7 +67,7 @@ export class ClipboardHistory {
       )
       let total = this.db.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(size),0) AS bytes FROM clips").get() as { count: number; bytes: number }
       while (total.count > MAX_ENTRIES || total.bytes > MAX_BYTES) {
-        const oldest = this.db.prepare("SELECT id,size FROM clips WHERE pinned=0 ORDER BY createdAt,id LIMIT 1").get() as { id: number; size: number } | undefined
+        const oldest = this.db.prepare("SELECT id,size FROM clips WHERE pinned=0 AND favorite=0 ORDER BY createdAt,id LIMIT 1").get() as { id: number; size: number } | undefined
         if (!oldest) break
         this.db.prepare("DELETE FROM clips WHERE id=?").run(oldest.id)
         total = { count: total.count - 1, bytes: total.bytes - oldest.size }
@@ -75,10 +80,12 @@ export class ClipboardHistory {
     const query = typeof filter.query === "string" ? filter.query.slice(0, 500).trim() : ""
     const pattern = "%" + query.replace(/[\\%_]/g, "\\$&") + "%"
     const kind = ["text", "image", "link", "color", "files"].includes(filter.kind || "") ? filter.kind! : ""
-    const rows = this.db.prepare(`SELECT id,kind,substr(text,1,6000) AS text,length(text) AS characters,thumbnail,files,createdAt,pinned,size FROM clips
-      WHERE (?='' OR kind=?) AND (?=0 OR pinned=1) AND (?='' OR text LIKE ? ESCAPE '\\' OR files LIKE ? ESCAPE '\\')
-      ORDER BY pinned DESC,createdAt DESC,id DESC`).all(kind, kind, filter.pinnedOnly ? 1 : 0, query, pattern, pattern) as (RecordRow & { characters: number })[]
-    return rows.map((row) => ({ id: row.id, kind: row.kind, preview: row.text, thumbnail: row.thumbnail || undefined, files: JSON.parse(row.files), createdAt: row.createdAt, pinned: !!row.pinned, size: row.size, characters: row.characters }))
+    const groupId = Number.isSafeInteger(filter.groupId) ? filter.groupId! : null
+    const rows = this.db.prepare(`SELECT id,kind,substr(text,1,6000) AS text,length(text) AS characters,thumbnail,files,createdAt,pinned,size,favorite,note,groupId FROM clips
+      WHERE (?='' OR kind=?) AND (?=0 OR pinned=1) AND (?=0 OR favorite=1) AND (? IS NULL OR groupId=?)
+      AND (?='' OR text LIKE ? ESCAPE '\\' OR files LIKE ? ESCAPE '\\' OR note LIKE ? ESCAPE '\\')
+      ORDER BY pinned DESC,createdAt DESC,id DESC`).all(kind, kind, filter.pinnedOnly ? 1 : 0, filter.favoriteOnly ? 1 : 0, groupId, groupId, query, pattern, pattern, pattern) as (RecordRow & { characters: number; favorite: number; note: string; groupId: number | null })[]
+    return rows.map((row) => ({ id: row.id, kind: row.kind, preview: row.text, thumbnail: row.thumbnail || undefined, files: JSON.parse(row.files), createdAt: row.createdAt, pinned: !!row.pinned, size: row.size, characters: row.characters, favorite: !!row.favorite, note: row.note, groupId: row.groupId ?? undefined }))
   }
   get(id: number): ClipboardCapture | undefined {
     if (!Number.isSafeInteger(id)) return
@@ -91,7 +98,29 @@ export class ClipboardHistory {
     if (!Number.isSafeInteger(id)) throw new Error("记录无效")
     this.db.prepare("UPDATE clips SET pinned=1-pinned WHERE id=?").run(id)
   }
+  groups(): ClipboardGroup[] { return this.db.prepare('SELECT id,name FROM clip_groups ORDER BY id').all() as ClipboardGroup[] }
+  createGroup(name: string) {
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 30) throw new Error('分组名称应为 1–30 个字符')
+    if (this.groups().length >= 30) throw new Error('最多创建 30 个分组')
+    this.db.prepare('INSERT OR IGNORE INTO clip_groups(name) VALUES(?)').run(name.trim())
+  }
+  removeGroup(id: number) {
+    if (!Number.isSafeInteger(id)) throw new Error('分组无效')
+    this.db.transaction(() => {
+      this.db.prepare('UPDATE clips SET groupId=NULL WHERE groupId=?').run(id)
+      this.db.prepare('DELETE FROM clip_groups WHERE id=?').run(id)
+    })()
+  }
+  favorite(id: number) {
+    if (!Number.isSafeInteger(id)) throw new Error('记录无效')
+    this.db.prepare('UPDATE clips SET favorite=1-favorite WHERE id=?').run(id)
+  }
+  annotate(id: number, note: string, groupId?: number) {
+    if (!Number.isSafeInteger(id) || typeof note !== 'string' || note.length > 2000) throw new Error('备注不能超过 2000 字')
+    if (groupId !== undefined && (!Number.isSafeInteger(groupId) || !this.groups().some(group => group.id === groupId))) throw new Error('分组已不存在')
+    this.db.prepare('UPDATE clips SET note=?,groupId=? WHERE id=?').run(note, groupId ?? null, id)
+  }
   remove(id: number) { if (Number.isSafeInteger(id)) this.db.prepare("DELETE FROM clips WHERE id=?").run(id) }
-  clear() { this.db.exec("DELETE FROM clips WHERE pinned=0; PRAGMA wal_checkpoint(TRUNCATE)") }
+  clear() { this.db.exec("DELETE FROM clips WHERE pinned=0 AND favorite=0; PRAGMA wal_checkpoint(TRUNCATE)") }
   close() { this.db.close() }
 }

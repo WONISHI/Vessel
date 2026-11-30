@@ -6,6 +6,8 @@
   --transit-active: #f0fdf4; --transit-green: #16a34a;
   background: var(--transit-bg); color: var(--transit-text);
 }
+/* Keep the preview layout independent of utility styles loaded by other pages. */
+.transit-sheet { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 html.dark :is(.transit-sheet, .transit-dock-menu) {
   --transit-bg: #23272d; --transit-soft: #20242a; --transit-status: #20242a;
   --transit-border: #30353c; --transit-strong-border: #444c56; --transit-hover: #ffffff0f;
@@ -30,7 +32,7 @@ html.dark :is(.transit-sheet, .transit-dock-menu) {
 .transit-strip-tab:hover { background: var(--transit-hover); }
 .transit-strip-tab[aria-selected="true"] { background: var(--transit-bg); border-color: var(--transit-strong-border); color: var(--transit-green); box-shadow: 0 1px 3px #1c19170f; }
 .transit-strip-count { padding: 0 5px; font: 11px ui-monospace, monospace; color: var(--transit-faint); }
-.transit-sheet-body { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
+.transit-sheet-body { display: flex; flex-direction: column; flex: 1 1 0px; min-height: 0; min-width: 0; overflow: hidden; }
 .transit-text-panel { padding: 16px; }
 .transit-clipboard-text { margin: 0; padding: 14px; background: var(--transit-soft); border: 1px solid var(--transit-border); border-radius: 8px; color: var(--transit-text); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, monospace; }
 .transit-sheet .vditor-reset { font-size: 13px !important; line-height: 1.65 !important; }

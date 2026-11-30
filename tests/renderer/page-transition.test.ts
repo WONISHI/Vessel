@@ -343,3 +343,18 @@ it("animates the first user-domain visit and the return to login as distinct pag
   expect(start).toHaveBeenCalledTimes(2)
   uninstall(); stop()
 })
+
+it('animates opening an HTML file in the browser on its first visit, including its loading shell', async () => {
+  const start = mockTransition()
+  const native = createMemoryRouter([
+    { path: '/editor', element: createElement('h1', null, 'workspace') },
+    { path: '/browser', element: createElement('main', { 'data-page-transition-loading': '' }, 'browser loading') }
+  ], { initialEntries: ['/editor'] })
+  const uninstall = installPageTransitions({ nativeRouter: native } as any)
+  render(createElement(RouterProvider, { router: native }))
+  await act(async () => { await native.navigate('/browser', { state: { vesselFilePreview: true } }) })
+  expect(start).toHaveBeenCalledOnce()
+  expect(start.mock.results[0].value.skipTransition).not.toHaveBeenCalled()
+  expect(native.state.location.pathname).toBe('/browser')
+  uninstall()
+})

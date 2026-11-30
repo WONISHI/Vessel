@@ -1,3 +1,4 @@
+import { hasDevtoolsFrame } from "./devtools-frame"
 import { enableBrowserElementInspection } from "./browser-devtools-inspect"
 import { applyBrowserDevtoolsLanguage } from "./browser-devtools-language"
 import type { BrowserDevtoolsLanguage } from "@vessel/type"
@@ -30,6 +31,7 @@ export function registerBrowserDevtools(host: WebContents) {
   let latestTransitionToken = 0
   let requestedVisible = false
   let lastSnapshot: { id: number; image: string } | undefined
+  let lastSnapshotBounds = ""
   host.ipc.handle("browser:devtools-transition", async (event, token: number, preparing: boolean) => {
     if (event.senderFrame !== host.mainFrame || !Number.isSafeInteger(token) || token < 1 || typeof preparing !== "boolean") throw new Error("页面转场请求无效")
     if (!preparing) {
@@ -47,7 +49,7 @@ export function registerBrowserDevtools(host: WebContents) {
     if (capturedPanel.getVisible()) {
       try {
         const image = await capturedPanel.webContents.capturePage()
-        if (!image.isEmpty() && panel === capturedPanel && transitionToken === token) lastSnapshot = { id, image: image.toDataURL() }
+        if (hasDevtoolsFrame(image) && panel === capturedPanel && transitionToken === token) { lastSnapshot = { id, image: image.toDataURL() }; lastSnapshotBounds = appliedBounds }
       } catch (error) { console.error("控制台转场快照失败", error) }
     }
     if (panel !== capturedPanel || transitionToken !== token) return
@@ -55,8 +57,24 @@ export function registerBrowserDevtools(host: WebContents) {
     return lastSnapshot?.id === id ? lastSnapshot : undefined
   })
 
+  let nextPreviewToken = 0
+  let pendingPreviewToken: number | undefined
+  const sendPreview = (snapshot: { id: number; image: string }) => {
+    const token = ++nextPreviewToken
+    pendingPreviewToken = token
+    previewCapturePending = true
+    host.send("browser:devtools-preview", { ...snapshot, token })
+  }
+  host.ipc.handle("browser:devtools-preview-ready", (event, token: number) => {
+    if (event.senderFrame !== host.mainFrame || !Number.isSafeInteger(token) || token < 1) throw new Error("控制台预览请求无效")
+    if (token !== pendingPreviewToken || !previewOccluded || previewBounds !== appliedBounds || transitionToken !== undefined || !panel || panel.webContents.isDestroyed()) return
+    pendingPreviewToken = undefined
+    previewCapturePending = false
+    panel.setVisible(false)
+  })
   let previewRevision = 0
   let previewOccluded = false
+  let previewBounds = ""
   let previewCapturePending = false
   let previewTimer: ReturnType<typeof setTimeout> | undefined
   let appliedKey = ""
@@ -80,10 +98,13 @@ export function registerBrowserDevtools(host: WebContents) {
   /** Closes close. */
   const close = () => {
     lastSnapshot = undefined
+    lastSnapshotBounds = ""
     requestedVisible = false
     previewRevision++
+    pendingPreviewToken = undefined
     clearTimeout(previewTimer)
     previewOccluded = false
+    previewBounds = ""
     previewCapturePending = false
     if (inspected && !host.isDestroyed()) host.send("browser:devtools-preview", { id: inspected.id })
     stopScreenshotSetup?.()
@@ -247,28 +268,49 @@ export function registerBrowserDevtools(host: WebContents) {
     const hidden = !requestedVisible || (transitionToken !== undefined && !detachedWindow)
     // Preserve the last console frame underneath DOM portals while its native view is hidden.
     const occluded = hidden && options?.occluded === true && !detachedWindow
-    if (occluded !== previewOccluded) {
+    if (occluded !== previewOccluded || (occluded && previewBounds !== appliedBounds)) {
       previewOccluded = occluded
+      previewBounds = appliedBounds
       const revision = ++previewRevision
       clearTimeout(previewTimer)
       if (occluded) {
         const capturedPanel = panel
+        const capturedBounds = appliedBounds
+        // A pre-resize frame belongs to the previous dock geometry.
+        if (lastSnapshotBounds !== capturedBounds || lastSnapshot?.id !== guest.id) lastSnapshot = undefined
         previewCapturePending = true
-        const current = () => revision === previewRevision && !host.isDestroyed() && panel === capturedPanel && !capturedPanel.webContents.isDestroyed()
+        pendingPreviewToken = undefined
+        if (!host.isDestroyed()) {
+          if (lastSnapshot) sendPreview(lastSnapshot)
+          else {
+            host.send("browser:devtools-preview", { id: guest.id })
+            // A newly docked/previously hidden view needs a live paint before
+            // Chromium can produce a usable replacement frame.
+            if (transitionToken === undefined) capturedPanel.setVisible(true)
+          }
+        }
+        const current = () => revision === previewRevision && capturedBounds === appliedBounds && !host.isDestroyed() && panel === capturedPanel && !capturedPanel.webContents.isDestroyed()
         const capture = async () => {
           if (!current()) return
           try {
             // Keep hidden views rendering without raising them above the floating DOM window.
             const image = await capturedPanel.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })
-            if (current() && !image.isEmpty()) {
+            const frameSize = image.getSize?.()
+            const [, , width, height] = capturedBounds.split(',').map(Number)
+            // Native captures can report physical pixels while view bounds are DIP.
+            // Compare proportions, allowing small compositor/rounding differences.
+            const matchesBounds = !frameSize || (width > 0 && height > 0 && frameSize.width > 0 && frameSize.height > 0 && Math.abs(frameSize.width * height - frameSize.height * width) <= 0.03 * frameSize.height * width)
+            if (current() && hasDevtoolsFrame(image) && matchesBounds) {
               lastSnapshot = { id: guest.id, image: image.toDataURL() }
-              host.send("browser:devtools-preview", lastSnapshot)
+              lastSnapshotBounds = capturedBounds
+              if (pendingPreviewToken === undefined) sendPreview(lastSnapshot)
             }
           } catch (error) { if (current()) console.error(error) }
           finally {
             if (current()) {
-              previewCapturePending = false
-              capturedPanel.setVisible(false)
+              // A valid image must be decoded and painted by the renderer before
+              // the live native surface is removed. Empty frames keep it alive.
+              previewCapturePending = pendingPreviewToken !== undefined || !lastSnapshot
               // Retry empty/loading frames and refresh the console underneath long-lived floating windows.
               previewTimer = setTimeout(() => void capture(), 250)
               previewTimer.unref()
@@ -277,6 +319,7 @@ export function registerBrowserDevtools(host: WebContents) {
         }
         void capture()
       } else {
+        pendingPreviewToken = undefined
         previewCapturePending = false
         if (!host.isDestroyed()) host.send("browser:devtools-preview", { id: guest.id })
       }

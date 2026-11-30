@@ -1,3 +1,4 @@
+import { scanWorkspaceActivity } from "@main/workspace/activity-scan"
 import { slimLastWorkspace } from "./last-workspace"
 import { assertDataClient, isRemoteDataActive, onDataDomainChanged, readDataState, writeDataState, runDataOperation } from "@main/database/data-domain"
 import { STORAGE_DATABASES } from "@main/database/storage-browser"
@@ -111,6 +112,8 @@ export class WelcomeModule extends BaseModule {
 
         return database.recordWorkspaceOpened(workspace)
       })
+
+      this.registerHandler("workspace:scanActivity", (_event, root: string) => scanWorkspaceActivity(root))
 
       this.registerHandler("workspace:readDirectory", async (_event, root: string, directory: string, options?: { includeIgnored?: boolean; hideAttachmentFolders?: boolean; metadata?: boolean }) => {
         if (typeof root !== "string" || typeof directory !== "string") throw new TypeError("目录路径必须为字符串")

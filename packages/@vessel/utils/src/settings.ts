@@ -11,6 +11,7 @@ export const defaultSettings: AppSettings = {
   fileIconResources: true,
   catppuccinFlavor: "auto",
   searchEngine: "bing",
+  browserDefaultZoom: 1,
   proxyEnabled: false,
   browserGroupSameDomain: true,
   resourceTreeStickyScroll: true,

@@ -98,7 +98,7 @@ export function TextTool({ mode }: { mode: "base64" | "url" }) {
               className="ml-auto size-7"
               aria-label="复制结果"
               disabled={!output}
-              onClick={() => copy(output)}
+              onClick={(event) => void copy(output, event.currentTarget)}
             >
               <Copy size={14} />
             </Button>

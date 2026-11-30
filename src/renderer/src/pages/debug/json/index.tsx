@@ -1,3 +1,4 @@
+import { copy } from "@/pages/debug/components/utility-tools-shared"
 import "@/pages/debug/workbench.css"
 import { jsonDocuments, addJsonDocument, activateJsonDocument, removeJsonDocument, updateJsonDocument, jsonDocumentUri, type JsonDocument } from "./documents"
 import { jsonizeJsonInput, parseJsonInput } from "./parse-json-input"
@@ -241,12 +242,7 @@ function JsonDocumentEditor({ draft, focusEditor, onUpdate, onAdd, tabBar }: { d
             aria-label="复制内容"
             data-title="复制内容"
             disabled={!value}
-            onClick={() =>
-              void navigator.clipboard
-                .writeText(value)
-                .then(() => toast.success("已复制"))
-                .catch((error) => toast.error(String(error)))
-            }
+            onClick={(event) => void copy(value, event.currentTarget)}
           >
             <Copy size={14} />
           </Button>
@@ -279,7 +275,7 @@ function JsonDocumentEditor({ draft, focusEditor, onUpdate, onAdd, tabBar }: { d
             {share.urls.map(url => (
               <div key={url} className="flex min-w-0 items-center gap-2">
                 <input aria-label="局域网分享链接" className="vessel-field min-w-0 flex-1 font-mono text-xs" readOnly value={url} onFocus={event => event.target.select()} />
-                <Button size="sm" variant="outline" onClick={() => void navigator.clipboard.writeText(url).then(() => toast.success("分享链接已复制")).catch(error => toast.error("复制链接失败", { description: String(error) }))}>
+                <Button size="sm" variant="outline" onClick={(event) => void copy(url, event.currentTarget)}>
                   <Copy size={13} />复制链接
                 </Button>
               </div>

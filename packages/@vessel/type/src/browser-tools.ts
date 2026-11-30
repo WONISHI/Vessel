@@ -31,6 +31,7 @@ export type BrowserFramesSnapshot = {
 
 export interface BrowserToolsAPI {
   listBrowserFrames(id: number): Promise<BrowserFramesSnapshot>
+  setBrowserDevtoolsPreviewReady(token: number): Promise<void>
   setBrowserDevtoolsTransition(token: number, active: boolean): Promise<{ id: number; image: string } | undefined>
   createBrowserPrivateSession(): Promise<string>
   closeBrowserPrivateSession(): Promise<void>

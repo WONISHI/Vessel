@@ -66,4 +66,6 @@ module.exports = async (context) => {
   }
   await verifyLanguages(office)
   console.log("Packaged Office languages OK: en, zh, zh-tw")
+  await require("./verify-esearch-package.cjs")(root)
+  require("./cleanup-mac-package.cjs").rememberMacBundle(context)
 }

@@ -6,6 +6,12 @@ contextBridge.exposeInMainWorld("screenshotAPI", {
   /** Performs the data operation. */
   data: () => ipcRenderer.invoke("shot:data"),
 
+  writeImage: (image: string) => ipcRenderer.invoke("shot:write-image", image),
+  saveImage: (bytes: Uint8Array, format: string) => ipcRenderer.invoke("shot:save-image", bytes, format),
+  capture: () => ipcRenderer.invoke("shot:capture"),
+  ignoreMouse: (ignore: boolean) => ipcRenderer.invoke("shot:ignore-mouse", ignore),
+  cursor: () => ipcRenderer.invoke("shot:cursor"),
+
   /** Performs the finish operation. */
   finish: (image: string, pin: boolean) => ipcRenderer.invoke("shot:finish", image, pin),
 

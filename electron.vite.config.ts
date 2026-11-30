@@ -289,6 +289,6 @@ export default defineConfig({
         }).map(([find, replacement]) => ({ find, replacement }))
       ]
     },
-    plugins: [guestScriptPlugin(projectRoot), localMattingAssets(), localOcrAssets(), localVditorAssets(), localFileIconAssets(), patchScreenShotPlugin(), react(), svgr()]
+    plugins: [{ name: "vessel-esearch-capture", configResolved() { execFileSync(process.execPath, [resolveFromRoot("scripts/prepare-esearch-capture.mjs")], { cwd: projectRoot, stdio: "inherit" }) } }, guestScriptPlugin(projectRoot), localMattingAssets(), localOcrAssets(), localVditorAssets(), localFileIconAssets(), patchScreenShotPlugin(), react(), svgr()]
   }
 })

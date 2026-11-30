@@ -39,6 +39,7 @@ export function TabSwitcher({
   const [open, setOpen] = useState(false)
   if (disabled && open) setOpen(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const pointerOpened = useRef(false)
   const contextMenuFocus = useRef(false)
   const rowContextOpen = useRef(false)
 
@@ -50,6 +51,7 @@ export function TabSwitcher({
 
   /** Performs the leave operation. */
   const leave = () => {
+    clearTimeout(timer.current)
     if (rowContextOpen.current) return
     timer.current = setTimeout(() => setOpen(false), 180)
   }
@@ -68,11 +70,25 @@ export function TabSwitcher({
           onMouseEnter={(event) => {
             if (!event.currentTarget.contains(event.target as Node)) return
             contextMenuFocus.current = false
+            pointerOpened.current = true
             enter()
           }}
           onMouseLeave={leave}
+          onPointerEnter={(event) => {
+            if (event.pointerType === "touch" || !event.currentTarget.contains(event.target as Node)) return
+            contextMenuFocus.current = false
+            pointerOpened.current = true
+            enter()
+          }}
+          onPointerMove={(event) => {
+            // Native guest views and click-to-dismiss menus can leave the pointer
+            // inside this trigger without delivering another mouseenter.
+            if (event.pointerType === "touch" || event.buttons || contextMenuFocus.current || rowContextOpen.current || !event.currentTarget.contains(event.target as Node)) return
+            pointerOpened.current = true
+            enter()
+          }}
           onFocus={(event) => {
-            if (!contextMenuFocus.current && event.currentTarget.contains(event.target as Node)) enter()
+            if (!contextMenuFocus.current && event.currentTarget.contains(event.target as Node)) { pointerOpened.current = false; enter() }
           }}
           onContextMenuCapture={() => {
             contextMenuFocus.current = true
@@ -86,6 +102,7 @@ export function TabSwitcher({
       <DropdownMenuContent
         side={side}
         align="start"
+        onOpenAutoFocus={(event) => { if (pointerOpened.current) event.preventDefault() }}
         onCloseAutoFocus={(e) => e.preventDefault()}
         onInteractOutside={(event) => { if (rowContextOpen.current) event.preventDefault() }}
         onMouseEnter={enter}

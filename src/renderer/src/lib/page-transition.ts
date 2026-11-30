@@ -49,8 +49,8 @@ export function rememberPageContent(key: string) {
   return () => abort.abort()
 }
 
-/** Only a previously loaded destination animates. First visits keep their normal loading UI. */
-export function transitionPage(change: () => unknown, destination: string, options?: { contentReady?: boolean }): Promise<void> {
+/** First visits keep their loading UI; explicit navigation can opt into animating that shell. */
+export function transitionPage(change: () => unknown, destination: string, options?: { contentReady?: boolean; animateLoading?: boolean }): Promise<void> {
   active?.abort.abort()
   active?.transition?.skipTransition()
   active?.release()
@@ -90,7 +90,7 @@ export function transitionPage(change: () => unknown, destination: string, optio
         flushSync(() => { result = change() })
         await result
         // Snapshot updates suppress rendering: never wait for animation frames here.
-        if (loading()) transition.skipTransition()
+        if (loading() && !options?.animateLoading) transition.skipTransition()
       })
     } catch (error) {
       finish()
@@ -169,8 +169,9 @@ export function installPageTransitions(router: RouterController) {
       }
       return (original as (...values: unknown[]) => Promise<void>).apply(native, args)
     }
-    // The compact user-domain form is eagerly loaded, so its first visit can animate too.
-    const result = animate ? transitionPage(navigate, next, { contentReady: next === "user-domain" }) : navigate()
+    const filePreview = next === 'browser' && !!(options?.state as { vesselFilePreview?: boolean } | undefined)?.vesselFilePreview
+    // Explicit file preview also animates on first use, with normal loading UI if needed.
+    const result = animate ? transitionPage(navigate, next, { contentReady: next === "user-domain" || filePreview, animateLoading: filePreview }) : navigate()
     const entry = { target: to, options, result }
     pending = entry
     void result.then(() => { if (pending === entry) pending = undefined }, () => { if (pending === entry) pending = undefined })

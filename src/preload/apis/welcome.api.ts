@@ -7,6 +7,7 @@ export const welcomeAPI = {
   getSystemInfo: (): Promise<SystemInfo> => ipcRenderer.invoke("system:info"),
   getPerformanceSnapshot: (): Promise<PerformanceSnapshot> => ipcRenderer.invoke("performance:snapshot"),
   optimizeMemory: (): Promise<{ beforeBytes: number; afterBytes: number; targets: number; failed: number }> => ipcRenderer.invoke("performance:optimizeMemory"),
+  scanWorkspaceActivity: (root: string): Promise<Record<string, { date: string; create: number; update: number; delete: number }>> => ipcRenderer.invoke("workspace:scanActivity", root),
   /** Reads workspace directory. */
   readWorkspaceDirectory: (root: string, directory: string, options?: { includeIgnored?: boolean; hideAttachmentFolders?: boolean; metadata?: boolean }) => ipcRenderer.invoke("workspace:readDirectory", root, directory, options),
   /**

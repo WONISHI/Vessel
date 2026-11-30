@@ -122,7 +122,7 @@ export default function TranslateTool() {
             </ScrollArea>
             <div className="dev-translate-footer flex items-center justify-between px-3 pb-2">
               <span className="dev-field-meta">{result?.text ? `${result.text.length.toLocaleString()} 字符` : "等待翻译"}</span>
-              <Button size="icon" variant="ghost" className="translate-copy-button" aria-label="复制译文" disabled={!result?.text} onClick={() => copy(result?.text ?? "")}><Copy size={16} /></Button>
+              <Button size="icon" variant="ghost" className="translate-copy-button" aria-label="复制译文" disabled={!result?.text} onClick={(event) => void copy(result?.text ?? "", event.currentTarget)}><Copy size={16} /></Button>
             </div>
           </div>
           {!!result?.alternatives?.length && (
@@ -135,7 +135,7 @@ export default function TranslateTool() {
                   <div className="flex min-w-0 flex-[2] flex-wrap gap-1.5">
                     {entry.meanings.map((meaning) => <span key={meaning} className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">{meaning}</span>)}
                   </div>
-                  <Button size="icon" variant="ghost" className="translate-copy-button size-7 shrink-0" aria-label={`复制 ${entry.word}`} onClick={() => copy(entry.word)}><Copy size={14} /></Button>
+                  <Button size="icon" variant="ghost" className="translate-copy-button size-7 shrink-0" aria-label={`复制 ${entry.word}`} onClick={(event) => void copy(entry.word, event.currentTarget)}><Copy size={14} /></Button>
                 </div>
               ))}
             </div>

@@ -30,3 +30,6 @@ tmp/python-build-standalone/
 # Local MarkItDown Python environment (feature removed; keep the leftover folders ignored)
 .venv-markitdown/
 resources/markitdown/
+
+# Generated from pinned eSearch sources by the renderer build.
+/src/renderer/public/vendor/esearch/
