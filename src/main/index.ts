@@ -1,3 +1,4 @@
+import { installCacheBudgets } from "./cache-budget"
 import { applyPendingLocalDatabaseDeletion, cancelPendingLocalDatabaseDeletion } from "./database/reset-local"
 import { registerDatabaseSync } from "./sync/database-sync"
 import { registerLayoutPreferences } from "./settings/layout-preferences"
@@ -26,6 +27,8 @@ import dockIconPath from "@resources/icon_108x108.png?asset"
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, protocol, screen, shell, type Rectangle } from "electron"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "path"
+
+installCacheBudgets()
 
 protocol.registerSchemesAsPrivileged([{ scheme: "vessel-image", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
 

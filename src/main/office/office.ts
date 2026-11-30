@@ -1,3 +1,4 @@
+import { isLocalOfficeServiceWorker, LOCAL_OFFICE_SERVICE_WORKER } from "./local-service-worker"
 import { hideOfficeFeatureTips } from "./hide-feature-tips"
 import { app, BrowserWindow, dialog, type WebContents } from "electron"
 import { readFile, realpath, rename, stat, writeFile } from "node:fs/promises"
@@ -18,7 +19,15 @@ export function serveOffice() {
           "Content-Security-Policy",
           "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' data: blob: http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*; frame-src 'self' blob: data:"
         )
+        if (isLocalOfficeServiceWorker(pathname) && ['GET', 'HEAD'].includes(req.method || '')) {
+          res.setHeader('Content-Type', 'application/javascript')
+          res.setHeader('Cache-Control', 'no-store')
+          res.end(req.method === 'HEAD' ? undefined : LOCAL_OFFICE_SERVICE_WORKER)
+          return
+        }
         const isOffice = pathname.startsWith("/office/")
+        // Bundled local files need no second disk copy per ephemeral server origin.
+        if (isOffice) res.setHeader('Cache-Control', 'no-store')
         const developmentURL = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
         if (!isOffice && developmentURL) {
           const response = await fetch(new URL(req.url || "/", developmentURL))
@@ -31,11 +40,11 @@ export function serveOffice() {
         let root = baseRoot
         try {
           root = await realpath(baseRoot)
-        } catch {}
+        } catch { /* Missing paths are handled by the read/containment checks below. */ }
         let path = resolve(root, "." + (isOffice ? pathname.slice(7) : pathname))
         try {
           path = await realpath(path)
-        } catch {}
+        } catch { /* Missing paths are handled by the read/containment checks below. */ }
         const rel = relative(root, path)
         if (rel.startsWith("..") || isAbsolute(rel) || !["GET", "HEAD"].includes(req.method || "")) {
           res.writeHead(403).end()
