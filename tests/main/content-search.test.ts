@@ -42,12 +42,35 @@ it("supports filters, literal and regex matching, case sensitivity, invalid rege
   controller.abort()
   await expect(searchContent({ root, query: "needle" }, controller.signal)).rejects.toThrow("取消")
 })
-it("bounds large result sets and reports truncation", async () => {
+it("returns all matches across files without a result limit", async () => {
   const root = await fixture()
   await writeFile(join(root, "large.txt"), "match\n".repeat(2100))
-  const result = await searchContent({ root, query: "match" })
-  expect(result.matches).toHaveLength(2000)
-  expect(result.truncated).toBe(true)
+  await writeFile(join(root, "another.txt"), "match\n".repeat(2100))
+  const batches: unknown[][] = []
+  const result = await searchContent({ root, query: "match" }, undefined, matches => batches.push(matches))
+  expect(result.matches).toHaveLength(4200)
+  expect(new Set(result.matches.map(match => match.relativePath)).size).toBe(2)
+  expect(result.truncated).toBe(false)
+  expect(batches.length).toBeGreaterThan(1)
+  expect(batches.every(batch => batch.length <= 1000)).toBe(true)
+  expect(batches.flat()).toEqual(result.matches)
+})
+
+it("stops progress delivery when an active search is cancelled", async () => {
+  const root = await fixture()
+  await writeFile(join(root, "cancel.txt"), "match\n".repeat(10000))
+  const controller = new AbortController()
+  const progress = vi.fn(() => controller.abort())
+  await expect(searchContent({ root, query: "match" }, controller.signal, progress)).rejects.toThrow("取消")
+  expect(progress).toHaveBeenCalledTimes(1)
+})
+
+it("does not truncate a search record larger than four megabytes", async () => {
+  const root = await fixture()
+  await writeFile(join(root, "large-line.txt"), "x".repeat(5 * 1024 * 1024) + "needle\nneedle")
+  const result = await searchContent({ root, query: "needle", include: "large-line.txt" })
+  expect(result.matches).toHaveLength(2)
+  expect(result.truncated).toBe(false)
 })
 
 it("returns every occurrence on a long line with its own preview and real editor column", async () => {

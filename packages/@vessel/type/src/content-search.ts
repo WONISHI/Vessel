@@ -1,4 +1,5 @@
 export interface ContentSearchOptions {
+  requestId?: string
   root: string
   query: string
   /** Files and directories within root; empty means the entire root. */
@@ -23,4 +24,9 @@ export interface ContentMatch {
 export interface ContentSearchResult {
   matches: ContentMatch[]
   truncated: boolean
+}
+
+export interface ContentSearchProgress {
+  requestId: string
+  matches: ContentMatch[]
 }

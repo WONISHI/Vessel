@@ -18,7 +18,7 @@ export type BrowserDevice = {
   userAgent: string
 }
 
-export type BrowserDownloadEntry = { id: number; name: string; path: string; size: number; savedAt: number; source: "download" | "save" }
+export type BrowserDownloadEntry = { fileStatus?: "available" | "missing" | "unavailable"; id: number; name: string; path: string; size: number; savedAt: number; source: "download" | "save" }
 
 export type BrowserSavedFile = { name: string; url: string; source: "download" | "save" }
 export type BrowserDevtoolsLanguage = "zh" | "en-US"
@@ -40,6 +40,7 @@ export interface BrowserToolsAPI {
   listBrowserDownloads(): Promise<BrowserDownloadEntry[]>
   previewBrowserDownload(id: number): Promise<string>
   revealBrowserDownload(id: number): Promise<void>
+  removeBrowserDownload(id: number): Promise<void>
   onBrowserDownloadsUpdated(callback: () => void): () => void
   onBrowserFileSaved(callback: (file: BrowserSavedFile) => void): () => void
   syncBrowserBookmarks(items: BrowserBookmark[], iconsOnly?: boolean): Promise<void>

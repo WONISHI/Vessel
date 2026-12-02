@@ -149,7 +149,7 @@ export default function LayoutWorkspaceSidebar({ activity }: LayoutWorkspaceSide
   const searchSheet = showSearch ? (
     <div className="absolute inset-0 z-10">
       <AnimatedSearchSheet onClose={() => setSearchOpen(false)}
-          title="全文搜索"
+          title={workspace.name || workspaceName}
           root={searchTarget || workspace.path}
           allowChangeFolder={false}
           selected={searchHit}

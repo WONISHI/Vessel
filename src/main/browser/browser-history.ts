@@ -112,6 +112,11 @@ export class BrowserHistory {
     return this.db.prepare("SELECT * FROM downloads ORDER BY savedAt DESC, id DESC").all() as BrowserDownloadEntry[]
   }
 
+  removeDownload(id: number) {
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error("下载记录无效")
+    this.db.prepare("DELETE FROM downloads WHERE id=?").run(id)
+  }
+
   getDownload(id: number): BrowserDownloadEntry | undefined {
     if (!Number.isSafeInteger(id)) return
     return this.db.prepare("SELECT * FROM downloads WHERE id=?").get(id) as BrowserDownloadEntry | undefined

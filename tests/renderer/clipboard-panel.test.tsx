@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClipboardPanel } from "@/features/clipboard/components/clipboard-panel"
 import type { ClipboardHistoryAPI, ClipboardState } from "@vessel/type"
 
+const notifications = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
+vi.mock("@/components/ui/sonner", () => ({ toast: notifications }))
 let state: ClipboardState
 let changed: () => void
 let shown: () => void
@@ -126,4 +128,13 @@ it('creates groups in a dialog and Escape closes the dialog before the window', 
   fireEvent.keyDown(screen.getByRole('textbox', { name: '分组名称' }), { key: 'Escape' })
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(api.close).not.toHaveBeenCalled()
+})
+
+it("reports paste errors through Sonner without adding an inline error panel", async () => {
+  api.paste.mockRejectedValueOnce(new Error("粘贴组件不可用"))
+  render(<ClipboardPanel />)
+  await ready()
+  await act(async () => { fireEvent.click(screen.getByText("first copied text")) })
+  expect(notifications.error).toHaveBeenCalledWith("剪贴板操作失败", { description: "粘贴组件不可用" })
+  expect(screen.queryByText("粘贴组件不可用")).toBeNull()
 })

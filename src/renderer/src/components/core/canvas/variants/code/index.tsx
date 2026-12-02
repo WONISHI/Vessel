@@ -4,6 +4,7 @@ import { useMonacoTheme } from "@/features/editor-appearance/use-monaco-theme"
 import { useEditorAppearance } from "@/features/editor-appearance/state"
 import { registerMonacoTheme } from "@/components/core/canvas/variants/code/theme"
 import { registerCodeNavigation } from "@/components/core/canvas/variants/code/navigation"
+import { registerLineBlame } from "./line-blame"
 import { RenameSymbolDialog } from "@/components/core/canvas/variants/code/rename-symbol-dialog"
 import type { RenameSymbol } from "@/components/core/canvas/variants/code/project-language-providers"
 import { parseLinePosition } from "@/components/core/canvas/variants/code/go-to-line"
@@ -97,6 +98,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
   const releaseModel = useRef<(() => void) | null>(null)
   const navigationSubscription = useRef<{ dispose(): void } | null>(null)
   const focusSubscription = useRef<{ dispose(): void } | null>(null)
+  const blameSubscription = useRef<{ dispose(): void } | null>(null)
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -207,6 +209,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
       if (editorRef.current) documentSession(activeFilePath).code = editorRef.current.saveViewState()
       navigationSubscription.current?.dispose()
       focusSubscription.current?.dispose()
+      blameSubscription.current?.dispose()
       releaseModel.current?.()
       mounted.current = false
       if (codeEditors.get(activeFilePath) === editorRef.current) codeEditors.delete(activeFilePath)
@@ -352,6 +355,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
               setTypeScriptMarkers(model, projectDiagnostics.getFile(activeFilePath)?.diagnostics ?? [])
             }
             editorRef.current = editor
+            blameSubscription.current = registerLineBlame(editor, effectiveWorkspacePath)
             releaseModel.current = retainCodeModel(editor)
             editor.restoreViewState(documentSession(activeFilePath).code ?? null)
             codeEditors.set(activeFilePath, editor)

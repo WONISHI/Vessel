@@ -3,11 +3,27 @@ import { afterEach, expect, it, vi } from "vitest"
 import { editorThemes, resolveEditorTheme } from "@/features/editor-appearance/themes"
 import { setEditorAppearance, useEditorAppearance } from "@/features/editor-appearance/state"
 import { registerMonacoTheme } from "@/components/core/canvas/variants/code/theme"
+import { githubMonacoTheme } from "@/features/editor-appearance/github-theme/monaco"
 afterEach(() => { cleanup(); setEditorAppearance({}) })
+it.each([
+ [false, "#ffffff", "cf222e", "116329", "0a3069"],
+ [true, "#0d1117", "ff7b72", "7ee787", "a5d6ff"]
+] as const)("preserves official GitHub editor and syntax colors (dark=%s)", (dark, background, keyword, tag, string) => {
+ const theme = githubMonacoTheme(dark)
+ const foreground = (token: string) => theme.rules.find(rule => rule.token === token)?.foreground
+ expect(theme.colors["editor.background"]).toBe(background)
+ expect(foreground("keyword")).toBe(keyword)
+ expect(foreground("tag")).toBe(tag)
+ expect(foreground("attribute.value")).toBe(string)
+ expect(foreground("string.key.json")).toBe(tag)
+ expect(theme.colors["editorCursor.foreground"]).toBeTruthy()
+})
 it("resolves automatic colors and keeps an explicit palette independent of the interface", () => {
  expect(resolveEditorTheme("system", false)).toBe("light")
  expect(resolveEditorTheme(undefined, true)).toBe("vessel-dark")
- for (const theme of editorThemes.filter(theme => theme.value !== "system")) {
+ expect(resolveEditorTheme("vessel-github", false)).toBe("vessel-github-light")
+ expect(resolveEditorTheme("vessel-github", true)).toBe("vessel-github-dark")
+ for (const theme of editorThemes.filter(theme => theme.value !== "system" && theme.value !== "vessel-github")) {
   expect(resolveEditorTheme(theme.value, false)).toBe(theme.value)
   expect(resolveEditorTheme(theme.value, true)).toBe(theme.value)
  }
@@ -15,7 +31,7 @@ it("resolves automatic colors and keeps an explicit palette independent of the i
 it("registers all custom palettes before use", () => {
  const defineTheme = vi.fn()
  registerMonacoTheme({ editor: { defineTheme } } as any)
- expect(defineTheme.mock.calls.map(([name]) => name)).toEqual(["vessel-dark", "vessel-github-light", "vessel-nord-light", "vessel-nord"])
+ expect(defineTheme.mock.calls.map(([name]) => name)).toEqual(["vessel-dark", "vessel-github-light", "vessel-github-dark", "vessel-nord-light", "vessel-nord"])
 })
 it("updates mounted editors when only the selected theme changes", () => {
  function Editor() { return <span>{useEditorAppearance().theme}</span> }

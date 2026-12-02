@@ -45,20 +45,20 @@ afterEach(() => {
 
 it("keeps the active shell and sessions across file switches and panel reopening", async () => {
   const root = "/terminal-persistence"
-  const view = render(<TerminalPanel root={root} file={`${root}/partials/admin.html`} />)
-  await waitFor(() => expect(screen.getByText(`${root}/partials`)).toBeTruthy())
+  const view = render(<TerminalPanel root={root} />)
+  await waitFor(() => expect(screen.getByText(root)).toBeTruthy())
   fireEvent.click(screen.getByRole("button", { name: "新建终端" }))
   await waitFor(() => expect(terminalStart).toHaveBeenCalledTimes(2))
-  view.rerender(<TerminalPanel root={root} file={`${root}/pages/preview.html`} />)
+  view.rerender(<TerminalPanel root={root} />)
   expect(screen.getByRole("tab", { name: "2: zsh" }).getAttribute("aria-selected")).toBe("true")
-  expect(screen.getByText(`${root}/partials`)).toBeTruthy()
+  expect(screen.getByText(root)).toBeTruthy()
   expect(terminalStart).toHaveBeenCalledTimes(2)
   expect(terminalClose).not.toHaveBeenCalled()
 
   view.unmount()
-  render(<TerminalPanel root={root} file={`${root}/pages/preview.html`} />)
+  render(<TerminalPanel root={root} />)
   expect(screen.getByRole("tab", { name: "2: zsh" }).getAttribute("aria-selected")).toBe("true")
-  expect(screen.getByText(`${root}/partials`)).toBeTruthy()
+  expect(screen.getByText(root)).toBeTruthy()
   expect(terminalStart).toHaveBeenCalledTimes(2)
   fireEvent.click(screen.getByRole("button", { name: "删除终端" }))
   expect(terminalClose).toHaveBeenCalledTimes(1)
@@ -75,17 +75,17 @@ it("keeps shells isolated between workspaces", async () => {
   expect(terminalClose).not.toHaveBeenCalled()
 })
 
-it("starts each new terminal in the current file folder and shows the selected terminal folder", async () => {
+it("opens requested folders independently while ordinary new terminals start at the root", async () => {
   const root = "/terminal-directories"
-  const view = render(<TerminalPanel root={root} file={`${root}/partials/admin.html`} />)
+  const view = render(<TerminalPanel root={root} request={{ id: "first", directory: `${root}/partials` }} />)
   await waitFor(() => expect(screen.getByText(`${root}/partials`)).toBeTruthy())
 
-  view.rerender(<TerminalPanel root={root} file={`${root}/pages/preview.html`} />)
-  expect(screen.getByText(`${root}/partials`)).toBeTruthy()
   expect(terminalStart).toHaveBeenCalledTimes(1)
-  fireEvent.click(screen.getByRole("button", { name: "新建终端" }))
+  view.rerender(<TerminalPanel root={root} request={{ id: "second", directory: `${root}/pages` }} />)
   await waitFor(() => expect(screen.getByText(`${root}/pages`)).toBeTruthy())
   expect(terminalStart).toHaveBeenLastCalledWith(root, `${root}/pages`, 80, 24)
+  view.rerender(<TerminalPanel root={root} request={{ id: "second", directory: `${root}/pages` }} />)
+  expect(terminalStart).toHaveBeenCalledTimes(2)
 
   fireEvent.click(screen.getByRole("tab", { name: "1: zsh" }))
   expect(screen.getByText(`${root}/partials`)).toBeTruthy()

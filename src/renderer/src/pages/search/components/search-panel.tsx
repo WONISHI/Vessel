@@ -1,7 +1,8 @@
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { VirtualResults } from "@/components/workspace-file-picker/virtual-results"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Highlight } from "@/pages/search/components/highlight"
 import { initialRoot } from "@/pages/search/components/index-shared"
+import { useLiveSearchResults } from "@/pages/search/use-live-search-results"
 import { FileThemeIcon } from "@/features/file-icons"
 import { getFilePresentation } from "@/components/workspace/components/layout-aside/layout-workspace-sidebar/utils"
 import type { ContentMatch, ContentSearchResult } from "@vessel/type"
@@ -35,6 +36,8 @@ export function SearchPanel({
     onRootChange?.(next)
   }
 
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const [query, setQuery] = useState("")
   const [scope, setScope] = useState("")
   const [include, setInclude] = useState("")
@@ -43,7 +46,13 @@ export function SearchPanel({
   const [wholeWord, setWholeWord] = useState(false)
   const [regex, setRegex] = useState(false)
   const [includeIgnored, setIncludeIgnored] = useState(false)
-  const [result, setResult] = useState<ContentSearchResult>({ matches: [], truncated: false })
+  const [searchResult, setResult] = useState<ContentSearchResult>({ matches: [], truncated: false })
+  const liveResult = useLiveSearchResults(searchResult, query, regex, caseSensitive, wholeWord)
+  const searchKey = JSON.stringify([root, query, scope, include, exclude, caseSensitive, wholeWord, regex, includeIgnored])
+  const [dismissed, setDismissed] = useState<{ base: string; paths: Set<string> }>()
+  const result = useMemo(() => dismissed?.base === searchKey
+    ? { ...liveResult, matches: liveResult.matches.filter(match => !dismissed.paths.has(match.path)) }
+    : liveResult, [liveResult, searchKey, dismissed])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const sequence = useRef(0)
@@ -51,6 +60,7 @@ export function SearchPanel({
   useEffect(() => {
     const request = ++sequence.current
     window.electronAPI.cancelContentSearch()
+    setDismissed(undefined)
     setResult({ matches: [], truncated: false })
     setError("")
     if (!root || !query) {
@@ -58,12 +68,20 @@ export function SearchPanel({
       return
     }
     setBusy(true)
+    const requestId = crypto.randomUUID()
+    const off = typeof window.electronAPI.onContentSearchProgress === "function" ? window.electronAPI.onContentSearchProgress(progress => {
+      if (sequence.current !== request || progress.requestId !== requestId) return
+      setResult(previous => ({ matches: previous.matches.concat(progress.matches), truncated: false }))
+    }) : undefined
     const timer = setTimeout(() => {
       void window.electronAPI
-        .searchContent({ root, query, paths: scope.split(/[,，\n]/).map((path) => path.trim()).filter(Boolean), include, exclude, caseSensitive, wholeWord, regex, includeIgnored })
+        .searchContent({ requestId: off ? requestId : undefined, root, query, paths: scope.split(/[,，\n]/).map((path) => path.trim()).filter(Boolean), include, exclude, caseSensitive, wholeWord, regex, includeIgnored })
         .then(
           (value) => {
-            if (sequence.current === request) setResult(value)
+            if (sequence.current === request) {
+              if (off) setResult(previous => ({ ...previous, truncated: value.truncated }))
+              else setResult(value)
+            }
           },
           (reason) => {
             if (sequence.current === request) setError(String(reason))
@@ -76,6 +94,7 @@ export function SearchPanel({
     return () => {
       ++sequence.current
       clearTimeout(timer)
+      off?.()
       window.electronAPI.cancelContentSearch()
     }
   }, [root, query, scope, include, exclude, caseSensitive, wholeWord, regex, includeIgnored])
@@ -89,6 +108,16 @@ export function SearchPanel({
     })
     return [...map.entries()]
   }, [result])
+
+  const rows = useMemo(() => {
+    type Row = { kind: "file"; key: string; path: string; matches: ContentMatch[] } | { kind: "match"; key: string; match: ContentMatch }
+    const result: Row[] = []
+    for (const [path, matches] of groups) {
+      result.push({ kind: "file", key: path, path, matches })
+      if (!collapsed.has(path)) matches.forEach((match, index) => result.push({ kind: "match", key: `${path}:${index}`, match }))
+    }
+    return result
+  }, [groups, collapsed])
 
   return (
     <aside className="vessel-search-sidebar flex h-full min-h-0 flex-col">
@@ -161,7 +190,6 @@ export function SearchPanel({
           className="search-filter"
           aria-label="搜索范围"
           placeholder="搜索范围，如 src/pages, README.md"
-          data-title="文件夹或文件路径，多个用逗号分隔；留空搜索当前项目"
           value={scope}
           onChange={(event) => setScope(event.target.value)}
         />
@@ -192,7 +220,7 @@ export function SearchPanel({
         role="status"
         className="px-3 pb-2 text-[11px] text-stone-400"
       >
-        {busy ? "搜索中…" : `${result.matches.length} 处匹配 · ${groups.length} 个文件`}
+        {`${result.matches.length} 处匹配 · ${groups.length} 个文件${busy ? " · 搜索中…" : ""}`}
         {result.truncated && "（结果已截断，请缩小范围）"}
       </div>
       {error && (
@@ -203,42 +231,46 @@ export function SearchPanel({
           {error}
         </p>
       )}
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1" viewportRef={setViewport}>
         <div className="search-results min-w-0 px-2 pb-3">
-          {groups.map(([path, matches]) => (
-            <Collapsible
-              key={path}
-              defaultOpen
-            >
-              <CollapsibleTrigger className="search-file-heading group flex min-w-0 max-w-full w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-xs hover:bg-[#f0efed]">
-                <ChevronDown className="size-3 shrink-0 text-stone-400 group-data-[state=closed]:-rotate-90" />
-                <FileThemeIcon name={path} className="size-3.5 shrink-0 object-contain" fallback={<File data-tree-icon="file" className={`size-3.5 shrink-0 ${getFilePresentation(path).color}`} />} />
-                <span
-                  className="flex min-w-0 flex-1 items-baseline gap-2"
-                  data-title={matches[0].relativePath}
-                >
-                  <span className="max-w-[60%] shrink-0 truncate">{path.split(/[\\/]/).pop()}</span>
-                  <span className="min-w-0 flex-1 truncate text-[10px] text-stone-400">{matches[0].relativePath}</span>
+          <VirtualResults
+            items={rows}
+            viewport={viewport}
+            getKey={row => row.key}
+            renderRow={row => row.kind === "file" ? (
+              <div className="group/search-file relative">
+              <button type="button" aria-expanded={!collapsed.has(row.path)} onClick={() => setCollapsed(previous => {
+                const next = new Set(previous)
+                if (next.has(row.path)) next.delete(row.path)
+                else next.add(row.path)
+                return next
+              })} className="search-file-heading flex h-[30px] min-w-0 max-w-full w-full items-center gap-1.5 rounded-md pl-1.5 pr-8 text-left text-xs hover:bg-[#f0efed]">
+                <ChevronDown className={`size-3 shrink-0 text-stone-400 ${collapsed.has(row.path) ? "-rotate-90" : ""}`} />
+                <FileThemeIcon name={row.path} className="size-3.5 shrink-0 object-contain" fallback={<File data-tree-icon="file" className={`size-3.5 shrink-0 ${getFilePresentation(row.path).color}`} />} />
+                <span className="flex min-w-0 flex-1 items-baseline gap-2" data-title={row.matches[0].relativePath} data-title-side="right">
+                  <span className="max-w-[60%] shrink-0 truncate">{row.path.split(/[\\/]/).pop()}</span>
+                  <span className="min-w-0 flex-1 truncate text-[10px] text-stone-400">{row.matches[0].relativePath}</span>
                 </span>
-                <span className="search-match-count shrink-0 text-[10px]" aria-label={`${matches.length} 处匹配`}>{matches.length}</span>
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                {matches.map((match, index) => (
-                  <button
-                    key={`${match.line}:${index}`}
-                    data-title={match.text}
-                    className={`search-match ${selected === match ? "active" : ""}`}
-                    onClick={() => onSelect(match)}
-                  >
-                    <span className="w-7 shrink-0 text-right font-mono text-[10px] text-stone-400">{match.line}</span>
-                    <span className="min-w-0 flex-1 overflow-hidden">
-                      <Highlight match={match} />
-                    </span>
-                  </button>
-                ))}
-              </CollapsibleContent>
-            </Collapsible>
-          ))}
+                <span className="search-match-count shrink-0 text-[10px]" aria-label={`${row.matches.length} 处匹配`}>{row.matches.length}</span>
+              </button>
+              <button
+                type="button"
+                aria-label={`从搜索结果中移除 ${row.matches[0].relativePath}`}
+                className="absolute right-1 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-stone-500 opacity-0 hover:bg-stone-200 focus-visible:outline focus-visible:outline-2 group-hover/search-file:opacity-100 group-focus-within/search-file:opacity-100"
+                onClick={() => setDismissed(previous => {
+                  const paths = new Set(previous?.base === searchKey ? previous.paths : [])
+                  paths.add(row.path)
+                  return { base: searchKey, paths }
+                })}
+              ><X className="size-3.5" /></button>
+              </div>
+            ) : (
+              <button type="button" data-title={row.match.text} data-title-side="right" className={`search-match h-[30px] ${selected === row.match ? "active" : ""}`} onClick={() => onSelect(row.match)}>
+                <span className="w-7 shrink-0 text-right font-mono text-[10px] text-stone-400">{row.match.line}</span>
+                <span className="min-w-0 flex-1 overflow-hidden"><Highlight match={row.match} /></span>
+              </button>
+            )}
+          />
           {!busy && query && root && !groups.length && !error && <p className="p-3 text-xs text-stone-400">没有匹配的文本内容</p>}
         </div>
       </ScrollArea>

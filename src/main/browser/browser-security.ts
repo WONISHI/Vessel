@@ -1,4 +1,4 @@
-import { isPrivateBrowserPartition, registerBrowserPrivate } from "./browser-private"
+import { isPrivateBrowserSession, isPrivateBrowserPartition, registerBrowserPrivate } from "./browser-private"
 import { registerBrowserWheelZoom } from "./browser-wheel-zoom"
 import { registerBrowserQuickControls } from "./browser-quick-controls"
 import { attachVaultGuest } from "../vault/service"
@@ -88,7 +88,8 @@ export function secureBrowserGuests(contents: WebContents) {
   })
   contents.on("did-attach-webview", (_event, guest) => {
     registerBrowserWheelZoom(guest)
-    if (guest.session === session.fromPartition("persist:vessel-browser")) attachVaultGuest(guest, contents)
+    const privateSession = isPrivateBrowserSession(contents, guest.session)
+    if (privateSession || guest.session === session.fromPartition("persist:vessel-browser")) attachVaultGuest(guest, contents, privateSession)
     let cancelDecision: (() => void) | undefined
     let resumeFormUntil = 0
     let anchor: { url: string; source: string; expires: number } | undefined

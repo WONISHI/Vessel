@@ -4,6 +4,21 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { toast } from "sonner"
 import { localFileURL } from '@vessel/utils'
 import { FileActions } from "@/components/workspace/components/layout-aside/layout-workspace-sidebar/file-actions"
+
+it.each([
+  { name: "index.ts", path: "/workspace/src/index.ts", type: "file" as const, directory: "/workspace/src" },
+  { name: "src", path: "/workspace/src", type: "directory" as const, directory: "/workspace/src" }
+])("opens an integrated terminal for the right-clicked $type", ({ directory, ...node }) => {
+  const listener = vi.fn()
+  window.addEventListener("vessel:open-workspace-console", listener)
+  try {
+    render(<FileActions node={node} onChanged={vi.fn()}><button>{node.name}</button></FileActions>)
+    fireEvent.contextMenu(screen.getByText(node.name))
+    fireEvent.click(screen.getByRole("menuitem", { name: "在集成终端中打开" }))
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(listener.mock.calls[0][0].detail).toEqual({ root: "/workspace", directory })
+  } finally { window.removeEventListener("vessel:open-workspace-console", listener) }
+})
 vi.mock("@vessel/react-router", () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock("@/components/workspace/hooks/useWorkspace", () => ({ useWorkspace: () => ({ workspace: { path: "/workspace" }, openFiles: [] }) }))
 beforeEach(() => { window.electronAPI = { ...window.electronAPI, getSettings: vi.fn(async () => ({})) } })

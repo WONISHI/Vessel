@@ -17,3 +17,29 @@ it("switches a loaded page dark, light, and dark again without reinstalling or t
   expect(page.installs).toBe(1)
   expect(page.DarkReader).toEqual({ siteOwned: true })
 })
+
+it("reveals subsequent theme changes and reuses the installed runtime", async () => {
+  const page: any = { fetch: vi.fn() }
+  document.documentElement.dataset.vesselGuestTheme = "light"
+  const start = vi.fn((update: () => Promise<void>) => { const done = update(); return { ready: done, finished: done } })
+  Object.defineProperty(document, "startViewTransition", { configurable: true, value: start })
+  const media = vi.fn(() => ({ matches: false }))
+  const apply = (dark: boolean, include: boolean) => new Function("window", "matchMedia", `return ${guestAppearanceScript(dark, true, include)}`)(page, media)
+  try {
+    await apply(true, true)
+    expect(start).toHaveBeenCalledOnce()
+    expect(page.installs).toBe(1)
+    const style = document.getElementById("vessel-guest-theme-transition")!
+    expect(style.textContent).toContain("clip-path:inset(0 0 100% 0)")
+    expect(document.documentElement.dataset.vesselThemeAnimating).toBeUndefined()
+    await apply(false, false)
+    await apply(true, false)
+    expect(page.installs).toBe(1)
+    expect(start).toHaveBeenCalledTimes(3)
+    expect(guestAppearanceScript(true, true, false)).not.toContain("window.installs")
+  } finally {
+    delete document.documentElement.dataset.vesselGuestTheme
+    document.getElementById("vessel-guest-theme-transition")?.remove()
+    Object.defineProperty(document, "startViewTransition", { configurable: true, value: undefined })
+  }
+})

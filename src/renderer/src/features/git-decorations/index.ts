@@ -1,11 +1,11 @@
-import { useSyncExternalStore } from "react"
+import { useCallback, useSyncExternalStore } from "react"
 
 export type GitDecorationCode = "M" | "A" | "U" | "D" | "C" | "R"
 type Store = { files: Map<string, GitDecorationCode>; folders: Map<string, GitDecorationCode> }
 const stores = new Map<string, Store>()
 const pending = new Map<string, Promise<void>>()
-const listeners = new Set<() => void>()
-let version = 0
+const listeners = new Map<string, Map<string, { path: string; folder: boolean; notify: Set<() => void> }>>()
+const statusAt = (store: Store | undefined, path: string, folder: boolean) => (folder ? store?.folders.get(path) : undefined) ?? store?.files.get(path)
 const norm = (path: string) => path.replace(/\\/g, "/").replace(/\/$/, "")
 
 /** Reads `git status` once for a workspace; callers refresh only when Git history or the index may have changed. */
@@ -36,24 +36,34 @@ export function refreshGitDecorations(root: string) {
     const same = previous && previous.files.size === files.size && [...files].every(([path, code]) => previous.files.get(path) === code)
     if (!same) {
       stores.set(key, { files, folders })
-      version++
-      listeners.forEach((listener) => listener())
+      for (const entry of listeners.get(key)?.values() ?? []) {
+        if (statusAt(previous, entry.path, entry.folder) !== statusAt({ files, folders }, entry.path, entry.folder)) entry.notify.forEach(listener => listener())
+      }
     }
   }).catch(() => {}).finally(() => { pending.delete(key) })
   pending.set(key, task)
   return task
 }
 
-const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
-const snapshot = () => version
-
-/** Status of a file, or the first decoration propagated from a folder's descendants. */
+/** Route notifications to subscribed resource paths, including propagated folder status. */
 export function useGitDecoration(root: string | undefined, path: string, folder: boolean): GitDecorationCode | undefined {
-  useSyncExternalStore(subscribe, snapshot, snapshot)
-  if (!root) return undefined
-  const store = stores.get(norm(root))
-  const key = norm(path)
-  return (folder ? store?.folders.get(key) : undefined) ?? store?.files.get(key)
+  const rootKey = root && norm(root), key = norm(path)
+  const subscribe = useCallback((listener: () => void) => {
+    if (!rootKey) return () => {}
+    let resources = listeners.get(rootKey)
+    if (!resources) listeners.set(rootKey, resources = new Map())
+    const id = `${folder ? "d" : "f"}:${key}`
+    let entry = resources.get(id)
+    if (!entry) resources.set(id, entry = { path: key, folder, notify: new Set() })
+    entry.notify.add(listener)
+    return () => {
+      entry.notify.delete(listener)
+      if (!entry.notify.size) resources.delete(id)
+      if (!resources.size) listeners.delete(rootKey)
+    }
+  }, [rootKey, key, folder])
+  const snapshot = () => rootKey ? statusAt(stores.get(rootKey), key, folder) : undefined
+  return useSyncExternalStore(subscribe, snapshot, snapshot)
 }
 
 export const gitDecorationStyle: Record<GitDecorationCode, { label: string; title: string; text: string }> = {

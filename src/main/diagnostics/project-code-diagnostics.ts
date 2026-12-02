@@ -112,7 +112,7 @@ export function diagnoseProject(request: ProjectDiagnosticsRequest): ProjectDiag
       const { service } = projectLanguageService(directory, rootNames, options, vueOptions, references, documents)
       if (!service.getProgram()?.getSourceFile(path)) continue
       diagnostics = [...service.getSyntacticDiagnostics(path), ...service.getSemanticDiagnostics(path)]
-    } else diagnostics = scanProjectFiles(directory, rootNames, options, vueOptions, references, documents)
+    } else diagnostics = scanProjectFiles(directory, rootNames, options, vueOptions, references, documents, withinProject)
     const original = target && /\.vue$/i.test(target) ? documents.get(canonical(target)) ?? ts.sys.readFile(target) : undefined
     for (const diagnostic of diagnostics) {
       const { file, start, length } = diagnostic
@@ -132,14 +132,16 @@ export function diagnoseProject(request: ProjectDiagnosticsRequest): ProjectDiag
   return { files: [...found.values()], configurationErrors }
 }
 
-function scanProjectFiles(directory: string, rootNames: string[], options: ts.CompilerOptions, vueOptions: ReturnType<typeof getDefaultCompilerOptions>, projectReferences: readonly ts.ProjectReference[] | undefined, documents: Map<string, string>) {
+function scanProjectFiles(directory: string, rootNames: string[], options: ts.CompilerOptions, vueOptions: ReturnType<typeof getDefaultCompilerOptions>, projectReferences: readonly ts.ProjectReference[] | undefined, documents: Map<string, string>, withinProject: (path: string) => boolean) {
   const host = ts.createCompilerHost(options)
   host.getCurrentDirectory = () => directory
   const readFile = host.readFile
   host.readFile = path => documents.get(canonical(path)) ?? readFile(path)
   const createProgram = proxyCreateProgram(ts, ts.createProgram, () => [createProjectVuePlugin(options, vueOptions)])
   const program = createProgram({ rootNames, options, host, projectReferences })
-  return [...program.getSyntacticDiagnostics(), ...program.getSemanticDiagnostics()]
+  // Dependencies still participate in type resolution, but need no diagnostic pass of their own.
+  const files = program.getSourceFiles().filter(file => sourceExtensions.includes(extname(file.fileName).toLowerCase()) && withinProject(file.fileName) && !/(?:^|[\\/])(?:node_modules|\.git|dist|build|out|coverage|\.next|\.nuxt|\.output)(?:[\\/]|$)/.test(relative(directory, file.fileName)))
+  return files.flatMap(file => [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)])
 }
 
 function nearestConfigs(root: string, directory: string): string[] {

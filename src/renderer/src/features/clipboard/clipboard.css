@@ -21,3 +21,16 @@
 @media(prefers-color-scheme:dark){:root{--eco-bg:#202328;--eco-surface:#282c32;--eco-text:#e6e8ee;--eco-muted:#949ca9;--eco-line:#373d46;--eco-accent:#52c68d;--eco-tint:#20392e;--eco-hover:#343a42}.eco-link{color:#88b9f2}.eco-dialog-actions .eco-primary{color:#102b1d}}
 @media(max-width:450px){.eco-footer>span:last-child{display:none}.eco-brand small{display:none}.eco-types{gap:1px}.eco-types button{padding:4px 6px}.eco-card-actions button{width:24px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* The clipboard window has its own renderer, so its Sonner host uses the local palette. */
+.eco-toaster { -webkit-app-region: no-drag; }
+.eco-toaster [data-sonner-toast] { user-select: text; }
+.eco-toaster [data-content], .eco-toaster .toast-error-details { min-width: 0; max-width: 100%; }
+.eco-toast-description { color: var(--eco-muted); }
+.eco-toaster .toast-error-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+.eco-toaster .toast-error-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; max-height: 10.2em; overflow: hidden; }
+.eco-toaster .toast-error-scroll, .eco-toaster .toast-error-scroll [data-radix-scroll-area-viewport] { height: auto; max-height: min(240px, 45vh); width: 100%; overflow: hidden; }
+.eco-toaster .toast-error-scroll [data-radix-scroll-area-viewport] > div { display: block !important; }
+.eco-toaster .toast-error-scroll .toast-error-text { padding-right: 12px; }
+.eco-toaster .toast-error-toggle { display: block; margin-top: 8px; color: var(--eco-accent); font-size: 11px; }
+.eco-toaster [data-sonner-toast].vessel-error-toast[data-front="true"], .eco-toaster [data-sonner-toast].vessel-error-toast[data-expanded="true"] { height: auto !important; }

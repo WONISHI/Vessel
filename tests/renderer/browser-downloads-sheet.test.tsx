@@ -19,7 +19,7 @@ it("lists recorded downloads and previews supported files in a browser tab", asy
     await waitFor(() => expect(action).toHaveBeenCalledOnce())
     expect(action.mock.calls[0][0].detail).toMatchObject({ action: "new", url: "file:///tmp/photo.png" })
     expect(close).toHaveBeenCalledWith(false)
-    fireEvent.click(screen.getByRole("button", { name: "在文件管理器中显示 archive.zip" }))
+    fireEvent.click(screen.getByRole("button", { name: "查看 archive.zip" }))
     expect(reveal).toHaveBeenCalledWith(2)
     act(refresh)
     await waitFor(() => expect(window.electronAPI.listBrowserDownloads).toHaveBeenCalledTimes(2))
@@ -38,4 +38,19 @@ it("opens download history from the browser More menu", async () => {
   fireEvent.click(await screen.findByRole("menuitem", { name: "下载历史" }))
   expect(await screen.findByRole("dialog", { name: "下载历史" })).toBeTruthy()
   expect(await screen.findByText("暂无下载历史")).toBeTruthy()
+})
+
+it("marks missing files, disables viewing and deletes only their history records", async () => {
+  const remove = vi.fn().mockResolvedValue(undefined), preview = vi.fn(), reveal = vi.fn()
+  vi.stubGlobal("electronAPI", { listBrowserDownloads: vi.fn().mockResolvedValue([{ id: 9, name: "a-very-long-name.png", path: "/missing/a-very-long-name.png", size: 10, savedAt: 100, source: "download", fileStatus: "missing" }]), onBrowserDownloadsUpdated: () => () => {}, removeBrowserDownload: remove, previewBrowserDownload: preview, revealBrowserDownload: reveal })
+  render(<DownloadsSheet open onOpenChange={vi.fn()} />)
+  expect(await screen.findByText(/已失效：文件已移动或删除/)).toBeTruthy()
+  const view = screen.getByRole("button", { name: "查看 a-very-long-name.png" }) as HTMLButtonElement
+  expect(view.disabled).toBe(true)
+  const name = screen.getByText("a-very-long-name.png")
+  expect(name.classList.contains("truncate")).toBe(true)
+  fireEvent.click(screen.getByRole("button", { name: "删除记录 a-very-long-name.png" }))
+  await waitFor(() => expect(remove).toHaveBeenCalledWith(9))
+  await waitFor(() => expect(screen.queryByText("a-very-long-name.png")).toBeNull())
+  expect(preview).not.toHaveBeenCalled(); expect(reveal).not.toHaveBeenCalled()
 })

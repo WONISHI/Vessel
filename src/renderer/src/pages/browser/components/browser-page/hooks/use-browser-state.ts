@@ -9,6 +9,7 @@ import { publishBrowserTabs } from "@/pages/browser/tab-state"
 import { useRouter } from "@vessel/react-router"
 import type { WebviewTag } from "electron"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useDevtoolsDock } from "./use-devtools-dock"
 
 /** 浏览器页的标签、查找、控制台与书签状态及持久化 */
 export function useBrowserState(visible: boolean) {
@@ -48,16 +49,15 @@ export function useBrowserState(visible: boolean) {
   const [consoleWidth, setConsoleWidth] = useState(() => Number(localStorage.getItem("browser-console-width")) || 440)
   const [consoleHeight, setConsoleHeight] = useState(() => Number(localStorage.getItem("browser-console-height")) || 300)
   const [devtoolsOpen, setDevtoolsOpen] = useState(false)
-  const [dock, setDock] = useState(() => localStorage.getItem("browser-devtools-dock") || "bottom")
+  const [dock, setDock] = useDevtoolsDock()
   const [consoleFont, setConsoleFont] = useState(() => localStorage.getItem("browser-devtools-font") || "Menlo")
   const [consoleLanguage, setConsoleLanguage] = useState<"zh" | "en-US">(() => localStorage.getItem("browser-devtools-language") === "en-US" ? "en-US" : "zh")
   const [consoleSize, setConsoleSize] = useState(() => Number(localStorage.getItem("browser-devtools-size")) || 13)
   useEffect(() => {
-    localStorage.setItem("browser-devtools-dock", dock)
     localStorage.setItem("browser-devtools-font", consoleFont)
     localStorage.setItem("browser-devtools-size", String(consoleSize))
     localStorage.setItem("browser-devtools-language", consoleLanguage)
-  }, [dock, consoleFont, consoleSize, consoleLanguage])
+  }, [consoleFont, consoleSize, consoleLanguage])
   useEffect(() => window.electronAPI.onBrowserDevtoolsClosed(() => setDevtoolsOpen(false)), [])
   const devtoolsHost = useRef<HTMLDivElement>(null)
   const activeRef = useRef(active)

@@ -14,7 +14,7 @@ const languages: Record<string, string> = {
   jsonc: "json",
   html: "html",
   htm: "html",
-  vue: "html",
+  vue: "vue",
   svelte: "html",
   css: "css",
   scss: "scss",

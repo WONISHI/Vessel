@@ -77,3 +77,9 @@ html.dark .vessel-code-editor .monaco-scrollable-element > .scrollbar > .slider.
 }
 html.dark .code-goto { background: #2d333b; border-color: #444c56; color: #cdd9e5; }
 html.dark .code-goto-hint { border-color: #444c56; }
+.vessel-line-blame {
+  color: #8b949e;
+  opacity: 0.65;
+  font-style: normal;
+}
+

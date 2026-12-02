@@ -12,7 +12,7 @@ vi.mock("@/components/workspace/components/layout-aside/layout-workspace-sidebar
   useEffect(() => { lifecycle.mount(); return () => { lifecycle.unmount() } }, [])
   return <div data-testid="directory-content"><div data-testid="sticky-directories" className="sticky top-0 z-20">置顶目录</div>已有目录内容</div>
 } }))
-vi.mock("@/pages/search/components/search-panel", () => ({ SearchPanel: ({ onClose }: { onClose: () => void }) => <button onClick={onClose}>关闭搜索</button> }))
+vi.mock("@/pages/search/components/search-panel", () => ({ SearchPanel: ({ onClose, title }: { onClose: () => void; title?: string }) => <><h2>{title}</h2><button onClick={onClose}>关闭搜索</button></> }))
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals() })
 
 it("keeps the same directory and scroll viewport behind search throughout exit", () => {
@@ -25,6 +25,7 @@ it("keeps the same directory and scroll viewport behind search throughout exit",
   const sticky = screen.getByTestId("sticky-directories")
   expect(sidebar.style.visibility).toBe("")
   fireEvent.click(screen.getByRole("button", { name: "全文搜索" }))
+  expect(screen.getByRole("heading", { name: "notes" })).toBeTruthy()
   expect(screen.getByTestId("directory-content")).toBe(directory)
   expect(sidebar.hasAttribute("inert")).toBe(true)
   expect(sidebar.style.visibility).toBe("hidden")

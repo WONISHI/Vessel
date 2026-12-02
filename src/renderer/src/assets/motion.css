@@ -21,6 +21,15 @@
 [data-state="closed"][class*="transition"], [data-state="collapsed"][class*="transition"] {
   transition-timing-function: var(--motion-ease-in) !important;
 }
+/* Menu feedback is immediate, including portalled context menus and submenus.
+   Keep transform motion (for submenu chevrons), but never fade row highlights,
+   labels, shortcuts or icons when moving between items. */
+:is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]) {
+  transition: none !important;
+}
+:is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]) * {
+  transition-property: transform !important;
+}
 @media (prefers-reduced-motion: reduce) {
   [class*="transition"] { transition-duration: 0s !important; }
   .animate-in, .animate-out, [data-state][class*="animate-"] { animation-duration: 0s !important; }

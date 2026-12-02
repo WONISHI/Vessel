@@ -1,5 +1,4 @@
-/* Capture a stable whole-page theme, then cross-fade to it. Opacity runs on the compositor; the previous clip-path wipe
-   re-rasterised a window-sized snapshot every frame and stuttered. */
+/* Reveal the new theme downwards over a stable outgoing snapshot. */
 html.vessel-theme-transition *,
 html.vessel-theme-transition *::before,
 html.vessel-theme-transition *::after {
@@ -18,12 +17,12 @@ html.vessel-theme-transition::view-transition-old(root) {
 }
 html.vessel-theme-transition::view-transition-new(root) {
   z-index: 2;
-  will-change: opacity;
-  animation: vessel-theme-fade 240ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  will-change: clip-path;
+  animation: vessel-theme-reveal 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
-@keyframes vessel-theme-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
+@keyframes vessel-theme-reveal {
+  from { clip-path: inset(0 0 100% 0); }
+  to { clip-path: inset(0); }
 }
 @media (prefers-reduced-motion: reduce) {
   html.vessel-theme-transition::view-transition-new(root) { animation: none; }

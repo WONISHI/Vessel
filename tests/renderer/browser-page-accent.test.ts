@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { pageAccentScript } from "@/pages/browser/page-accent"
+import { createPageAccentScript, pageAccentScript } from "@/pages/browser/page-accent"
 
 beforeEach(() => {
   const context = {
@@ -40,4 +40,11 @@ it("reads the visible navigation logo's computed SVG paint and ignores article l
   expect(window.eval(pageAccentScript)).toBeUndefined()
   vi.spyOn(logo, "getClientRects").mockReturnValue([new DOMRect(0, 0, 110, 28)] as unknown as DOMRectList)
   expect(window.eval(pageAccentScript)).toBe("#a4cbfa")
+})
+
+it("in dark mode skips dark page paints and accepts a subsequent white logo", () => {
+  document.head.innerHTML = '<meta name="theme-color" content="#24292f"><meta name="theme-color" content="#ffffff">'
+  expect(window.eval(createPageAccentScript(true))).toBe("#ffffff")
+  document.head.innerHTML = '<meta name="theme-color" content="#40464d"><meta name="theme-color" content="#4285f4">'
+  expect(window.eval(createPageAccentScript(true))).toBe("#4285f4")
 })

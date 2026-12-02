@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ShortcutSettings } from "@/pages/settings/components/shortcuts/components/shortcut-settings"
 import { CommandPalette } from "@/components/command-palette"
 
-vi.mock("@vessel/react-router", () => ({ useRouter: () => ({ push: vi.fn() }) }))
+const navigation = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock("@vessel/react-router", () => ({ useRouter: () => navigation }))
 
 describe("CommandPalette theme toggle", () => {
   beforeEach(() => {
@@ -30,6 +31,15 @@ describe("CommandPalette theme toggle", () => {
     cleanup()
     document.documentElement.classList.remove("dark")
     vi.restoreAllMocks()
+  })
+
+  it("opens the debugging page from the common commands", async () => {
+    render(<CommandPalette />)
+    act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "p", metaKey: true })))
+    fireEvent.change(await screen.findByPlaceholderText("输入命令或链接…"), { target: { value: "调试" } })
+    fireEvent.click(await screen.findByText("打开调试页面"))
+    expect(navigation.push).toHaveBeenCalledWith("/debug")
+    expect(screen.queryByPlaceholderText("输入命令或链接…")).toBeNull()
   })
 
   it("relaunches the application from the command menu and closes the menu", async () => {

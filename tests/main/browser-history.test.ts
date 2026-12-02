@@ -138,3 +138,20 @@ it("retains download history after reopening the database", async () => {
     finally { restored.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
+
+it("removes an individual download record without touching the saved file", async () => {
+  const { mkdtemp, writeFile, readFile, rm } = await import("node:fs/promises")
+  const { tmpdir } = await import("node:os")
+  const { join } = await import("node:path")
+  const directory = await mkdtemp(join(tmpdir(), "download-remove-"))
+  const history = new BrowserHistory(":memory:")
+  try {
+    const path = join(directory, "saved.txt")
+    await writeFile(path, "retained")
+    history.addDownload(path, "saved.txt", 8, "save")
+    const entry = history.listDownloads()[0]
+    history.removeDownload(entry.id)
+    expect(history.listDownloads()).toEqual([])
+    expect(await readFile(path, "utf8")).toBe("retained")
+  } finally { history.close(); await rm(directory, { recursive: true, force: true }) }
+})

@@ -98,6 +98,7 @@ function validate(value: AppSettings): AppSettings {
   if (value.catppuccinFlavor !== undefined && !["auto", "latte", "frappe", "macchiato", "mocha"].includes(value.catppuccinFlavor)) throw new Error("图标配色无效")
   if (value.browserDefaultZoom !== undefined && (typeof value.browserDefaultZoom !== "number" || !Number.isFinite(value.browserDefaultZoom) || value.browserDefaultZoom < 0.5 || value.browserDefaultZoom > 2)) throw new Error("浏览器默认缩放应为 50%–200%")
   if (value.browserGroupSameDomain !== undefined && typeof value.browserGroupSameDomain !== "boolean") throw new Error("同域名标签折叠设置无效")
+  if (value.browserErrorAlertsEnabled !== undefined && typeof value.browserErrorAlertsEnabled !== "boolean") throw new Error("网页错误提醒设置无效")
   if (value.browserGroupBookmarksSameDomain !== undefined && typeof value.browserGroupBookmarksSameDomain !== "boolean") throw new Error("同域名书签自动分组设置无效")
   if (value.resourceTreeStickyScroll !== undefined && typeof value.resourceTreeStickyScroll !== "boolean") throw new Error("项目资源库粘性滚动设置无效")
   if (value.browserDevtoolsFollowWindow !== undefined && typeof value.browserDevtoolsFollowWindow !== "boolean") throw new Error("控制台窗口跟随设置无效")
@@ -109,7 +110,7 @@ function validate(value: AppSettings): AppSettings {
   const markdownBackground = value.markdownBackground ?? "default"
   if (!["default", "dots"].includes(markdownBackground)) throw new Error("Markdown 背景无效")
   const editorTheme = value.editorTheme ?? "system"
-  if (!["system", "light", "vs-dark", "vessel-dark", "vessel-github-light", "vessel-nord", "vessel-nord-light", "hc-black"].includes(editorTheme)) throw new Error("代码编辑器主题无效")
+  if (!["system", "light", "vs-dark", "vessel-dark", "vessel-github-light", "vessel-github-dark", "vessel-github", "vessel-nord", "vessel-nord-light", "hc-black"].includes(editorTheme)) throw new Error("代码编辑器主题无效")
   const editorFont = value.editorFont ?? defaultSettings.editorFont!
   const editorFontSize = value.editorFontSize ?? defaultSettings.editorFontSize!
   if (!["Menlo", "Monaco", "Consolas", "SF Mono", "JetBrains Mono", "Fira Code", "Cascadia Code", "monospace"].includes(editorFont)) throw new Error("编辑器字体无效")
@@ -158,6 +159,7 @@ function validate(value: AppSettings): AppSettings {
     proxyEnabled: value.proxyEnabled === true,
     browserGroupSameDomain: value.browserGroupSameDomain !== false,
     browserGroupBookmarksSameDomain: value.browserGroupBookmarksSameDomain === true,
+    browserErrorAlertsEnabled: value.browserErrorAlertsEnabled === true,
     resourceTreeStickyScroll: value.resourceTreeStickyScroll !== false,
     browserDevtoolsFollowWindow: value.browserDevtoolsFollowWindow === true,
     externalScreenshot: value.externalScreenshot !== false,

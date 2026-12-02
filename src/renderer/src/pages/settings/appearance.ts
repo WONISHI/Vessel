@@ -36,16 +36,18 @@ function syncNativeAppearance(dark: boolean) {
 
 /** Merge repeated settings notifications and finish each whole-page reveal before the next switch. */
 export function applyAppearance(settings: AppSettings) {
-  setEditorAppearance(settings)
-  setFileIconSettings(settings)
-  setDirectoryTreeSettings(settings)
   latestAppearance = settings
   if (themeTransitionActive) return
   const root = document.documentElement
   const dark = settings.theme === "dark" || (settings.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)
   const themeChanged = root.classList.contains("dark") !== dark
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-  const update = () => commitAppearance(settings, dark)
+  const update = () => {
+    commitAppearance(settings, dark)
+    setEditorAppearance(settings)
+    setFileIconSettings(settings)
+    setDirectoryTreeSettings(settings)
+  }
   if (!root.dataset.vesselAppearance || !themeChanged || reducedMotion || !document.startViewTransition) {
     update()
     syncNativeAppearance(dark)

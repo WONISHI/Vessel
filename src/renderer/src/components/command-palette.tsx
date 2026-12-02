@@ -8,7 +8,7 @@ import { openInAppBrowser, toURL } from "@/lib/app-browser"
 import { applyAppearance } from "@/pages/settings/appearance"
 import { useRouter } from "@vessel/react-router"
 import { commandShortcutIds, matchesShortcut, shortcutLabel } from "@vessel/utils"
-import { ExternalLink, Eye, EyeOff, Globe, RotateCw, RotateCcw, FileSearch, FolderOpen, Moon, Sun, PanelLeftOpen, PanelLeftClose, Settings, X } from "lucide-react"
+import { Bug, ExternalLink, Eye, EyeOff, Globe, RotateCw, RotateCcw, FileSearch, FolderOpen, Moon, Sun, PanelLeftOpen, PanelLeftClose, Settings, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
@@ -212,6 +212,10 @@ export function CommandPalette() {
             <CommandItem value="打开设置页面 设置 偏好 settings preferences" onSelect={() => { setOpen(false); void router.push("/settings") }}>
               <Settings />
               打开设置页面
+            </CommandItem>
+            <CommandItem value="打开调试页面 调试 性能监控 debug diagnostics performance" onSelect={() => { setOpen(false); void router.push("/debug") }}>
+              <Bug />
+              打开调试页面
             </CommandItem>
             <CommandItem
               value="选择工作区 切换工作区 欢迎页 workspace welcome"

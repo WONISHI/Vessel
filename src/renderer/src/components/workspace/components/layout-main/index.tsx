@@ -19,7 +19,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { DocumentTabs } from "@/components/workspace/components/layout-main/document-tabs"
 import { FileSearch } from "@/components/workspace/components/layout-main/file-search"
 import { StatusTarget } from "@/components/workspace/components/layout-main/status-context"
-import { TerminalPanel } from "@/components/workspace/components/layout-main/terminal-panel"
+import { TerminalPanel, type TerminalOpenRequest } from "@/components/workspace/components/layout-main/terminal-panel"
 import { ProjectProblemsPanel } from "@/components/workspace/components/layout-main/project-problems-panel"
 import { useProjectDiagnosticCount } from "@/features/project-diagnostics/context"
 import { lazyWithRetry } from "@/lib/lazy-retry"
@@ -112,7 +112,8 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
     void navigator.clipboard.writeText(value).catch((error) => toast.error(`复制失败：${String(error)}`))
   }
   const [statusTarget, setStatusTarget] = useState<HTMLDivElement | null>(null)
-  const { open: terminal, mounted: terminalMounted, phase: consolePhase, setOpen: setTerminal, layoutRef: consoleLayoutRef, onTransitionEnd: onConsoleTransitionEnd } = useConsolePresence()
+  const { open: terminal, mounted: terminalMounted, phase: consolePhase, setOpen: setTerminal, layoutRef: consoleLayoutRef, onTransitionEnd: onConsoleTransitionEnd, onResize: onConsoleResize } = useConsolePresence()
+  const [terminalRequest, setTerminalRequest] = useState<TerminalOpenRequest>()
   const [bottomPanel, setBottomPanel] = useState<"terminal" | "problems">("terminal")
   const problemCount = useProjectDiagnosticCount()
   const terminalOpen = terminal && bottomPanel === "terminal"
@@ -124,8 +125,13 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
   useEffect(() => {
     const current = resources ? /^\/resources(\/|$)/.test(location.pathname) : /^\/editor(\/|$)/.test(location.pathname)
     if (!workspaceVisible || !current || graphPage) return
-    const openConsole = () => {
-      if (contentHost.current?.getClientRects().length) { setBottomPanel("terminal"); setTerminal(true) }
+    const openConsole = (event?: Event) => {
+      if (!contentHost.current?.getClientRects().length) return
+      const detail = (event as CustomEvent<{ root: string; directory: string }> | undefined)?.detail
+      if (detail && detail.root !== workspace.path) return
+      if (detail?.directory) setTerminalRequest({ id: crypto.randomUUID(), directory: detail.directory })
+      setBottomPanel("terminal")
+      setTerminal(true)
     }
     const toggleConsole = () => {
       if (contentHost.current?.getClientRects().length) {
@@ -145,7 +151,7 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
       window.removeEventListener("vessel:toggle-workspace-console", toggleConsole)
       window.removeEventListener("vessel:request-workspace-console-state", publishConsole)
     }
-  }, [workspaceVisible, resources, location.pathname, graphPage, terminalOpen, bottomPanel, setTerminal])
+  }, [workspaceVisible, resources, location.pathname, graphPage, terminalOpen, bottomPanel, setTerminal, workspace.path])
   const home = resources ? !activeFilePath : ["/editor", "/resources"].includes(location.pathname)
   const [edges, setEdges] = useState({ left: false, right: false })
   const tabList = useRef<HTMLDivElement>(null)
@@ -562,10 +568,11 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
                 id="terminal"
                 defaultSize="30%"
                 minSize={0}
+                onResize={onConsoleResize}
               >
                 {resources && bottomPanel === "problems"
                   ? <ProjectProblemsPanel onClose={() => setTerminal(false)} />
-                  : <TerminalPanel key={workspace.path} root={workspace.path} file={home ? undefined : activeFilePath || undefined} onClose={() => setTerminal(false)} />}
+                  : <TerminalPanel key={workspace.path} root={workspace.path} request={terminalRequest} onRequestHandled={() => setTerminalRequest(undefined)} onClose={() => setTerminal(false)} />}
               </ResizablePanel>
             </>
           )}

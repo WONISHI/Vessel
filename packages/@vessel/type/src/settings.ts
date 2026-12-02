@@ -37,6 +37,7 @@ export interface AppSettings {
   proxyEnabled?: boolean
   browserGroupSameDomain?: boolean
   browserGroupBookmarksSameDomain?: boolean
+  browserErrorAlertsEnabled?: boolean
   resourceTreeStickyScroll?: boolean
   browserDevtoolsFollowWindow?: boolean
   externalScreenshot?: boolean
@@ -56,7 +57,7 @@ export interface AppSettings {
   fontSize: number
   accent: string
   markdownBackground?: "default" | "dots"
-  editorTheme?: "system" | "light" | "vs-dark" | "vessel-dark" | "vessel-github-light" | "vessel-nord" | "vessel-nord-light" | "hc-black"
+  editorTheme?: "system" | "light" | "vs-dark" | "vessel-dark" | "vessel-github-light" | "vessel-github-dark" | "vessel-github" | "vessel-nord" | "vessel-nord-light" | "hc-black"
   editorFont?: string
   editorFontSize?: number
   backup: {

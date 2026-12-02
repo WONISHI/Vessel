@@ -31,10 +31,10 @@ function fileLineStats(output: string) {
 }
 
 /** 执行 Git 命令：优先使用 dugite，无法启动时回退；命令非零退出码不重试 */
-export async function runGit(args: string[], cwd: string): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+export async function runGit(args: string[], cwd: string, stdin?: string): Promise<{ stdout: string; stderr: string; exitCode: number }> {
   try {
     const { exec } = await import("dugite")
-    const res = await exec(args, cwd, { env: { ...process.env, ...gitAuthenticationEnvironment(), LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" } })
+    const res = await exec(args, cwd, { stdin, env: { ...process.env, ...gitAuthenticationEnvironment(), LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" } })
     // A nonzero Git exit may already have changed the index/worktree (e.g. a
     // conflicted stash apply). Only inability to launch Git permits fallback.
     return { stdout: res.stdout, stderr: res.stderr, exitCode: res.exitCode }
@@ -47,6 +47,8 @@ export async function runGit(args: string[], cwd: string): Promise<{ stdout: str
       cwd,
       env: { ...process.env, ...gitAuthenticationEnvironment(), LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" }
     })
+    child.stdin.on("error", () => { /* Git may exit before consuming optional input. */ })
+    child.stdin.end(stdin)
     child.stdout.setEncoding("utf8")
     child.stderr.setEncoding("utf8")
     let stdout = ""

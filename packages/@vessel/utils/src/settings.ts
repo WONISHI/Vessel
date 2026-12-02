@@ -17,6 +17,7 @@ export const defaultSettings: AppSettings = {
   proxyEnabled: false,
   browserGroupSameDomain: true,
   browserGroupBookmarksSameDomain: false,
+  browserErrorAlertsEnabled: false,
   resourceTreeStickyScroll: true,
   browserDevtoolsFollowWindow: false,
   externalScreenshot: true,

@@ -36,7 +36,7 @@ export function createDomainDatabase(path: string, options?: Database.Options): 
     }
   })
 }
-export const domainConnection = (path: string) => connections.get(resolve(path))
+export const domainConnection = (path: string): Database.Database | undefined => connections.get(resolve(path))
 export function inRemoteMemory<T>(value: DomainConnections, action: () => T): T { return context.run(value, action) }
 export function isRemoteDataActive() { return !!backend }
 /** Databases that always stay on this machine, whichever data domain is active (large and device-specific). */

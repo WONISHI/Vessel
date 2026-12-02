@@ -22,9 +22,18 @@ interface EditorTabsProps {
 }
 
 /** Renders the editor canvas component. */
-const EditorCanvas = ({ fileType, activeFilePath, workspacePath, revealPosition, highlightKeyword, revealLine }: EditorTabsProps) => {
-  fileType = fileType?.toLowerCase()
+const EditorCanvas = ({ fileType: rawFileType, activeFilePath, workspacePath, revealPosition, highlightKeyword, revealLine }: EditorTabsProps) => {
+  const fileType = rawFileType?.toLowerCase()
   const lowerPath = activeFilePath.toLowerCase()
+  const packageExtensions = ["dmg", "pkg", "mpkg", "exe", "msi", "msix", "appx", "deb", "rpm", "appimage", "zip", "7z", "rar", "tar", "gz", "bz2", "xz", "tgz", "iso", "blockmap"]
+  if (packageExtensions.some(extension => fileType === extension || lowerPath.endsWith(`.${extension}`))) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-sm text-stone-500">
+        <p>安装包或归档文件不支持代码预览</p>
+        <p className="max-w-md break-all text-xs text-stone-400">{activeFilePath}</p>
+      </div>
+    )
+  }
   if (fileType === "markdowntable" || lowerPath.endsWith(".markdowntable")) return <Suspense fallback={<EditorLoading />}><MarkdownTableCanvas key={activeFilePath} activeFilePath={activeFilePath} workspacePath={workspacePath} /></Suspense>
   if (fileType === "mind" || lowerPath.endsWith(".mind")) return (
     <Suspense fallback={<EditorLoading />}>

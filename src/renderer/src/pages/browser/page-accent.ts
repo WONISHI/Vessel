@@ -1,5 +1,5 @@
 /** Read colors from the loaded page without fetching assets or sampling its content. */
-export function readPageAccent(): string | undefined {
+export function readPageAccent(dark = false): string | undefined {
   const canvas = document.createElement("canvas")
   canvas.width = canvas.height = 1
   const context = canvas.getContext("2d", { willReadFrequently: true })
@@ -13,7 +13,8 @@ export function readPageAccent(): string | undefined {
     context.clearRect(0, 0, 1, 1)
     context.fillRect(0, 0, 1, 1)
     const [r, g, b, alpha] = context.getImageData(0, 0, 1, 1).data
-    if (alpha < 128 || Math.max(r, g, b) - Math.min(r, g, b) <= 24) return
+    const brightest = Math.max(r, g, b)
+    if (alpha < 128 || (dark ? brightest <= 80 : brightest - Math.min(r, g, b) <= 24)) return
     return `#${[r, g, b].map(channel => channel.toString(16).padStart(2, "0")).join("")}`
   }
 
@@ -41,3 +42,5 @@ export function readPageAccent(): string | undefined {
 }
 
 export const pageAccentScript = `(${readPageAccent.toString()})()`
+
+export const createPageAccentScript = (dark: boolean) => dark ? `(${readPageAccent.toString()})(true)` : pageAccentScript

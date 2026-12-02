@@ -112,6 +112,7 @@ interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAP
   getSystemInfo: () => Promise<import("@vessel/type").SystemInfo>
   searchContent(options: import("@vessel/type").ContentSearchOptions): Promise<import("@vessel/type").ContentSearchResult>
   cancelContentSearch(): void
+  onContentSearchProgress(callback: (progress: import("@vessel/type").ContentSearchProgress) => void): () => void
   pickSearchFolder(): Promise<string | null>
   readTransitClipboard(): Promise<string | { root: string; path: string; title: string }>
   importTransitImage(data: string, title?: string): Promise<{ root: string; path: string; title: string }>

@@ -10,6 +10,8 @@ module.exports = async (context) => {
     for (const name of ["vessel-auth", "vessel-clipboard"]) {
       await fs.access(path.join(root, "app.asar.unpacked/out/main", name), fs.constants.X_OK)
     }
+    // Node loads the addon as a library; it needs read permission, not an executable bit.
+    await fs.access(path.join(root, "app.asar.unpacked/out/main/vessel-paste.node"), fs.constants.R_OK)
     console.log("Packaged native helpers OK")
   }
   const sqliteRoot = path.join(root, "app.asar.unpacked/node_modules/better-sqlite3")

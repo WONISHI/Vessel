@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 
 /** Keys the renderer may keep in the main process. Device-local on purpose: unlike app state it never goes through the data domain. */
-export const LOCAL_STATE_KEYS = ["browser-private-tabs", "resource-open-projects", "resource-current-project", "vessel:git-repositories", "vessel:git-current-repo"] as const
+export const LOCAL_STATE_KEYS = ["browser-private-tabs", "browser-devtools-dock", "resource-open-projects", "resource-current-project", "vessel:git-repositories", "vessel:git-current-repo"] as const
 const MAX_VALUE_BYTES = 1024 * 1024
 
 /** A small JSON file in userData, written atomically; reads are served from memory after the first load. */

@@ -139,3 +139,12 @@ export type GitPullSelection = { remote: string; branch: string; options: GitPul
 
 export type GitFetchOptions = { all: boolean; prune: boolean; tags: boolean; background?: boolean }
 export type GitFetchSelection = GitFetchOptions & { remote: string }
+export interface GitLineBlame {
+  hash: string
+  author: string
+  email: string
+  timestamp: number
+  message: string
+  uncommitted: boolean
+}
+

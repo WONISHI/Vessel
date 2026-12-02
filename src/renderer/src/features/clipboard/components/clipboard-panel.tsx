@@ -1,6 +1,7 @@
 import type { ClipboardDetail, ClipboardEntry, ClipboardHistoryAPI, ClipboardKind, ClipboardState } from '@vessel/type'
 import { Check, Clipboard, Ellipsis, Folder, Pause, Pin, Play, Plus, Search, Star, Trash2, Type, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { toast } from '@/components/ui/sonner'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { ClipboardCard } from '../ecopaste/clipboard-card'
 import { kindLabels } from '../ecopaste/kinds'
@@ -21,7 +22,6 @@ export function ClipboardPanel() {
   const [revision, setRevision] = useState(0)
   const [menu, setMenu] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
-  const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [inspecting, setInspecting] = useState<ClipboardEntry>()
   const [detail, setDetail] = useState<ClipboardDetail>()
@@ -42,7 +42,7 @@ export function ClipboardPanel() {
     const stop = api.onChange(() => setRevision(value => value + 1))
     const show = api.onShow(() => {
       setQuery(''); setKind(undefined); setPinnedOnly(false); setFavoriteOnly(false); setGroupId(undefined); setSelected(undefined)
-      setMenu(false); setMessage(''); setInspecting(undefined); setNewGroup(false)
+      setMenu(false); setInspecting(undefined); setNewGroup(false)
       if (historyViewport.current) historyViewport.current.scrollTop = 0
       setRevision(value => value + 1)
       requestAnimationFrame(() => { searchRef.current?.focus(); searchRef.current?.select() })
@@ -56,7 +56,7 @@ export function ClipboardPanel() {
     const timer = setTimeout(() => {
       void api.state({ query, kind, pinnedOnly, ...(favoriteOnly ? { favoriteOnly } : {}), ...(groupId === undefined ? {} : { groupId }) })
         .then(value => { if (!disposed) setState(value) })
-        .catch(error => { if (!disposed) setMessage(String(error)) })
+        .catch(error => { if (!disposed) toast.error("剪贴板操作失败", { description: String(error) }) })
     }, query ? 120 : 0)
     return () => { disposed = true; clearTimeout(timer) }
   }, [api, query, kind, pinnedOnly, favoriteOnly, groupId, revision])
@@ -69,7 +69,7 @@ export function ClipboardPanel() {
   useEffect(() => {
     if (!inspecting) return
     let disposed = false
-    void api.detail(inspecting.id).then(value => { if (!disposed) setDetail(value) }).catch(error => { if (!disposed) setMessage(String(error)) })
+    void api.detail(inspecting.id).then(value => { if (!disposed) setDetail(value) }).catch(error => { if (!disposed) toast.error("剪贴板操作失败", { description: String(error) }) })
     return () => { disposed = true }
   }, [api, inspecting])
   // Keep keyboard focus inside dialogs; returning focus also preserves search shortcuts.
@@ -90,12 +90,12 @@ export function ClipboardPanel() {
   const run = async (action: () => Promise<unknown>, success = '') => {
     if (busyRef.current) return false
     busyRef.current = true; setBusy(true)
-    try { await action(); setMessage(success); return true }
-    catch (error) { setMessage(error instanceof Error ? error.message : String(error)); return false }
+    try { await action(); if (success) toast.success(success); return true }
+    catch (error) { toast.error("剪贴板操作失败", { description: error instanceof Error ? error.message : String(error) }); return false }
     finally { busyRef.current = false; setBusy(false) }
   }
   const inspect = (entry: ClipboardEntry) => {
-    setMessage(''); setDetail(undefined); setNote(entry.note || ''); setNoteGroup(entry.groupId?.toString() || ''); setInspecting(entry)
+    setDetail(undefined); setNote(entry.note || ''); setNoteGroup(entry.groupId?.toString() || ''); setInspecting(entry)
   }
   const copy = (entry?: ClipboardEntry, plainText = false) => { if (entry) void run(() => api.copy(entry.id, plainText), '已复制') }
   const paste = (entry?: ClipboardEntry, plainText = false) => { if (entry) void run(() => api.paste(entry.id, plainText), '已粘贴到原来的输入位置') }
@@ -156,24 +156,24 @@ export function ClipboardPanel() {
       <button aria-pressed={favoriteOnly} onClick={() => chooseRange('favorite')}><Star size={14} />收藏</button>
       <button aria-pressed={pinnedOnly} onClick={() => chooseRange('pin')}><Pin size={14} />固定</button>
       {groups.map(group => <button key={group.id} aria-pressed={groupId === group.id} onClick={() => chooseRange(group.id)}><Folder size={14} />{group.name}</button>)}
-      <button aria-label="新增分组" title="新增分组" onClick={() => { setMessage(''); setGroupName(''); setNewGroup(true) }}><Plus size={16} /></button>
+      <button aria-label="新增分组" title="新增分组" onClick={() => { setGroupName(''); setNewGroup(true) }}><Plus size={16} /></button>
     </nav>
     <nav className="eco-types" aria-label="内容类型"><button aria-pressed={!kind} onClick={() => setKind(undefined)}>所有类型</button>{(Object.entries(kindLabels) as [ClipboardKind, string][]).map(([value, label]) => <button key={value} aria-pressed={kind === value} onClick={() => { setKind(kind === value ? undefined : value); setSelected(undefined) }}>{label}</button>)}</nav>
     <ScrollArea viewportRef={historyViewport} className="eco-scroll-area" type="hover" scrollHideDelay={500}><section className="eco-list" role="listbox" aria-label="复制历史">{entries.map((entry, index) => <ClipboardCard key={entry.id} entry={entry} active={entry.id === active?.id} index={index} keyword={query} group={groups.find(group => group.id === entry.groupId)?.name} select={() => setSelected(entry.id)} paste={() => paste(entry)} copy={() => copy(entry)} pin={() => void run(() => api.pin(entry.id))} favorite={() => void run(() => api.favorite(entry.id))} inspect={() => inspect(entry)} remove={() => void run(() => api.remove(entry.id))} />)}
       {!entries.length && <div className="eco-empty"><Clipboard size={36} strokeWidth={1.25} /><strong>{!state ? '正在读取剪贴板' : query || kind || pinnedOnly || favoriteOnly || groupId !== undefined ? '没有找到匹配的记录' : '复制一点内容，留在这里'}</strong><span>{state?.paused ? '记录已暂停，可在右上角继续记录' : '在任意应用中复制文本、图片或文件'}</span></div>}
     </section></ScrollArea>
-    <footer className="eco-footer"><span role="status">{message || (state?.paused ? '记录已暂停' : `${entries.length} / ${state?.total || 0} 条 · 仅保存在本机`)}</span><span>↑↓ 选择 · ↵ 粘贴 · ⇧↵ 纯文本</span></footer>
+    <footer className="eco-footer"><span role="status">{state?.paused ? '记录已暂停' : `${entries.length} / ${state?.total || 0} 条 · 仅保存在本机`}</span><span>↑↓ 选择 · ↵ 粘贴 · ⇧↵ 纯文本</span></footer>
     {state && !state.shortcutRegistered && <div className="eco-warning">{state.shortcut} 未注册成功，请检查快捷键占用。可从「编辑 → 剪贴板历史」打开。</div>}
     {inspecting && <div className="eco-modal-backdrop"><section className="eco-dialog" role="dialog" aria-modal="true" aria-labelledby="eco-preview-title">
       <header><strong id="eco-preview-title">内容预览与备注</strong><button aria-label="关闭预览" onClick={() => setInspecting(undefined)}><X size={18} /></button></header>
       <div className="eco-detail">{!detail ? <p>正在读取完整内容…</p> : detail.image ? <img src={detail.image} alt="完整剪贴板图片" /> : <pre>{detail.files.length ? detail.files.join('\n') : detail.text}</pre>}</div>
-      {message && <p role="alert">{message}</p>}
+      
       <form onSubmit={event => { event.preventDefault(); void run(async () => { await api.annotate(inspecting.id, note, noteGroup ? Number(noteGroup) : undefined); setInspecting(undefined) }, '已保存备注与分组') }}>
         <label>备注<textarea aria-label="备注" value={note} onChange={event => setNote(event.target.value)} maxLength={2000} placeholder="添加备注，之后可以搜索找到" /></label>
         <label>分组<select aria-label="分组" value={noteGroup} onChange={event => setNoteGroup(event.target.value)}><option value="">未分组</option>{groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
         <div className="eco-dialog-actions"><button type="button" onClick={() => copy(inspecting)}>复制原内容</button><button type="submit" className="eco-primary" disabled={busy}>保存</button></div>
       </form>
     </section></div>}
-    {newGroup && <div className="eco-modal-backdrop"><section className="eco-dialog eco-small-dialog" role="dialog" aria-modal="true" aria-labelledby="eco-group-title"><header><strong id="eco-group-title">新增分组</strong><button aria-label="关闭分组对话框" onClick={() => setNewGroup(false)}><X size={18} /></button></header>{message && <p role="alert">{message}</p>}<form onSubmit={event => { event.preventDefault(); void run(async () => { await api.createGroup(groupName); setNewGroup(false) }, '已创建分组') }}><label>分组名称<input aria-label="分组名称" value={groupName} onChange={event => setGroupName(event.target.value)} maxLength={30} placeholder="例如：常用回复、代码片段" /></label><div className="eco-dialog-actions"><button type="button" onClick={() => setNewGroup(false)}>取消</button><button type="submit" className="eco-primary" disabled={!groupName.trim() || busy}>创建</button></div></form></section></div>}
+    {newGroup && <div className="eco-modal-backdrop"><section className="eco-dialog eco-small-dialog" role="dialog" aria-modal="true" aria-labelledby="eco-group-title"><header><strong id="eco-group-title">新增分组</strong><button aria-label="关闭分组对话框" onClick={() => setNewGroup(false)}><X size={18} /></button></header><form onSubmit={event => { event.preventDefault(); void run(async () => { await api.createGroup(groupName); setNewGroup(false) }, '已创建分组') }}><label>分组名称<input aria-label="分组名称" value={groupName} onChange={event => setGroupName(event.target.value)} maxLength={30} placeholder="例如：常用回复、代码片段" /></label><div className="eco-dialog-actions"><button type="button" onClick={() => setNewGroup(false)}>取消</button><button type="submit" className="eco-primary" disabled={!groupName.trim() || busy}>创建</button></div></form></section></div>}
   </main>
 }

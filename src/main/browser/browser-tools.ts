@@ -1,3 +1,4 @@
+import { downloadFileStatuses } from "./download-file-status"
 import { assertDataClient, onDataDomainChanged, readDomainBookmarks, runDataOperation } from "@main/database/data-domain"
 import { readBookmarkIconPage, readBrowserFaviconData } from "./browser-favicon"
 import { isPrivateBrowserSession } from "./browser-private"
@@ -52,7 +53,11 @@ export function registerBrowserTools(host: WebContents) {
   registerBrowserDownloads(host, (path, name, size, source) => {
     void historyOperation(value => value.addDownload(path, name, size, source)).then(() => host.send("browser:downloads-updated")).catch(console.error)
   })
-  handle("browser:downloads:list", () => historyOperation(value => value.listDownloads(), ["downloads"]))
+  handle("browser:downloads:list", async () => downloadFileStatuses(await historyOperation(value => value.listDownloads(), ["downloads"])))
+  handle("browser:downloads:remove", async (_event, id: number) => {
+    await historyOperation(value => value.removeDownload(id))
+    host.send("browser:downloads-updated")
+  })
   const downloadedFile = async (id: number) => {
     const entry = await historyOperation(value => value.getDownload(id), ["downloads"])
     if (!entry || !(await stat(entry.path).catch(() => undefined))?.isFile()) throw new Error("文件已移动或删除")

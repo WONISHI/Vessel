@@ -27,8 +27,8 @@ int main(int argc, const char *argv[]) {
       int pid = atoi(argv[2]);
       NSRunningApplication *target = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
       if (pid <= 0 || !target || target.terminated) { fprintf(stderr, "原来的输入应用已关闭"); return 1; }
-      NSDictionary *options = @{(__bridge NSString *)kAXTrustedCheckOptionPrompt: @YES};
-      if (!AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options)) { fprintf(stderr, "请在系统设置的隐私与安全性 → 辅助功能中允许 Vessel，内容已复制，可先手动粘贴"); return 1; }
+      // Permission prompts belong to the app, not this short-lived helper.
+      if (!AXIsProcessTrusted()) { fprintf(stderr, "当前粘贴辅助程序的辅助功能授权已失效。请完全退出 Vessel，在系统设置 → 隐私与安全性 → 辅助功能中移除旧的 Vessel，再添加当前安装的 Vessel 并开启权限后重启；内容已复制，可先手动粘贴。"); return 1; }
       [target activateWithOptions:0];
       AXUIElementRef application = AXUIElementCreateApplication(pid);
       AXUIElementSetAttributeValue(application, kAXFrontmostAttribute, kCFBooleanTrue);

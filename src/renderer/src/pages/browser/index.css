@@ -537,12 +537,12 @@ html.dark .browser-devtools > header :is(select, button):focus-visible {
   color: #44403c !important;
 }
 .device-menu-item[data-selected="true"] {
-  background: #f0fdf4 !important;
-  color: #15803d !important;
+  background: color-mix(in srgb, var(--browser-site-color, #16a34a) 10%, transparent) !important;
+  color: var(--browser-site-color, #16a34a) !important;
   font-weight: 600;
 }
 .device-menu-item[data-selected="true"] > svg {
-  color: #16a34a;
+  color: currentColor;
 }
 
 .browser-tab-select {
@@ -765,6 +765,12 @@ html.dark .browser-devtools-settings select { background: #20242a; border-color:
   color: var(--browser-site-foreground, #fff) !important;
 }
 
+/* Hover feedback must clear immediately instead of fading between menu rows. */
+.vessel-browser-more-popup :is([role="menuitem"], button),
+.vessel-browser-more-popup :is([role="menuitem"], button) * {
+  transition: none !important;
+}
+
 .vessel-browser-more-popup button:not(:disabled):is(:hover, :focus-visible) {
   background-color: var(--browser-site-color, #16a34a) !important;
   color: var(--browser-site-foreground, #fff) !important;
@@ -847,3 +853,19 @@ html.dark .browser-tab-pair[data-active] { background: var(--vs-bg-panel, #23272
 html.dark .browser-tab-pair > .browser-tab { color: var(--vs-text-muted, #9aa1a9); }
 html.dark .browser-tab-pair > .browser-tab:not(.selected):hover { background: #ffffff0f; color: var(--vs-text-strong, #e6e8eb); }
 html.dark .browser-tab-pair > .browser-tab.selected { background: transparent; color: var(--vs-text-strong, #fff); box-shadow: inset 0 -2px 0 var(--browser-site-color, #4ade80); }
+
+/* Keep bookmark content present during closing, then let Radix release it. */
+.browser-bookmarks-collapse { overflow: hidden; }
+.browser-bookmarks-collapse[data-state="open"] { animation: browser-bookmarks-expand 300ms cubic-bezier(0, 0, .2, 1) both; }
+.browser-bookmarks-collapse[data-state="closed"] { animation: browser-bookmarks-contract 260ms cubic-bezier(.4, 0, 1, 1) both; }
+@keyframes browser-bookmarks-expand {
+  from { height: 0; opacity: 0; }
+  to { height: var(--radix-collapsible-content-height); opacity: 1; }
+}
+@keyframes browser-bookmarks-contract {
+  from { height: var(--radix-collapsible-content-height); opacity: 1; }
+  to { height: 0; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .browser-bookmarks-collapse[data-state] { animation: none; }
+}

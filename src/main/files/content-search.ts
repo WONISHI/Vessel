@@ -43,7 +43,7 @@ async function filterScopedFiles(root: string, files: string[], args: string[], 
 }
 
 /** Performs the search content operation. */
-export async function searchContent(options: ContentSearchOptions, signal?: AbortSignal): Promise<ContentSearchResult> {
+export async function searchContent(options: ContentSearchOptions, signal?: AbortSignal, onProgress?: (matches: ContentMatch[]) => void): Promise<ContentSearchResult> {
   if (!options || typeof options.root !== "string" || !isAbsolute(options.root) || typeof options.query !== "string" || options.query.length > 4096) throw new Error("搜索参数无效")
   if (signal?.aborted) throw new Error("搜索已取消")
   const root = await realpath(options.root)
@@ -92,23 +92,28 @@ export async function searchContent(options: ContentSearchOptions, signal?: Abor
   return new Promise((resolveResult, reject) => {
     const child: ChildProcess = spawn(rgPath.replace(/app\.asar([/\\])/, "app.asar.unpacked$1"), args, { cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] })
     const matches: ContentMatch[] = []
+    let sent = 0
+    let batchTimer: ReturnType<typeof setTimeout> | undefined
+    const flush = () => {
+      clearTimeout(batchTimer)
+      batchTimer = undefined
+      if (!signal?.aborted && onProgress && sent < matches.length) {
+        const batch = matches.slice(sent)
+        sent = matches.length
+        onProgress(batch)
+      }
+    }
     let pending = "",
-      stderr = "",
-      truncated = false,
-      timedOut = false
+      stderr = ""
 
     /** Aborts abort. */
     const abort = () => child.kill()
     signal?.addEventListener("abort", abort, { once: true })
     if (signal?.aborted) abort()
-    const timer = setTimeout(() => {
-      timedOut = true
-      child.kill()
-    }, 30000)
 
     /** Performs the cleanup operation. */
     const cleanup = () => {
-      clearTimeout(timer)
+      clearTimeout(batchTimer)
       signal?.removeEventListener("abort", abort)
     }
     child.stdout!.setEncoding("utf8")
@@ -117,13 +122,8 @@ export async function searchContent(options: ContentSearchOptions, signal?: Abor
       stderr = (stderr + chunk).slice(0, 4096)
     })
     child.stdout!.on("data", (chunk: string) => {
-      if (truncated) return
+      if (signal?.aborted) return
       pending += chunk
-      if (pending.length > 4 * 1024 * 1024) {
-        truncated = true
-        child.kill()
-        return
-      }
       let newline: number
       while ((newline = pending.indexOf("\n")) >= 0) {
         const raw = pending.slice(0, newline)
@@ -134,7 +134,14 @@ export async function searchContent(options: ContentSearchOptions, signal?: Abor
           const data = entry.data,
             text = data.lines.text.replace(/\r?\n$/, "")
           const bytes = Buffer.from(text)
-          const ranges = data.submatches.map((match: { start: number; end: number }) => ({ start: bytes.subarray(0, match.start).toString("utf8").length, end: bytes.subarray(0, match.end).toString("utf8").length }))
+          let byteOffset = 0, textOffset = 0
+          const ranges = data.submatches.map((match: { start: number; end: number }) => {
+            const start = textOffset + bytes.subarray(byteOffset, match.start).toString("utf8").length
+            const end = start + bytes.subarray(match.start, match.end).toString("utf8").length
+            byteOffset = match.end
+            textOffset = end
+            return { start, end }
+          })
           for (const range of ranges) {
             const start = Math.max(0, range.start - 120)
             const end = Math.min(text.length, range.end + 240)
@@ -146,13 +153,12 @@ export async function searchContent(options: ContentSearchOptions, signal?: Abor
               text: text.slice(start, end),
               ranges: [{ start: range.start - start, end: range.end - start }]
             })
-            if (matches.length >= 2000) {
-              truncated = true
-              child.kill()
-              break
+            if (onProgress) {
+              if (matches.length - sent >= 1000) flush()
+              else batchTimer ??= setTimeout(flush, 50)
             }
+            if (signal?.aborted) return
           }
-          if (truncated) break
         } catch {
           /* Ignore non-match or malformed records. */
         }
@@ -165,9 +171,8 @@ export async function searchContent(options: ContentSearchOptions, signal?: Abor
     child.once("close", (code) => {
       cleanup()
       if (signal?.aborted) reject(new Error("搜索已取消"))
-      else if (timedOut) reject(new Error("搜索超过 30 秒，请缩小范围"))
-      else if (!truncated && code !== 0 && code !== 1) reject(new Error(stderr.trim() || "搜索引擎退出异常"))
-      else resolveResult({ matches, truncated })
+      else if (code !== 0 && code !== 1) reject(new Error(stderr.trim() || "搜索引擎退出异常"))
+      else { flush(); resolveResult({ matches, truncated: false }) }
     })
   })
 }
@@ -180,7 +185,11 @@ export function registerContentSearch(host: WebContents) {
     const controller = new AbortController()
     active = controller
     try {
-      return await searchContent(options, controller.signal)
+      const streaming = typeof options.requestId === "string"
+      const result = await searchContent(options, controller.signal, streaming ? matches => {
+        if (active === controller && !controller.signal.aborted && !host.isDestroyed()) host.send("search:progress", { requestId: options.requestId, matches })
+      } : undefined)
+      return streaming ? { ...result, matches: [] } : result
     } finally {
       if (active === controller) active = undefined
     }

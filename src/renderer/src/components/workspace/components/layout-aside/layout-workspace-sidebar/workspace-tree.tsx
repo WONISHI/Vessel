@@ -247,9 +247,11 @@ export default function WorkspaceTree({
       })()
     }
   }, [refreshVersion])
+  const directorySettings = useRef<string | undefined>(undefined)
   useEffect(() => {
+    let active = true, revision = 0
     /** Handles settings saved events. */
-    const handleSettingsSaved = () => {
+    const refreshDirectories = () => {
       // Refresh in place: clearing rows collapses the scroll height and resets scrollTop.
       // Keep the cached tree visible while settings (including appearance) are refreshed.
       if (!recent) {
@@ -261,8 +263,20 @@ export default function WorkspaceTree({
         }
       }
     }
+    const readSettings = async (refresh: boolean) => {
+      const request = ++revision
+      const settings = await window.electronAPI.getSettings?.().catch(() => undefined)
+      if (!active || request !== revision || !settings) return
+      const signature = JSON.stringify([settings.ignoredFiles, settings.attachmentLibraryEnabled, settings.attachmentFolders])
+      const changed = directorySettings.current !== signature
+      directorySettings.current = signature
+      if (refresh && changed) refreshDirectories()
+    }
+    void readSettings(false)
+    const handleSettingsSaved = () => { void readSettings(true) }
     window.addEventListener("vessel:settings-saved", handleSettingsSaved)
     return () => {
+      active = false
       window.removeEventListener("vessel:settings-saved", handleSettingsSaved)
     }
   }, [workspace.path, expandedFolders, recent])

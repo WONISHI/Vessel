@@ -14,11 +14,18 @@ it("migrates, validates and persists editor typography independently from interf
     const handlers = new Map<string, (...args: any[]) => any>()
     registerSettings({ ipc: { handle: (name: string, handler: (...args: any[]) => any) => handlers.set(name, handler) }, once: vi.fn(), send: vi.fn() } as any)
     const current = handlers.get("settings:get")!()
-    expect(current).toMatchObject({ editorFont: "Menlo", editorFontSize: 12, editorTheme: "system" })
+    expect(current).toMatchObject({ editorFont: "Menlo", editorFontSize: 12, editorTheme: "system", browserErrorAlertsEnabled: false })
     const save = (patch: object) => handlers.get("settings:save")!(null, { ...current, ...patch })
+    await expect(save({ browserErrorAlertsEnabled: "true" })).rejects.toThrow("网页错误提醒")
+    await save({ browserErrorAlertsEnabled: true })
+    expect(handlers.get("settings:get")!().browserErrorAlertsEnabled).toBe(true)
     for (const editorFontSize of [9, 33, 12.5, NaN]) await expect(save({ editorFontSize })).rejects.toThrow("编辑器字体大小")
     await expect(save({ editorFont: "invalid" })).rejects.toThrow("编辑器字体无效")
     await expect(save({ editorTheme: "invalid" })).rejects.toThrow("代码编辑器主题无效")
+    for (const editorTheme of ["vessel-github", "vessel-github-light", "vessel-github-dark"]) {
+      await save({ editorTheme })
+      expect(handlers.get("settings:get")!().editorTheme).toBe(editorTheme)
+    }
     await save({ editorFont: "JetBrains Mono", editorFontSize: 22, editorTheme: "vessel-nord-light" })
     expect(JSON.parse(await readFile(join(mock.directory, "settings.json"), "utf8")).settings).toMatchObject({ editorFont: "JetBrains Mono", editorFontSize: 22, editorTheme: "vessel-nord-light", font: old.font, fontSize: old.fontSize })
   } finally { await rm(mock.directory, { recursive: true, force: true }) }

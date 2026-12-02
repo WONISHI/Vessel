@@ -8,14 +8,16 @@ export function ProjectDiagnosticsProvider({ root, children }: { root: string; c
   const schedule = useRef(() => {})
   useEffect(() => {
     let dirty = true
+    let lastScan = -Infinity
     let timer: ReturnType<typeof setTimeout> | undefined
     const arm = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
         if (store.getSnapshot().scanning) return // Retry after the ongoing scan publishes its result.
         dirty = false
+        lastScan = Date.now()
         void store.scan()
-      }, 1500)
+      }, Math.max(1500, lastScan + 30000 - Date.now()))
     }
     schedule.current = () => { dirty = true; arm() }
     const off = store.subscribe(() => { if (dirty && !store.getSnapshot().scanning) arm() })

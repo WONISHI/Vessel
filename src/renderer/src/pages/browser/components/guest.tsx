@@ -1,12 +1,12 @@
 import { DEFAULT_SITE_COLOR, faviconColor } from "@/pages/browser/favicon-color"
-import { devServerError } from "@/pages/browser/dev-server-error"
+import { useBrowserErrorAlerts } from "@/pages/browser/use-browser-error-alerts"
 import { browserNavigationError } from "@/pages/browser/navigation-error"
 import { guestAppearanceScript } from "@/pages/browser/guest-appearance"
 import { useDarkAppearance } from "@/hooks/use-dark-appearance"
 import { Tab } from "@/pages/browser/components/index-shared"
 import { markGuestReady, withGuest } from "@/pages/browser/guest-lifecycle"
 import { pageObserverScript } from "@/pages/browser/page-observer"
-import { pageAccentScript } from "@/pages/browser/page-accent"
+import { createPageAccentScript } from "@/pages/browser/page-accent"
 import { conventionalSiteIcons, isSiteIcon } from "@/pages/browser/site-icon-candidates"
 import { webviewAttributes } from "@/pages/browser/webview-attributes"
 import type { WebviewTag } from "electron"
@@ -27,6 +27,7 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
   useLayoutEffect(() => { updateRef.current = update }, [update])
   const focusRef = useRef(onFocus)
   useLayoutEffect(() => { focusRef.current = onFocus }, [onFocus])
+  useBrowserErrorAlerts(ref, tab.id, updateRef)
   useEffect(() => {
     const view = ref.current
     if (!view) return
@@ -102,7 +103,7 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
           if (siteIconColors.size > 128) siteIconColors.delete(siteIconColors.keys().next().value!)
           apply(icon.color)
         } else {
-          const value: unknown = await withGuest(view, guest => guest.executeJavaScript(pageAccentScript))?.catch(() => undefined)
+          const value: unknown = await withGuest(view, guest => guest.executeJavaScript(createPageAccentScript(dark)))?.catch(() => undefined)
           if (cancelled) return
           if (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)) { apply(value); return }
           // Retry while the displayed icon or page branding might still be loading.
@@ -136,13 +137,19 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
       document.removeEventListener("visibilitychange", resume)
     }
   }, [syncZoom])
-  // Keep expensive theme processing out of first paint and inactive tabs.
+  const appliedTheme = useRef<{ document: number; dark: boolean; runtime: boolean } | undefined>(undefined)
+  // Theme each document once; returning to a tab must not reinstall DarkReader.
   useEffect(() => {
     if (!visible || !documentReady) return
-    const timer = window.setTimeout(() => {
-      withGuest(ref.current, (view) => void view.executeJavaScript(guestAppearanceScript(dark)).catch((error) => console.warn("网页主题切换失败", error)))
-    }, dark ? 150 : 0)
-    return () => window.clearTimeout(timer)
+    const previous = appliedTheme.current
+    if (previous?.document === documentReady && previous.dark === dark) return
+    const runtime = previous?.document === documentReady && previous.runtime
+    const next = { document: documentReady, dark, runtime: Boolean(runtime || dark) }
+    appliedTheme.current = next
+    withGuest(ref.current, view => void view.executeJavaScript(guestAppearanceScript(dark, true, !runtime)).catch(error => {
+      if (appliedTheme.current === next) appliedTheme.current = undefined
+      console.warn("网页主题切换失败", error)
+    }))
   }, [dark, visible, documentReady])
   const [initialURL] = useState(tab.url || "about:blank")
   const [initialAttributes] = useState(() => ({ ...webviewAttributes, partition: partition || webviewAttributes.partition, webpreferences: `zoomFactor=${tab.zoom}` }))
@@ -194,6 +201,7 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
     const start = (event: Electron.DidStartNavigationEvent) => {
       if (event.isMainFrame && !event.isInPlace) {
         mediaRevision++
+        appliedTheme.current = undefined
         setDocumentReady(0)
         setLoadedFavicon(undefined)
         let sameSite = false
@@ -269,12 +277,7 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
       if (event.channel === "vessel-open-top-search") window.dispatchEvent(new CustomEvent("vessel-browser-open-top-search", { detail: tab.id }))
       if (event.channel === "vessel-find") window.dispatchEvent(new CustomEvent("vessel-browser-find", { detail: view.getWebContentsId() }))
     }
-    const consoleMessage = (event: Electron.ConsoleMessageEvent) => {
-      const error = devServerError(view.src, event.message, event.level)
-      if (error) updateRef.current(tab.id, { devError: error })
-    }
     view.addEventListener("focus", syncZoom)
-    view.addEventListener("console-message", consoleMessage)
     view.addEventListener("media-started-playing", syncVideoPlaying)
     view.addEventListener("media-paused", syncVideoPlaying)
     view.addEventListener("ipc-message", message)
@@ -291,7 +294,6 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
     return () => {
       mediaRevision++
       view.removeEventListener("focus", syncZoom)
-      view.removeEventListener("console-message", consoleMessage)
       view.removeEventListener("media-started-playing", syncVideoPlaying)
       view.removeEventListener("media-paused", syncVideoPlaying)
       view.removeEventListener("ipc-message", message)

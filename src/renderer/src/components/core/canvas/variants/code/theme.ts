@@ -1,3 +1,4 @@
+import { githubMonacoTheme } from "@/features/editor-appearance/github-theme/monaco"
 import type { Monaco } from "@monaco-editor/react"
 
 /** Registers the shared Monaco palette before an editor is created. */
@@ -37,8 +38,9 @@ export function registerMonacoTheme(monaco: Monaco) {
       "minimap.background": "#22272E"
     }
   })
+  monaco.editor.defineTheme("vessel-github-light", githubMonacoTheme(false))
+  monaco.editor.defineTheme("vessel-github-dark", githubMonacoTheme(true))
   const palettes = [
-    { name: "vessel-github-light", base: "vs" as const, background: "#FFFFFF", foreground: "#24292F", comment: "6E7781", keyword: "CF222E", string: "0A3069", number: "0550AE", tag: "116329", attribute: "0550AE", line: "#F6F8FA", selection: "#0969DA33", guide: "#D0D7DE", widget: "#F6F8FA" },
     { name: "vessel-nord-light", base: "vs" as const, background: "#ECEFF4", foreground: "#2E3440", comment: "667185", keyword: "5E81AC", string: "557245", number: "87668D", tag: "5E81AC", attribute: "39727F", line: "#E5E9F0", selection: "#88C0D055", guide: "#D8DEE9", widget: "#E5E9F0" },
     { name: "vessel-nord", base: "vs-dark" as const, background: "#2E3440", foreground: "#D8DEE9", comment: "7B88A1", keyword: "81A1C1", string: "A3BE8C", number: "B48EAD", tag: "81A1C1", attribute: "8FBCBB", line: "#3B4252", selection: "#434C5ECC", guide: "#4C566A", widget: "#3B4252" }
   ]

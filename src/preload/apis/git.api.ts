@@ -3,6 +3,7 @@ import type { GitCommitDetail, GitCommitItem, GitDiffResult, GitStatusResult, Gi
 import { ipcRenderer } from "electron"
 
 export const gitAPI = {
+  getLineBlame: (root: string, file: string, line: number, content: string): Promise<import("@vessel/type/git").GitLineBlame | null> => ipcRenderer.invoke("git:line-blame", root, file, line, content),
   lsRemote: (url: string): Promise<{ branches: string[]; head?: string }> => ipcRenderer.invoke("git:ls-remote", url),
   cloneRepository: (url: string, parent: string, branch?: string): Promise<string> => ipcRenderer.invoke("git:clone", url, parent, branch),
   pickCloneDirectory: (): Promise<string | null> => ipcRenderer.invoke("git:pick-directory", "选择克隆项目的存放文件夹"),

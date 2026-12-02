@@ -2,6 +2,7 @@ import { addTransit } from "@/components/transit/state"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { responsive } from "@/pages/browser/components/tools/components/tools-shared"
+import { siteAccentStyle } from "@/pages/browser/favicon-color"
 import type { BrowserDevice } from "@vessel/type"
 import type { WebviewTag } from "electron"
 import { ChevronDown, Monitor, Pin, RotateCw, Smartphone, Tablet, X } from "lucide-react"
@@ -9,7 +10,7 @@ import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 /** Renders the device toolbar component. */
-export function DeviceToolbar({ guest, tabId, onClose, onViewport }: { guest: () => WebviewTag | undefined; tabId: string; onClose: () => void; onViewport: (value: { width: number; height: number; scale: number }) => void }) {
+export function DeviceToolbar({ guest, tabId, siteColor, onClose, onViewport }: { guest: () => WebviewTag | undefined; tabId: string; siteColor?: string; onClose: () => void; onViewport: (value: { width: number; height: number; scale: number }) => void }) {
   const [devices, setDevices] = useState<BrowserDevice[]>([])
   const [device, setDevice] = useState(responsive)
   const [scale, setScale] = useState(1)
@@ -98,6 +99,8 @@ export function DeviceToolbar({ guest, tabId, onClose, onViewport }: { guest: ()
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
+            data-browser-site-menu=""
+            style={siteAccentStyle(siteColor)}
             align="start"
             sideOffset={4}
             className="w-[260px] overflow-hidden rounded-[10px] border-stone-200 bg-white p-1 shadow-[0_8px_24px_#0000001a]"
@@ -189,6 +192,8 @@ export function DeviceToolbar({ guest, tabId, onClose, onViewport }: { guest: ()
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
+            data-browser-site-menu=""
+            style={siteAccentStyle(siteColor)}
             align="start"
             sideOffset={4}
             className="min-w-0 w-[100px] rounded-lg border-stone-200 bg-white p-[3px] shadow-[0_6px_20px_#00000014]"

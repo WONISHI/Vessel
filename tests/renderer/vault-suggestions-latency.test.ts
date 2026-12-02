@@ -66,3 +66,23 @@ it('prefetches and deduplicates requests, filters synchronously and cancels dism
   expect(shadow?.host.isConnected).toBe(false)
   document.body.innerHTML = ''
 })
+
+it('offers existing accounts in private mode without capturing submitted credentials', async () => {
+  document.body.innerHTML = '<form><input autocomplete="username"><input type="password"></form>'
+  const form = document.querySelector('form')!
+  const inputs = [...form.querySelectorAll('input')]
+  for (const input of inputs) vi.spyOn(input, 'getClientRects').mockReturnValue([{}] as any)
+  inputs[0].value = 'private-user'; inputs[1].value = 'private-secret'
+  mock.invoke.mockClear(); mock.send.mockClear()
+  mock.invoke.mockResolvedValue([{ id: 'saved', username: 'existing-user' }])
+  const listeners = vi.spyOn(window, 'addEventListener')
+  const start = listeners.mock.calls.length
+  bindVaultForms(false)
+  document.dispatchEvent(new Event('DOMContentLoaded'))
+  await flush()
+  expect(mock.invoke).toHaveBeenCalledWith('vault:suggest')
+  const submit = listeners.mock.calls.slice(start).find(([type]) => type === 'submit')![1] as (event: Event) => void
+  submit({ isTrusted: true, target: form } as unknown as Event)
+  expect(mock.send).not.toHaveBeenCalled()
+  document.body.innerHTML = ''
+})

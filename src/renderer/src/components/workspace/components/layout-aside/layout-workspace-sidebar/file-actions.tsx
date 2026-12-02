@@ -11,7 +11,7 @@ import { useWorkspace } from "@/components/workspace/hooks/useWorkspace"
 import type { WorkspaceNode } from "@/components/workspace/types/workspace"
 import { useRouter } from "@vessel/react-router"
 import { localFileURL } from "@vessel/utils"
-import { Columns2, ArrowLeft, ArrowRight, ExternalLink, Code, Copy, FileDown, File, FilePlus2, FolderOpen, FolderPlus, Globe, Send, Pencil, Pin, Paperclip, Search, Trash2, Images } from "lucide-react"
+import { Columns2, ArrowLeft, ArrowRight, ExternalLink, Code, Copy, FileDown, File, FilePlus2, FolderOpen, FolderPlus, Globe, Send, Pencil, Pin, Paperclip, Search, Trash2, Images, SquareTerminal } from "lucide-react"
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
@@ -313,6 +313,13 @@ export function FileActions({
             }}>
               <ExternalLink />在编辑器中打开
             </ContextMenuItem>
+          )}
+          {!multiple && (
+            <ContextMenuItem onSelect={() => {
+              const split = Math.max(node.path.lastIndexOf("/"), node.path.lastIndexOf("\\"))
+              const directory = node.type === "directory" ? node.path : node.path.slice(0, split) || workspace.path
+              window.dispatchEvent(new CustomEvent("vessel:open-workspace-console", { detail: { root: workspace.path, directory } }))
+            }}><SquareTerminal />在集成终端中打开</ContextMenuItem>
           )}
           {!multiple && node.type === "directory" && (
             <>

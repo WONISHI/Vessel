@@ -1,3 +1,5 @@
+import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu"
+import { GitCommitContextMenu } from "./git-commit-context-menu"
 import { GitSearchDate } from "./git-search-date"
 import { calendarDateKey } from "@vessel/utils"
 import { useEffect, useRef, useState } from "react"
@@ -109,9 +111,11 @@ export function GitSearchPanel({ g }: { g: GitPageModel }) {
           <ScrollArea className="min-h-0 flex-1">
             <div className="min-w-[650px] text-xs">
               <div className="git-history-table-header sticky top-0 z-10 flex gap-3 border-b bg-stone-100 px-3 py-2 text-stone-500 dark:bg-[#20242a]"><span className="min-w-0 flex-1">描述</span><span className="w-20">提交</span><span className="w-28">作者</span><span className="w-36">日期</span></div>
-              {commits.map((commit) => <div key={commit.hash} role="button" tabIndex={0} aria-pressed={selected === commit.hash} data-git-history-selected={selected === commit.hash} onClick={() => setSelected(commit.hash)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelected(commit.hash) } }} className={`flex w-full cursor-pointer items-center gap-3 border-b border-stone-100 px-3 py-2 text-left transition-colors ${selected === commit.hash ? "bg-blue-50 text-blue-900 font-medium" : "hover:bg-stone-50 text-stone-700"}`}>
+              {commits.map((commit) => <ContextMenu key={commit.hash}><ContextMenuTrigger asChild><div onContextMenu={() => setSelected(commit.hash)} role="button" tabIndex={0} aria-pressed={selected === commit.hash} data-git-history-selected={selected === commit.hash} onClick={() => setSelected(commit.hash)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelected(commit.hash) } }} className={`flex w-full cursor-pointer items-center gap-3 border-b border-stone-100 px-3 py-2 text-left transition-colors ${selected === commit.hash ? "bg-blue-50 text-blue-900 font-medium" : "hover:bg-stone-50 text-stone-700"}`}>
                 <span className="min-w-0 flex-1 truncate" data-title={commit.message}>{commit.message}</span><code className="w-20 shrink-0 text-stone-400">{commit.shortHash}</code><span className="w-28 shrink-0 truncate text-stone-500" data-title={`${commit.author} <${commit.email}>`}>{commit.author}</span><span className="w-36 shrink-0 text-stone-400">{commit.date}</span>
-              </div>)}
+              </div></ContextMenuTrigger>
+                <GitCommitContextMenu g={g} c={commit} idx={commit.hash === g.commits[0]?.hash && commit.refs.some(ref => ref === "HEAD" || ref.startsWith("HEAD -> ")) ? 0 : -1} />
+              </ContextMenu>)}
             </div>
             {!commits.length && <p role="status" className="p-8 text-center text-xs text-stone-400">{loading ? "正在搜索…" : query.trim() ? "没有匹配的提交" : "输入关键词搜索仓库的提交记录"}</p>}
             {!!commits.length && <div className="flex items-center justify-center gap-3 p-2 text-xs text-stone-400"><span role="status">已找到 {commits.length} 条{hasMore ? "，还有更多结果" : ""}</span>{hasMore && <Button variant="ghost" size="sm" disabled={loading} onClick={() => void loadMore()}>{loading ? "加载中…" : "加载更多"}</Button>}</div>}

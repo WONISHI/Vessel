@@ -3,7 +3,7 @@ import { SITE_ACCENT_FOREGROUND } from "../shared/browser-accent"
 import { ipcRenderer } from "electron"
 
 /** Only top-level HTTP(S) login forms participate; no page-world credential API is exposed. */
-export function bindVaultForms() {
+export function bindVaultForms(allowSave = true) {
   if (window.top !== window || !vaultCredentialOrigin(location.href)) return
   const visible = (input: HTMLInputElement) => !input.disabled && input.getClientRects().length > 0 && getComputedStyle(input).visibility !== "hidden"
   const fields = (scope: ParentNode) => {
@@ -24,7 +24,7 @@ export function bindVaultForms() {
   const reported = new WeakMap<HTMLFormElement, string>()
   let timer: ReturnType<typeof setTimeout> | undefined
   const capture = (form: HTMLFormElement) => {
-    if (!form.isConnected || new URL(form.action || location.href, location.href).origin !== location.origin) return
+    if (!allowSave || !form.isConnected || new URL(form.action || location.href, location.href).origin !== location.origin) return
     const pair = fields(form)
     if (!pair) return
     const { username, password } = pair

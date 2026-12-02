@@ -1,6 +1,6 @@
 import type { WorkspaceGraph } from "../../../packages/@vessel/workspace/src/graph/types"
 import type { BaseQueryResult } from "@vessel/obsidian/bases"
-import type { JsonShareInfo, CodeDefinition, CodeDefinitionRequest, CodeDiagnostic, ContentSearchOptions, ContentSearchResult, ImageFile, ProjectDiagnosticsRequest, ProjectDiagnosticsResult, ProjectLanguageRequest, ProjectLanguageResult, ProjectEditWrite } from "@vessel/type"
+import type { JsonShareInfo, CodeDefinition, CodeDefinitionRequest, CodeDiagnostic, ContentSearchOptions, ContentSearchProgress, ContentSearchResult, ImageFile, ProjectDiagnosticsRequest, ProjectDiagnosticsResult, ProjectLanguageRequest, ProjectLanguageResult, ProjectEditWrite } from "@vessel/type"
 import { ipcRenderer } from "electron"
 
 /** 向渲染进程提供受控的文件 IPC 接口，不暴露 Node 文件系统对象。 */
@@ -26,6 +26,11 @@ export const filesAPI = {
   searchContent: (options: ContentSearchOptions): Promise<ContentSearchResult> => ipcRenderer.invoke("search:content", options),
 
   /** Cancels content search. */
+  onContentSearchProgress: (callback: (progress: ContentSearchProgress) => void): (() => void) => {
+    const listener = (_event: unknown, progress: ContentSearchProgress) => callback(progress)
+    ipcRenderer.on("search:progress", listener)
+    return () => { ipcRenderer.removeListener("search:progress", listener) }
+  },
   cancelContentSearch: (): void => ipcRenderer.send("search:cancel"),
 
   /** Performs the pick search folder operation. */

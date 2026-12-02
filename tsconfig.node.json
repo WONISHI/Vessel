@@ -3,14 +3,13 @@
   "include": [
     "electron.vite.config.*",
     "src/main/**/*",
-    "src/shared/guest-script-plugin.ts",
+    "src/shared/**/*.ts",
     "src/preload/**/*",
     "packages/@vessel/sync/src/**/*",
     "packages/@vessel/type/src/**/*",
     "packages/@vessel/utils/src/**/*",
     "packages/@vessel/obsidian/src/**/*",
-    "packages/@vessel/workspace/src/**/*",
-    "src/shared/vault-origin.ts"
+    "packages/@vessel/workspace/src/**/*"
   ],
   "compilerOptions": {
     "composite": true,

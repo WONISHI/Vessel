@@ -2,10 +2,10 @@ import { guestScriptPlugin } from "./src/shared/guest-script-plugin"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "electron-vite"
 import { execFileSync } from "node:child_process"
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
 import { createRequire } from "node:module"
-import { resolve } from "path"
+import { dirname, resolve } from "path"
 import svgr from "vite-plugin-svgr"
 import { fileURLToPath } from "node:url"
 
@@ -198,6 +198,13 @@ function macPasswordAuthentication() {
           execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", binary])
           this.emitFile({ type: "asset", fileName: name, source: readFileSync(binary) })
         }
+        const electronVersion = createRequire(import.meta.url)("electron/package.json").version as string
+        const headers = [resolve(dirname(process.execPath), "../include/node"), resolve(homedir(), ".electron-gyp", electronVersion, "include/node")].find(path => existsSync(resolve(path, "node_api.h")))
+        if (!headers) throw new Error("Missing Node-API headers: install Node development headers or rebuild Electron native dependencies before building macOS.")
+        const addon = resolve(temporary, "vessel-paste.node")
+        execFileSync("/usr/bin/xcrun", ["clang", "-arch", "arm64", "-arch", "x86_64", "-mmacosx-version-min=11.0", "-fobjc-arc", "-DNAPI_VERSION=8", "-I", headers, "-bundle", "-undefined", "dynamic_lookup", resolveFromRoot("native/vessel-paste.m"), "-framework", "AppKit", "-framework", "ApplicationServices", "-o", addon])
+        execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", addon])
+        this.emitFile({ type: "asset", fileName: "vessel-paste.node", source: readFileSync(addon) })
       } finally { rmSync(temporary, { recursive: true, force: true }) }
     },
     closeBundle() {

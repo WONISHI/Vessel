@@ -38,6 +38,7 @@ const vesselAPI = {
   },
   listBrowserDownloads: () => ipcRenderer.invoke("browser:downloads:list"),
   previewBrowserDownload: (id: number): Promise<string> => ipcRenderer.invoke("browser:downloads:preview", id),
+  removeBrowserDownload: (id: number): Promise<void> => ipcRenderer.invoke("browser:downloads:remove", id),
   revealBrowserDownload: (id: number): Promise<void> => ipcRenderer.invoke("browser:downloads:reveal", id),
   onBrowserDownloadsUpdated: (callback: () => void) => {
     const listener = () => callback()

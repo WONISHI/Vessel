@@ -514,6 +514,9 @@ export function SettingsPage() {
                     <Row title="项目资源库粘性滚动" description="滚动文件列表时，在顶部固定当前目录的父级路径，方便定位和展开收起。仅作用于项目资源库。">
                       <Switch aria-label="项目资源库粘性滚动" checked={draft.resourceTreeStickyScroll !== false} onCheckedChange={value => update("resourceTreeStickyScroll", value)} />
                     </Row>
+                    <Row title="网页错误提醒" description="监听本地开发网页的控制台错误，并在页面上方显示错误详情。默认关闭，关闭后清除已有提醒。">
+                      <Switch aria-label="网页错误提醒" checked={draft.browserErrorAlertsEnabled === true} onCheckedChange={value => update("browserErrorAlertsEnabled", value)} />
+                    </Row>
                     <Row title="同域名标签折叠" description="将同域名网页折叠为一组；所有本地文件统一归入“本地资源”。悬停可查看和切换，固定网页与普通网页分别分组。">
                       <Switch aria-label="同域名标签折叠" checked={draft.browserGroupSameDomain !== false} onCheckedChange={value => update("browserGroupSameDomain", value)} />
                     </Row>

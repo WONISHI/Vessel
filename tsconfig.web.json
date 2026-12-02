@@ -10,8 +10,9 @@
     "packages/@vessel/obsidian/src/**/*",
     "packages/@vessel/markdown-table/src/**/*",
     "packages/@vessel/workspace/src/**/*",
-    "src/shared/vault-origin.ts"
+    "src/shared/**/*.ts"
   ],
+  "exclude": ["src/shared/guest-script-plugin.ts"],
   "compilerOptions": {
     "composite": true,
     "jsx": "react-jsx",

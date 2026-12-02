@@ -116,15 +116,20 @@ it("replaces the clicked Base selection after linked-file navigation and scrolls
 })
 
 
-it("keeps loaded rows mounted while a theme/settings change refreshes directories", async () => {
+it("skips directory reloads for appearance changes and refreshes changed filters in place", async () => {
   const node = { name: "note.md", path: "/vault/note.md", type: "file" }
   let resolveRefresh: (nodes: any[]) => void = () => {}
+  let ignoredFiles = ""
+  const getSettings = vi.fn(async () => ({ ignoredFiles }))
   const read = vi.fn().mockResolvedValueOnce([node]).mockImplementationOnce(() => new Promise((resolve) => { resolveRefresh = resolve }))
-  window.electronAPI = { ...window.electronAPI, readWorkspaceDirectory: read } as any
+  window.electronAPI = { ...window.electronAPI, readWorkspaceDirectory: read, getSettings } as any
   const context = { workspace: { name: "vault", path: "/vault" }, openFiles: [], activeFilePath: "", openWorkspaceFile: vi.fn(), expandedFolders: [], setDirectoryExpanded: vi.fn() }
   render(<WorkspaceContext.Provider value={context as any}><WorkspaceTree viewport={null} /></WorkspaceContext.Provider>)
   await screen.findByRole("button", { name: "note.md" })
-  act(() => { window.dispatchEvent(new Event("vessel:settings-saved")) })
+  await act(async () => { window.dispatchEvent(new Event("vessel:settings-saved")) })
+  expect(read).toHaveBeenCalledTimes(1)
+  ignoredFiles = "*.log"
+  await act(async () => { window.dispatchEvent(new Event("vessel:settings-saved")) })
   expect(screen.getByRole("button", { name: "note.md" })).toBeTruthy()
   await act(async () => { resolveRefresh([node]) })
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2))

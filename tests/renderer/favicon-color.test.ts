@@ -49,3 +49,9 @@ it("uses white text and icons on the selected accent background for every site c
   }
   expect(effectiveSiteColor("invalid")).toBe(DEFAULT_SITE_COLOR)
 })
+
+it("filters charcoal dominant colors in dark mode before ranking white or colored alternatives", () => {
+  expect(faviconPixelColor(pixels(["#24292f", 100], ["#ffffff", 30], ["#4285f4", 10]), true)?.color).toBe("#ffffff")
+  expect(faviconPixelColor(pixels(["#40464d", 100], ["#fc6d26", 20]), true)?.color).toBe("#fc6d26")
+  expect(faviconPixelColor(pixels(["#24292f", 100]), true)).toBeUndefined()
+})

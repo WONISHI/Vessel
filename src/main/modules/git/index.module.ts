@@ -11,6 +11,7 @@ import { BrowserWindow, app, dialog, ipcMain } from "electron"
 import { cloneRepository, listRemoteBranches } from "./clone"
 import { join } from "node:path"
 import { checkStashContent } from "./stash-content-check"
+import { getLineBlame } from "./line-blame"
 
 export class GitModule extends BaseModule {
   private channels: string[] = []
@@ -24,6 +25,7 @@ export class GitModule extends BaseModule {
       "git:save-repository-settings": (_e, cwd: string, settings: GitRepositorySettings) => saveRepositorySettings(cwd, settings),
       "git:is-repo": (_e, cwd: string) => gitService.isRepo(cwd),
       "git:decorations": (_e, cwd: string) => getGitDecorations(cwd),
+      "git:line-blame": (_e, root: string, file: string, line: number, content: string) => getLineBlame(root, file, line, content),
 
       "git:ls-remote": (_e, url: string) => listRemoteBranches(url),
       "git:clone": (_e, url: string, parent: string, branch?: string) => cloneRepository(url, parent, branch),

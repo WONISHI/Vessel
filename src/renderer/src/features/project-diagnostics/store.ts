@@ -67,6 +67,10 @@ export class ProjectDiagnosticsStore {
           if (ancestor === this.rootKey) break
         }
       }
+      for (const [path, decoration] of decorations) {
+        const previous = this.snapshot.decorations.get(path)
+        if (previous?.count === decoration.count && previous.severity === decoration.severity) decorations.set(path, previous)
+      }
       next.decorations = decorations
     }
     this.snapshot = next

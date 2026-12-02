@@ -5,7 +5,7 @@ import type { WorkspaceGraph } from "../../packages/@vessel/workspace/src/graph/
 import type { AppUpdateAPI } from "../shared/app-update"
 import type { NativeMenuAPI } from "@vessel/type"
 import type { ElectronAPI } from "@electron-toolkit/preload"
-import type { BrowserExtensionsAPI, BrowserProxyAPI, BrowserToolsAPI, CodeDiagnostic, ContentSearchOptions, ContentSearchResult, FileWatchAPI, ImageFile, SettingsAPI, TerminalAPI, TodosAPI, TransitFile } from "@vessel/type"
+import type { BrowserExtensionsAPI, BrowserProxyAPI, BrowserToolsAPI, CodeDiagnostic, ContentSearchOptions, ContentSearchProgress, ContentSearchResult, FileWatchAPI, ImageFile, SettingsAPI, TerminalAPI, TodosAPI, TransitFile } from "@vessel/type"
 
 export interface WorkspaceFile {
   name: string
@@ -103,6 +103,7 @@ export interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, Databas
   shareFilesToWechat: (root: string, paths: string[]) => Promise<{ opened: boolean }>
   getSystemInfo: () => Promise<import("@vessel/type").SystemInfo>
   searchContent(options: ContentSearchOptions): Promise<ContentSearchResult>
+  onContentSearchProgress(callback: (progress: ContentSearchProgress) => void): () => void
   cancelContentSearch(): void
   pickSearchFolder(): Promise<string | null>
   readTransitClipboard(): Promise<string | { root: string; path: string; title: string }>

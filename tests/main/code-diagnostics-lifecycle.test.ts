@@ -9,7 +9,7 @@ vi.mock('node:worker_threads', () => ({ Worker: class {
   on(name: string, callback: (...args: any[]) => void) { this.listeners.set(name, callback); return this }
   emit(name: string, value?: any) { this.listeners.get(name)?.(value) }
 } }))
-import { getCodeDiagnostics, getCodeDiagnosticsState, disposeCodeDiagnostics } from '@main/diagnostics/code-diagnostics'
+import { getCodeDiagnostics, getProjectDiagnostics, getProjectLanguage, getCodeDiagnosticsState, disposeCodeDiagnostics } from '@main/diagnostics/code-diagnostics'
 afterEach(() => { disposeCodeDiagnostics(); mocks.instances.length = 0; vi.useRealTimers() })
 it('coalesces queued versions and releases the worker after 60 idle seconds', async () => {
   vi.useFakeTimers()
@@ -49,4 +49,32 @@ it('bounds queued work across distinct paths', async () => {
   expect(await pending[1]).toContain('繁忙')
   disposeCodeDiagnostics()
   await active; await Promise.all(pending)
+})
+
+it('executes hover and file diagnostics without waiting for an active whole-project scan', async () => {
+  const first = getCodeDiagnostics('/active.ts', 'a')
+  const background = getProjectDiagnostics({ root: '/project', documents: [] })
+  const hover = getProjectLanguage({ root: '/project', path: '/project/a.ts', documents: [], kind: 'hover', offset: 0 })
+  const file = getCodeDiagnostics('/editing.ts', 'b')
+  const worker = mocks.instances[0]
+  const complete = (result: any) => worker.emit('message', { id: worker.postMessage.mock.calls.at(-1)[0].id, ...result })
+  complete({ diagnostics: [] }); await first
+  expect(worker.postMessage.mock.calls.at(-1)[0].kind).toBe('language')
+  complete({ language: {} }); await hover
+  expect(worker.postMessage.mock.calls.at(-1)[0].path).toBe('/editing.ts')
+  complete({ diagnostics: [] }); await file
+  const scanWorker = mocks.instances[1]
+  expect(scanWorker.postMessage.mock.calls[0][0].kind).toBe('project')
+  scanWorker.emit('message', { id: scanWorker.postMessage.mock.calls[0][0].id, project: { files: [], configurationErrors: [] } }); await background
+})
+
+it('releases the background compiler heap after fifteen idle seconds', async () => {
+  vi.useFakeTimers()
+  const scan = getProjectDiagnostics({ root: '/project', documents: [] })
+  const worker = mocks.instances[0]
+  worker.emit('message', { id: worker.postMessage.mock.calls[0][0].id, project: { files: [], configurationErrors: [] } })
+  await scan
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(worker.terminate).toHaveBeenCalledOnce()
+  expect(getCodeDiagnosticsState().running).toBe(false)
 })

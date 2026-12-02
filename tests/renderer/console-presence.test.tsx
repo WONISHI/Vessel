@@ -5,6 +5,35 @@ import { useConsolePresence } from "@/components/workspace/components/layout-mai
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
+it("removes a zero-height console and its handle after ten seconds, and can reopen", () => {
+  vi.useFakeTimers()
+  const { result } = renderHook(useConsolePresence)
+  act(() => result.current.setOpen(true))
+  act(() => result.current.onResize({ inPixels: 0 }))
+  act(() => vi.advanceTimersByTime(9999))
+  expect(result.current).toMatchObject({ open: true, mounted: true })
+  act(() => vi.advanceTimersByTime(1))
+  expect(result.current).toMatchObject({ open: false, mounted: false, phase: "idle" })
+  act(() => result.current.setOpen(true))
+  expect(result.current).toMatchObject({ open: true, mounted: true })
+})
+
+it("cancels collapse when dragged back up and restarts the full delay on another collapse", () => {
+  vi.useFakeTimers()
+  const { result } = renderHook(useConsolePresence)
+  act(() => result.current.setOpen(true))
+  act(() => result.current.onResize({ inPixels: 0 }))
+  act(() => vi.advanceTimersByTime(9000))
+  act(() => result.current.onResize({ inPixels: 100 }))
+  act(() => vi.advanceTimersByTime(2000))
+  expect(result.current.open).toBe(true)
+  act(() => result.current.onResize({ inPixels: -1 }))
+  act(() => vi.advanceTimersByTime(9000))
+  act(() => result.current.onResize({ inPixels: 0 }))
+  act(() => vi.advanceTimersByTime(1000))
+  expect(result.current.mounted).toBe(false)
+})
+
 it("keeps terminal content mounted through exit and cancels stale exits on rapid reopen", () => {
   vi.useFakeTimers()
   const { result } = renderHook(() => useConsolePresence())

@@ -1,6 +1,6 @@
 import { disposeTerminalSession, TerminalSession } from "@/components/workspace/components/layout-main/terminal-session"
 import { Plus, SquareTerminal, Trash2 } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 
 interface TerminalSessionItem {
   key: number
@@ -12,48 +12,56 @@ interface WorkspaceTerminalPanelState {
   nextKey: number
   sessions: TerminalSessionItem[]
   activeKey: number
+  requestId?: string
   cwds: Record<number, string>
 }
 
 const panelStateCache = new Map<string, WorkspaceTerminalPanelState>()
 
-/** Resolves the starting directory for a new terminal from the current file. */
-function resolveTerminalDirectory(root: string, file?: string): string {
-  if (!file) return root
-  const split = Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\"))
-  return split >= root.length ? file.slice(0, split) : root
-}
+export interface TerminalOpenRequest { id: string; directory: string }
 
-/** Renders the terminal panel component. */
-export function TerminalPanel({ root, file, onClose }: { root: string; file?: string; onClose?: () => void }) {
+/** Cached shells survive panel closing; explicit folder requests create a separate shell. */
+export function TerminalPanel({ root, request, onRequestHandled, onClose }: { root: string; request?: TerminalOpenRequest; onRequestHandled?: () => void; onClose?: () => void }) {
   const cached = panelStateCache.get(root)
-  const targetDir = resolveTerminalDirectory(root, file)
-  const nextKey = useRef(cached?.nextKey ?? 2)
-  const [sessions, setSessions] = useState<TerminalSessionItem[]>(() => cached?.sessions ?? [{ key: 1, index: 1, directory: targetDir }])
+  const targetDir = root
+  const [requestId, setRequestId] = useState(cached ? cached.requestId : request?.id)
+  const [nextKey, setNextKey] = useState(cached?.nextKey ?? 2)
+  const [sessions, setSessions] = useState<TerminalSessionItem[]>(() => cached?.sessions ?? [{ key: 1, index: 1, directory: request?.directory ?? root }])
   const [activeKey, setActiveKey] = useState(() => cached?.activeKey ?? 1)
   const [cwds, setCwds] = useState<Record<number, string>>(() => cached?.cwds ?? {})
   const [error, setError] = useState("")
 
   useEffect(() => {
     panelStateCache.set(root, {
-      nextKey: nextKey.current,
+      nextKey,
+      requestId,
       sessions,
       activeKey,
       cwds
     })
-  }, [root, sessions, activeKey, cwds])
+  }, [root, sessions, activeKey, cwds, requestId, nextKey])
+
+  useEffect(() => {
+    if (request && request.id === requestId) onRequestHandled?.()
+  }, [request, requestId, onRequestHandled])
 
   /** Creates a new terminal session and switches to it. */
-  const handleCreateTerminal = () => {
+  const handleCreateTerminal = (directory = root) => {
     if (sessions.length >= 8) {
       setError("最多同时打开 8 个终端")
       return
     }
     setError("")
-    const key = nextKey.current++
+    const key = nextKey
+    setNextKey(key + 1)
     const nextIndex = sessions.length > 0 ? Math.max(...sessions.map((item) => item.index)) + 1 : 1
-    setSessions((prev) => [...prev, { key, index: nextIndex, directory: targetDir }])
+    setSessions((prev) => [...prev, { key, index: nextIndex, directory }])
     setActiveKey(key)
+  }
+
+  if (request && request.id !== requestId) {
+    setRequestId(request.id)
+    handleCreateTerminal(request.directory)
   }
 
   /** Kills the active terminal session, or closes the panel when the last session is removed. */
@@ -66,7 +74,8 @@ export function TerminalPanel({ root, file, onClose }: { root: string; file?: st
         onClose()
         return
       }
-      const key = nextKey.current++
+      const key = nextKey
+      setNextKey(key + 1)
       setCwds({})
       setSessions([{ key, index: 1, directory: targetDir }])
       setActiveKey(key)
@@ -132,7 +141,7 @@ export function TerminalPanel({ root, file, onClose }: { root: string; file?: st
             type="button"
             aria-label="新建终端"
             title="新建终端 (New Terminal)"
-            onClick={handleCreateTerminal}
+            onClick={() => handleCreateTerminal()}
             className="flex size-6 items-center justify-center rounded text-stone-600 transition-colors hover:bg-stone-200/90 hover:text-stone-900 active:bg-stone-300/70 dark:text-[#adbac7] dark:hover:bg-[#373e47] dark:hover:text-white dark:active:bg-[#444c56]"
           >
             <Plus className="size-3.5" />

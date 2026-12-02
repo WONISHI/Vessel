@@ -22,7 +22,9 @@ export function faviconPixelColor(pixels: Uint8ClampedArray, dark: boolean) {
     const brightest = Math.max(r, g, b)
     const neutral = brightest - Math.min(r, g, b) <= 24
     const black = brightest <= 40
-    if (pixels[offset + 3] < 64 || (dark ? black : neutral && !black)) {
+    // Charcoal logos (for example #24292f) are still near-black on dark surfaces.
+    const darkColor = brightest <= 80
+    if (pixels[offset + 3] < 64 || (dark ? darkColor : neutral && !black)) {
       pixels[offset + 3] = 0
     } else if (!neutral) {
       monochrome = false

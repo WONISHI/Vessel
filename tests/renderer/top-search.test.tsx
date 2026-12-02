@@ -15,6 +15,25 @@ beforeEach(() => {
  vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+it('keeps the resource titlebar label when switching projects', () => {
+ const key = 'resource_current_project'
+ const previous = localStorage.getItem(key)
+ try {
+  localStorage.setItem(key, JSON.stringify({ name: 'Vessel', path: '/project' }))
+  render(<MemoryRouter initialEntries={['/resources']}><TopSearch /></MemoryRouter>)
+  expect(screen.getByText('项目资源库')).toBeTruthy()
+  act(() => {
+   localStorage.setItem(key, JSON.stringify({ name: 'Another project', path: '/another' }))
+   window.dispatchEvent(new Event('vessel:resource-changed'))
+  })
+  expect(screen.getByText('项目资源库')).toBeTruthy()
+  expect(screen.queryByText('Another project')).toBeNull()
+  expect(screen.queryByText('Vessel')).toBeNull()
+ } finally {
+  if (previous === null) localStorage.removeItem(key)
+  else localStorage.setItem(key, previous)
+ }
+})
 it.each(['/debug/performance', '/debug/system', '/debug/storage'])('returns directly to home from %s', (path) => {
  function Location() { return <output data-testid="current-route">{useLocation().pathname}</output> }
  render(<MemoryRouter initialEntries={[path]}><TopSearch /><Location /></MemoryRouter>)

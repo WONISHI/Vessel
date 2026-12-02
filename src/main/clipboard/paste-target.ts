@@ -1,4 +1,6 @@
-import { webContents, type BrowserWindow, type WebContents } from "electron"
+import { systemPreferences, webContents, type BrowserWindow, type WebContents } from "electron"
+import { dirname, join } from "node:path"
+import { pasteToMacApplication } from "./mac-paste"
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 
@@ -37,7 +39,12 @@ export async function pasteToClipboardTarget(target: ClipboardPasteTarget | unde
   }
   if (!/^[1-9]\d*$/.test(target.id)) throw new Error("粘贴目标无效")
   if (process.platform === "darwin") {
-    await execute(helper, ["--paste-to", target.id], { timeout: 5000 })
+    // The visible TCC switch can belong to an older ad-hoc-signed build.
+    // Never request permission on every paste; inspect the running app silently.
+    if (!systemPreferences.isTrustedAccessibilityClient(false)) {
+      throw new Error("当前版本的 Vessel 尚未获得辅助功能权限。若系统设置中的 Vessel 已开启，请先完全退出 Vessel，在系统设置 → 隐私与安全性 → 辅助功能中移除旧的 Vessel，再添加 /Applications/Vessel.app 并开启权限，然后重新启动。内容已复制，可先手动粘贴。")
+    }
+    await pasteToMacApplication(Number(target.id), join(dirname(helper), "vessel-paste.node"))
   } else if (process.platform === "win32") {
     const command = windowsAPI + `$h=[IntPtr]::new(${target.id}); if(-not [ClipboardTarget]::IsWindow($h)){throw '原来的输入窗口已关闭'}; [void][ClipboardTarget]::SetForegroundWindow($h); $ready=$false; for($i=0;$i -lt 20;$i++){Start-Sleep -Milliseconds 25; if([ClipboardTarget]::GetForegroundWindow() -eq $h){$ready=$true; break}}; if(-not $ready){throw '无法恢复原来的输入窗口'}; Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('^v')`
     await execute("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], { timeout: 5000, windowsHide: true })

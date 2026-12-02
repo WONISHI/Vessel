@@ -1,3 +1,4 @@
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import type { CSSProperties } from "react"
 import { siteAccentStyle } from "@/pages/browser/favicon-color"
 import { BrowserContextMenu } from "./browser-page/browser-context-menu"
@@ -53,7 +54,9 @@ export function BrowserPage({ visible = true }: { visible?: boolean }) {
         <div className="browser-toolbar-collapse relative shrink-0" data-collapsed={hideToolbar} aria-hidden={hideToolbar} inert={hideToolbar}>
           <div className="browser-toolbar-collapse-inner">
             <BrowserToolbar b={b} visible={visible} />
-            {b.bookmarksVisible && <BookmarkBar
+            <Collapsible open={b.bookmarksVisible}>
+              <CollapsibleContent className="browser-bookmarks-collapse" aria-hidden={!b.bookmarksVisible} inert={!b.bookmarksVisible}>
+              <BookmarkBar
               items={bookmarks}
               discoverIcons={!b.incognito}
               onIconResolved={b.rememberBookmarkIcon}
@@ -65,11 +68,14 @@ export function BrowserPage({ visible = true }: { visible?: boolean }) {
               layout={bookmarkLayout}
               onLayoutChange={editBookmarkLayout}
               siteColor={tab.faviconColor}
-            />}
+            />
+              </CollapsibleContent>
+            </Collapsible>
           </div>
         </div>
         {deviceMode && (
           <DeviceToolbar
+            siteColor={tab.faviconColor}
             onViewport={setDeviceViewport}
             guest={() => views.current.get(tab.id)}
             tabId={tab.id}

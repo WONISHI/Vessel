@@ -121,7 +121,7 @@ function notify(host: WebContents, id: string) {
   const candidate = candidates.get(id)
   if (candidate && !host.isDestroyed()) host.send("vault:candidate", { id, origin: candidate.entry.origin, username: candidate.entry.username })
 }
-export function attachVaultGuest(guest: WebContents, host: WebContents) {
+export function attachVaultGuest(guest: WebContents, host: WebContents, privateSession = false) {
   guests.set(guest.id, { guest, host })
   guest.once("destroyed", () => { guests.delete(guest.id); for (const [id, c] of candidates) if (c.guest === guest) candidates.delete(id) })
   // Autofill suggestions: usernames only; the password is sent to the page solely after the user clicks a suggestion.
@@ -147,7 +147,7 @@ export function attachVaultGuest(guest: WebContents, host: WebContents) {
       guest.mainFrame.send("vault:fill", { origin: entry.origin, username: entry.username, password: entry.password })
     } catch { /* The page keeps its own form when the vault is unavailable. */ }
   }, true).catch(() => undefined))
-  guest.ipc.on("vault:submit", async (event, value: unknown) => vaultTask(async () => {
+  if (!privateSession) guest.ipc.on("vault:submit", async (event, value: unknown) => vaultTask(async () => {
     if (guests.get(guest.id)?.guest !== guest || event.senderFrame !== guest.mainFrame || !value || typeof value !== "object") return
     const data = value as { username?: unknown; password?: unknown }
     if (typeof data.username !== "string" || typeof data.password !== "string" || !data.password || data.password.length > 4096 || data.username.length > 1024) return

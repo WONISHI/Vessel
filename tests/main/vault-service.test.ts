@@ -77,6 +77,18 @@ it("protects the vault lifecycle, validates IPC and isolates credentials by orig
     mock.fill.mockClear()
     await mock.guestHandlers.get("vault:use")!({ senderFrame: guestFrame }, entry.id)
     expect(mock.fill).toHaveBeenCalledWith("vault:fill", expect.objectContaining({ password: "private-site-secret" }))
+    const privateHandlers = new Map<string, (...args: any[]) => any>()
+    const privateFrame = { send: vi.fn() }
+    const privateGuest = { ...guest, id: 2, mainFrame: privateFrame, ipc: {
+      handle: (name: string, handler: any) => privateHandlers.set(name, handler),
+      on: (name: string, handler: any) => privateHandlers.set(name, handler)
+    } }
+    attachVaultGuest(privateGuest as any, host as any, true)
+    expect(await privateHandlers.get("vault:suggest")!({ senderFrame: privateFrame })).toEqual(suggestions)
+    await privateHandlers.get("vault:use")!({ senderFrame: privateFrame }, entry.id)
+    expect(privateFrame.send).toHaveBeenCalledWith("vault:fill", expect.objectContaining({ username: "private-user", password: "private-site-secret" }))
+    expect(privateHandlers.has("vault:submit")).toBe(false)
+    expect(await privateHandlers.get("vault:suggest")!({ senderFrame: {} })).toEqual([])
     expect(reads).toHaveBeenCalledTimes(0)
     now += 30001
     expect(await suggest()).toEqual(suggestions)

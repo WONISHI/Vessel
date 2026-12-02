@@ -4,75 +4,95 @@ import { Worker } from 'node:worker_threads'
 type JobPayload = { path: string; content: string } | { kind: 'project'; request: ProjectDiagnosticsRequest } | { kind: 'language'; language: ProjectLanguageRequest }
 type Job = { id: number; key: string; payload: JobPayload; bytes: number; complete: (results: WorkerResults) => void; reject: (error: Error) => void }
 type WorkerResults = { diagnostics?: CodeDiagnostic[]; project?: ProjectDiagnosticsResult; language?: ProjectLanguageResult }
-let worker: Worker | undefined
-let sequence = 0
-let active: Job | undefined
-const queue = new Map<string, Job>()
-let idleTimer: ReturnType<typeof setTimeout> | undefined
-let idleReleaseAt: number | undefined
-let lastMemory: { heapUsed: number; sampledAt: number } | undefined
-const IDLE_MS = 60_000
+/** Separate whole-project compilation from interactive language requests. */
+function createDiagnosticsQueue(idleMs: number) {
+  let worker: Worker | undefined
+  let sequence = 0
+  let active: Job | undefined
+  const queue = new Map<string, Job>()
+  let idleTimer: ReturnType<typeof setTimeout> | undefined
+  let idleReleaseAt: number | undefined
+  let lastMemory: { heapUsed: number; sampledAt: number } | undefined
 
-export function getCodeDiagnosticsState() {
-  return { running: !!worker, pending: active ? 1 : 0, queued: queue.size, queuedBytes: [...queue.values()].reduce((size, item) => size + item.bytes, 0), idleReleaseAt, ...lastMemory }
-}
-
-/** Drop the worker's TypeScript heap after inactivity; newer requests recreate it lazily. */
-export function disposeCodeDiagnostics() {
-  clearTimeout(idleTimer); idleTimer = undefined; idleReleaseAt = undefined
-  const previous = worker
-  worker = undefined
-  void previous?.terminate()
-  active?.reject(new Error('代码检查已停止')); active = undefined
-  for (const job of queue.values()) job.reject(new Error('代码检查已停止'))
-  queue.clear(); lastMemory = undefined
-}
-
-function pump() {
-  if (active) return
-  if (!queue.size) {
-    if (worker) {
-      idleReleaseAt = Date.now() + IDLE_MS
-      idleTimer = setTimeout(disposeCodeDiagnostics, IDLE_MS)
-      idleTimer.unref()
-    }
-    return
+  function state() {
+    return { running: !!worker, pending: active ? 1 : 0, queued: queue.size, queuedBytes: [...queue.values()].reduce((size, item) => size + item.bytes, 0), idleReleaseAt, ...lastMemory }
   }
-  clearTimeout(idleTimer); idleTimer = undefined; idleReleaseAt = undefined
-  if (!worker) {
-    const instance = new Worker(join(__dirname, 'code-diagnostics-worker.js'))
-    worker = instance
-    instance.on('message', ({ id, error, memory, ...results }) => {
-      if (worker !== instance || !active || active.id !== id) return
-      const job = active; active = undefined
-      if (memory && Number.isFinite(memory.heapUsed)) lastMemory = { heapUsed: memory.heapUsed, sampledAt: Date.now() }
-      if (error) job.reject(new Error(error)); else job.complete(results)
-      pump()
+
+  /** Drop the worker's TypeScript heap after inactivity; newer requests recreate it lazily. */
+  function dispose() {
+    clearTimeout(idleTimer); idleTimer = undefined; idleReleaseAt = undefined
+    const previous = worker
+    worker = undefined
+    void previous?.terminate()
+    active?.reject(new Error('代码检查已停止')); active = undefined
+    for (const job of queue.values()) job.reject(new Error('代码检查已停止'))
+    queue.clear(); lastMemory = undefined
+  }
+
+  function pump() {
+    if (active) return
+    if (!queue.size) {
+      if (worker) {
+        idleReleaseAt = Date.now() + idleMs
+        idleTimer = setTimeout(dispose, idleMs)
+        idleTimer.unref()
+      }
+      return
+    }
+    clearTimeout(idleTimer); idleTimer = undefined; idleReleaseAt = undefined
+    if (!worker) {
+      const instance = new Worker(join(__dirname, 'code-diagnostics-worker.js'))
+      worker = instance
+      instance.on('message', ({ id, error, memory, ...results }) => {
+        if (worker !== instance || !active || active.id !== id) return
+        const job = active; active = undefined
+        if (memory && Number.isFinite(memory.heapUsed)) lastMemory = { heapUsed: memory.heapUsed, sampledAt: Date.now() }
+        if (error) job.reject(new Error(error)); else job.complete(results)
+        pump()
+      })
+      instance.on('error', () => { if (worker === instance) dispose() })
+      instance.on('exit', () => { if (worker === instance) dispose() })
+      instance.unref()
+    }
+    active = queue.values().next().value!
+    queue.delete(active.key)
+    try { worker.postMessage({ id: active.id, ...active.payload }) } catch { dispose() }
+  }
+
+  function enqueue<T>(key: string, payload: JobPayload, bytes: number, result: (message: WorkerResults) => T | undefined): Promise<T> {
+    return new Promise((resolve, reject) => {
+      queue.get(key)?.reject(new Error('代码检查已被较新的内容替代'))
+      queue.delete(key)
+      queue.set(key, { id: ++sequence, key, payload, bytes, reject, complete(message) {
+        const value = result(message)
+        if (value === undefined) reject(new Error('代码检查未返回结果'))
+        else resolve(value)
+      } })
+      while (queue.size > 8 || state().queuedBytes > 16 * 1024 ** 2) {
+        const old = queue.values().next().value!
+        queue.delete(old.key); old.reject(new Error('代码检查队列繁忙，请重试'))
+      }
+      try { pump() } catch { dispose() }
     })
-    instance.on('error', () => { if (worker === instance) disposeCodeDiagnostics() })
-    instance.on('exit', () => { if (worker === instance) disposeCodeDiagnostics() })
-    instance.unref()
   }
-  active = queue.values().next().value!
-  queue.delete(active.key)
-  try { worker.postMessage({ id: active.id, ...active.payload }) } catch { disposeCodeDiagnostics() }
+  return { enqueue, state, dispose }
 }
-
-function enqueue<T>(key: string, payload: JobPayload, bytes: number, result: (message: WorkerResults) => T | undefined): Promise<T> {
-  return new Promise((resolve, reject) => {
-    queue.get(key)?.reject(new Error('代码检查已被较新的内容替代'))
-    queue.delete(key)
-    queue.set(key, { id: ++sequence, key, payload, bytes, reject, complete(message) {
-      const value = result(message)
-      if (value === undefined) reject(new Error('代码检查未返回结果'))
-      else resolve(value)
-    } })
-    while (queue.size > 8 || getCodeDiagnosticsState().queuedBytes > 16 * 1024 ** 2) {
-      const old = queue.values().next().value!
-      queue.delete(old.key); old.reject(new Error('代码检查队列繁忙，请重试'))
-    }
-    try { pump() } catch { disposeCodeDiagnostics() }
-  })
+const interactive = createDiagnosticsQueue(60_000)
+const background = createDiagnosticsQueue(15_000)
+export function disposeCodeDiagnostics() { interactive.dispose(); background.dispose() }
+export function getCodeDiagnosticsState() {
+  const workers = [interactive.state(), background.state()]
+  const samples = workers.filter(item => item.heapUsed !== undefined)
+  const idle = workers.flatMap(item => item.idleReleaseAt === undefined ? [] : [item.idleReleaseAt])
+  return {
+    running: workers.some(item => item.running),
+    pending: workers.reduce((sum, item) => sum + item.pending, 0),
+    queued: workers.reduce((sum, item) => sum + item.queued, 0),
+    queuedBytes: workers.reduce((sum, item) => sum + item.queuedBytes, 0),
+    idleReleaseAt: idle.length ? Math.min(...idle) : undefined,
+    heapUsed: samples.length ? samples.reduce((sum, item) => sum + item.heapUsed!, 0) : undefined,
+    sampledAt: samples.length ? Math.max(...samples.map(item => item.sampledAt!)) : undefined
+  }
 }
 
 const absolutePath = (path: unknown): path is string => typeof path === 'string' && isAbsolute(path) && !path.includes('\0')
@@ -82,7 +102,7 @@ const sourceText = (content: unknown): content is string => typeof content === '
 /** Coalesce pending versions per file instead of posting every full source into the worker queue. */
 export function getCodeDiagnostics(path: unknown, content: unknown): Promise<CodeDiagnostic[]> {
   if (!absolutePath(path) || !/\.[cm]?[jt]sx?$/i.test(path) || !sourceText(content)) return Promise.reject(new Error('代码检查的文件或内容无效'))
-  return enqueue(path, { path, content }, content.length * 2, message => message.diagnostics)
+  return interactive.enqueue(path, { path, content }, content.length * 2, message => message.diagnostics)
 }
 
 function projectRequest(value: unknown) {
@@ -100,7 +120,7 @@ function projectRequest(value: unknown) {
 
 export async function getProjectDiagnostics(value: unknown): Promise<ProjectDiagnosticsResult> {
   const { payload, bytes } = projectRequest(value)
-  return enqueue(`project:${payload.root}\0${payload.path ?? ''}`, { kind: 'project', request: payload }, bytes, message => message.project)
+  return (payload.path ? interactive : background).enqueue(`project:${payload.root}\0${payload.path ?? ''}`, { kind: 'project', request: payload }, bytes, message => message.project)
 }
 
 const nonnegativeInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
@@ -130,5 +150,5 @@ export async function getProjectLanguage(value: unknown): Promise<ProjectLanguag
       break
     default: throw new Error('未知的项目语言请求')
   }
-  return enqueue(`language:${payload.root}\0${payload.path}\0${language.kind}`, { kind: 'language', language }, bytes, message => message.language)
+  return interactive.enqueue(`language:${payload.root}\0${payload.path}\0${language.kind}`, { kind: 'language', language }, bytes, message => message.language)
 }

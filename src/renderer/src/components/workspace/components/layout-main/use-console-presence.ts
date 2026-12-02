@@ -6,7 +6,8 @@ export function useConsolePresence() {
   const current = useRef(false)
   const layoutRef = useRef<HTMLDivElement | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const collapsedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => { clearTimeout(timer.current); clearTimeout(collapsedTimer.current) }, [])
   const finish = useCallback(() => {
     clearTimeout(timer.current)
     setState({ open: current.current, mounted: current.current, phase: "idle" })
@@ -19,6 +20,8 @@ export function useConsolePresence() {
     if (open === current.current) return
     current.current = open
     clearTimeout(timer.current)
+    clearTimeout(collapsedTimer.current)
+    collapsedTimer.current = undefined
     if (!open) {
       const panel = layoutRef.current?.querySelector<HTMLElement>(":scope > #terminal")
       if (panel) layoutRef.current?.style.setProperty("--console-content-height", `${panel.getBoundingClientRect().height}px`)
@@ -29,5 +32,19 @@ export function useConsolePresence() {
     // for hidden layouts, cancelled transitions, or missing transition events.
     if (!reduce) timer.current = setTimeout(finish, open ? 400 : 340)
   }, [finish])
-  return { ...state, setOpen, layoutRef, onTransitionEnd }
+  const onResize = useCallback((size: { inPixels: number }) => {
+    if (!current.current || size.inPixels > 0) {
+      clearTimeout(collapsedTimer.current)
+      collapsedTimer.current = undefined
+    } else if (!collapsedTimer.current) {
+      collapsedTimer.current = setTimeout(() => {
+        // No exit animation is needed when the panel is already invisible.
+        current.current = false
+        clearTimeout(timer.current)
+        collapsedTimer.current = undefined
+        setState({ open: false, mounted: false, phase: "idle" })
+      }, 10_000)
+    }
+  }, [])
+  return { ...state, setOpen, layoutRef, onTransitionEnd, onResize }
 }
