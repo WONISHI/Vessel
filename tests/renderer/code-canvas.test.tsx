@@ -2,9 +2,11 @@ import { act, fireEvent, render, screen, waitFor, cleanup } from "@testing-libra
 import { afterEach, expect, it, vi } from "vitest"
 vi.mock("@/components/core/canvas/variants/code/monaco", () => ({ monaco: { Uri: { file: (path: string) => ({ toString: () => path }) } } }))
 vi.mock("@monaco-editor/react", () => ({
-  default: ({ value, onChange, options }: { value: string; onChange: (value: string) => void; options: { fontSize: number; fontFamily: string } }) => (
+  default: ({ value, onChange, options, theme }: { value: string; onChange: (value: string) => void; theme: string; options: { fontSize: number; fontFamily: string; theme?: string } }) => (
     <textarea
       aria-label="code"
+      data-editor-theme={theme}
+      data-options-theme={options.theme}
       style={{ fontSize: options.fontSize, fontFamily: options.fontFamily }}
       value={value}
       onChange={(event) => onChange(event.target.value)}
@@ -14,7 +16,28 @@ vi.mock("@monaco-editor/react", () => ({
 import { setEditorAppearance } from "@/features/editor-appearance/state"
 import CodeCanvas from "@/components/core/canvas/variants/code/index"
 import { codeLanguage } from "@/components/core/canvas/variants/code/language"
-afterEach(() => { cleanup(); setEditorAppearance({}) })
+afterEach(() => { cleanup(); setEditorAppearance({}); document.documentElement.classList.remove("dark") })
+it("keeps the resolved GitHub theme when opening another project or updating a retained editor", async () => {
+  document.documentElement.classList.add("dark")
+  setEditorAppearance({ editorTheme: "vessel-github" })
+  window.electronAPI = { readContent: vi.fn().mockResolvedValue("const theme = true\n"), saveContent: vi.fn().mockResolvedValue(undefined) } as any
+  const projects = (second: boolean) => <>
+    <div hidden={second}><CodeCanvas activeFilePath="/theme-first/index.ts" workspacePath="/theme-first" /></div>
+    {second && <CodeCanvas activeFilePath="/theme-second/index.ts" workspacePath="/theme-second" />}
+  </>
+  const view = render(projects(false))
+  await screen.findByRole("textbox", { name: "code" })
+  view.rerender(projects(true))
+  const editor = await screen.findByRole("textbox", { name: "code" })
+  expect(editor.getAttribute("data-editor-theme")).toBe("vessel-github-dimmed")
+  expect(editor.hasAttribute("data-options-theme")).toBe(false)
+  fireEvent.change(editor, { target: { value: "const theme = false\n" } })
+  expect(editor.hasAttribute("data-options-theme")).toBe(false)
+  view.rerender(projects(false))
+  const retained = await screen.findByRole("textbox", { name: "code" })
+  expect(retained.getAttribute("data-editor-theme")).toBe("vessel-github-dimmed")
+  expect(retained.hasAttribute("data-options-theme")).toBe(false)
+})
 it("loads exact source and saves edits to the selected file", async () => {
   const save = vi.fn().mockResolvedValue(undefined)
   window.electronAPI = { readContent: vi.fn().mockResolvedValue("const x = 1\n"), saveContent: save } as unknown as Window["electronAPI"]

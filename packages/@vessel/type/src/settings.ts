@@ -57,7 +57,7 @@ export interface AppSettings {
   fontSize: number
   accent: string
   markdownBackground?: "default" | "dots"
-  editorTheme?: "system" | "light" | "vs-dark" | "vessel-dark" | "vessel-github-light" | "vessel-github-dark" | "vessel-github" | "vessel-nord" | "vessel-nord-light" | "hc-black"
+  editorTheme?: "system" | "light" | "vs-dark" | "vessel-dark" | "vessel-github-light" | "vessel-github-dark" | "vessel-github-dimmed" | "vessel-github" | "vessel-nord" | "vessel-nord-light" | "hc-black"
   editorFont?: string
   editorFontSize?: number
   backup: {

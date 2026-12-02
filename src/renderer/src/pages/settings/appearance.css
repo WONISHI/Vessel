@@ -624,6 +624,34 @@ html.dark [data-sonner-toast][data-type="error"] :is([data-button], [data-close-
   color: var(--vs-text-inverse) !important;
 }
 
+/* Normal notifications also need dark description, cancel and close-button colors. */
+html.dark [data-sonner-toast][data-styled="true"]:not([data-type="error"]) [data-description] {
+  color: var(--vs-text-muted) !important;
+}
+html.dark [data-sonner-toast][data-styled="true"]:not([data-type="error"]) [data-cancel] {
+  background: #373e47 !important;
+  color: var(--vs-text) !important;
+  border: 1px solid var(--vs-border);
+}
+html.dark [data-sonner-toast][data-styled="true"]:not([data-type="error"]) [data-cancel]:hover {
+  background: #444c56 !important;
+  color: var(--vs-text-inverse) !important;
+}
+html.dark [data-sonner-toast][data-styled="true"]:not([data-type="error"]) [data-close-button] {
+  background: var(--vs-bg-elevated) !important;
+  color: var(--vs-text) !important;
+  border-color: var(--vs-border) !important;
+}
+html.dark [data-sonner-toast][data-styled="true"]:not([data-type="error"]) [data-close-button]:hover {
+  background: #373e47 !important;
+  color: var(--vs-text-inverse) !important;
+}
+html.dark [data-sonner-toast][data-styled="true"] [data-button]:focus-visible,
+html.dark [data-sonner-toast][data-styled="true"] [data-close-button]:focus-visible {
+  outline: 2px solid var(--vs-accent-text);
+  outline-offset: 2px;
+}
+
 /* Wide error logs with a six-line preview and Radix scrolling after expansion. */
 [data-sonner-toast].vessel-error-toast {
   width: min(640px, calc(100vw - 48px)) !important;

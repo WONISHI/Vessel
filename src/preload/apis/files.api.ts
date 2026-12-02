@@ -5,6 +5,8 @@ import { ipcRenderer } from "electron"
 
 /** 向渲染进程提供受控的文件 IPC 接口，不暴露 Node 文件系统对象。 */
 export const filesAPI = {
+  generatePicsumImage: (options: import("../../shared/picsum").PicsumSpec): Promise<import("../../shared/picsum").PicsumImage> => ipcRenderer.invoke("image:picsum", options),
+  exportPicsumImages: (images: import("../../shared/picsum").PicsumImage[]): Promise<string | null> => ipcRenderer.invoke("image:picsum-export", images),
   startJsonShare: (content: string, document?: string): Promise<JsonShareInfo> => ipcRenderer.invoke("json-share:start", content, document),
   getJsonShare: (document?: string): Promise<JsonShareInfo | null> => ipcRenderer.invoke("json-share:status", document),
   stopJsonShare: (document?: string): Promise<void> => ipcRenderer.invoke("json-share:stop", document),

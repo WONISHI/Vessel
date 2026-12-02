@@ -111,6 +111,8 @@ interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAP
   shareFilesToWechat: (root: string, paths: string[]) => Promise<{ opened: boolean }>
   getSystemInfo: () => Promise<import("@vessel/type").SystemInfo>
   searchContent(options: import("@vessel/type").ContentSearchOptions): Promise<import("@vessel/type").ContentSearchResult>
+  generatePicsumImage(options: import("../../shared/picsum").PicsumSpec): Promise<import("../../shared/picsum").PicsumImage>
+  exportPicsumImages(images: import("../../shared/picsum").PicsumImage[]): Promise<string | null>
   cancelContentSearch(): void
   onContentSearchProgress(callback: (progress: import("@vessel/type").ContentSearchProgress) => void): () => void
   pickSearchFolder(): Promise<string | null>

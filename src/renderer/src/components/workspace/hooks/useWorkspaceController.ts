@@ -1,3 +1,4 @@
+import { gitGraphTabRoot } from "../../../../../shared/git-graph-tab"
 import type { FilePickerRequest } from "@/components/workspace-file-picker/types"
 import { useDirectoryWatch, useFileChanges } from "@/components/workspace/hooks/file-changes"
 import { useWorkspaceSessionPersistence } from "@/components/workspace/hooks/use-workspace-session-persistence"
@@ -72,7 +73,7 @@ export function useWorkspaceController(workspace: WorkspaceData, initialFile?: s
         if (recovered) {
           files = files.flatMap((file) => {
             const path = recovered[file.path]
-            return path ? [{ ...file, path, name: path.split(/[\\/]/).pop() || file.name }] : []
+            return path ? [{ ...file, path, name: gitGraphTabRoot(path) ? "Git Graph" : path.split(/[\\/]/).pop() || file.name }] : []
           }).filter((file, index, all) => all.findIndex((item) => item.path === file.path) === index)
         }
 

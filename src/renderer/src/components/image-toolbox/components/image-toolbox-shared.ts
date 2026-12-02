@@ -1,7 +1,7 @@
 export type { Shape } from "@vessel/type/image-annotation"
 export { formatBytes, formatDate } from "@vessel/utils/format/display"
 export { arrowHead, drawShape } from "@vessel/utils/image/annotations"
-import { Brush, Circle, Crop, Expand, Layers, Minimize2, MoveUpRight, Palette, Pencil, RotateCw, ScanLine, Shield, Sparkles, Square, Type } from "lucide-react"
+import { ImagePlus, Brush, Circle, Crop, Expand, Layers, Minimize2, MoveUpRight, Palette, Pencil, RotateCw, ScanLine, Shield, Sparkles, Square, Type } from "lucide-react"
 import { toast } from "sonner"
 
 export const annotateTools = [
@@ -39,6 +39,7 @@ export const groups = [
       { id: "composite", title: "合成", icon: Layers }
     ]
   },
+  { label: "图片生成", tools: [{ id: "generate", title: "生成图片", icon: ImagePlus }] },
   { label: "文字识别", tools: [{ id: "ocr", title: "OCR 识别", icon: ScanLine }] }
 ]
 export const allTools = groups.flatMap((g) => g.tools)

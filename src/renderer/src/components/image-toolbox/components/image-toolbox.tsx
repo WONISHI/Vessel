@@ -1,3 +1,4 @@
+import { PicsumGenerator } from "./picsum-generator"
 import { StatusBar } from "@/components/ui/status-bar"
 import { Action } from "@/components/image-toolbox/components/action"
 import { copy, formatBytes } from "@/components/image-toolbox/components/image-toolbox-shared"
@@ -46,8 +47,11 @@ export function ImageToolbox({ initialImage, initialTool = "ocr", embedded = fal
         {nav && (
           <ImageToolNav m={m} />
         )}
-        <ImagePreview m={m} />
-        {settings && (
+        <div hidden={tool !== "generate"} className={tool === "generate" ? "picsum-host" : "hidden"}>
+          <PicsumGenerator onUse={async file => { await readFile(file, false); m.setTool("resize") }} />
+        </div>
+        {tool !== "generate" && <ImagePreview m={m} />}
+        {settings && tool !== "generate" && (
           <aside className="image-settings">
             <div className="image-settings-heading">
               <span>

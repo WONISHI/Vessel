@@ -51,7 +51,7 @@ export function runDataOperation<T>(databases: string[], action: () => T | Promi
   const selected = backend
   const operation = selected ? selected.run(databases.filter(name => !LOCAL_ONLY_DATABASES.includes(name)), action, options) : Promise.resolve().then(action)
   pending.add(operation)
-  void operation.finally(() => pending.delete(operation)).catch(() => {})
+  void operation.finally(() => pending.delete(operation)).catch(() => { })
   return operation
 }
 
@@ -62,7 +62,7 @@ export function readDataState<T>(key: string, local: () => T | Promise<T>): Prom
   if (context.getStore() || !backend?.readState) return runDataOperation(['vessel.db'], local)
   const operation = backend.readState(key) as Promise<T>
   pending.add(operation)
-  void operation.finally(() => pending.delete(operation)).catch(() => {})
+  void operation.finally(() => pending.delete(operation)).catch(() => { })
   return operation
 }
 /** Direct remote setting writes still join the domain drain barrier. */
@@ -72,7 +72,7 @@ export function writeDataState(key: string, value: unknown, local: () => void | 
   if (context.getStore() || !backend?.writeState) return runDataOperation(['vessel.db'], local)
   const operation = backend.writeState(key, value)
   pending.add(operation)
-  void operation.finally(() => pending.delete(operation)).catch(() => {})
+  void operation.finally(() => pending.delete(operation)).catch(() => { })
   return operation
 }
 
@@ -83,7 +83,7 @@ export function readDomainBookmarks(local: () => BrowserBookmark[]) {
   if (context.getStore() || !backend?.readBookmarks) return runDataOperation(['browser-history.sqlite'], local)
   const operation = backend.readBookmarks()
   pending.add(operation)
-  void operation.finally(() => pending.delete(operation)).catch(() => {})
+  void operation.finally(() => pending.delete(operation)).catch(() => { })
   return operation
 }
 
@@ -100,7 +100,7 @@ export async function switchDataDomain(next?: RemoteDataBackend) {
 }
 
 /** Fire-and-forget prefetch of the active remote backend; a failure only means the first reads are not pre-cached. */
-export function warmDataDomain() { void backend?.warm?.().catch(() => {}) }
+export function warmDataDomain() { void backend?.warm?.().catch(() => { }) }
 
 let revision = 0
 let held = false
@@ -114,7 +114,7 @@ export function dataDomainUnavailable() { return switching || held }
 export function localDatabaseLifecycle<T>(action: () => T): T { return context.run(connections, action) }
 
 export function drainDataOperations(): Promise<void> | null {
-  return pending.size ? Promise.all([...pending]).then(() => {}) : null
+  return pending.size ? Promise.all([...pending]).then(() => { }) : null
 }
 
 /** Bind long-running network work to its original domain without holding a database transaction. */

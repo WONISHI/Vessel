@@ -1,3 +1,4 @@
+import { gitGraphTabRoot } from "../../../../../../shared/git-graph-tab"
 import "./console-motion.css"
 import { useConsolePresence } from "./use-console-presence"
 import { WorkspaceVisible } from "./document-cache"
@@ -27,7 +28,7 @@ import { useWorkspace } from "@/components/workspace/hooks/useWorkspace"
 import { cn } from "@/lib/utils"
 import { RouterView } from "@vessel/react-router/components"
 import { localFileURL, matchesShortcut } from "@vessel/utils"
-import { AlertCircle, ArrowLeftRight, ChevronLeft, ChevronRight, Columns2, Copy, FileDown, File, FolderOpen, Globe, Home, LayoutTemplate, List, MoreHorizontal, Pin, SquareTerminal, X } from "lucide-react"
+import { AlertCircle, ArrowLeftRight, ChevronLeft, ChevronRight, Columns2, Copy, FileDown, File, FolderOpen, Globe, GitBranch, Home, LayoutTemplate, List, MoreHorizontal, Pin, SquareTerminal, X } from "lucide-react"
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useLocation } from "react-router-dom"
 import { toast } from "sonner"
@@ -287,9 +288,10 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
                 const active = !home && !graphPage && activeTabId === id
                 const splitName = files.find((item) => item.path === split?.secondary)?.name ?? ""
                 const normRoot = workspace.path.replace(/\\/g, "/").replace(/\/+$/, "")
+                const graphTab = Boolean(gitGraphTabRoot(file.path))
                 const normPath = file.path.replace(/\\/g, "/")
                 const rootName = normRoot.split("/").filter(Boolean).pop() || workspace.name || ""
-                const tabTitle = normRoot && normPath.startsWith(normRoot + "/") ? `${rootName ? `${rootName}/` : ""}${normPath.slice(normRoot.length + 1)}` : file.path
+                const tabTitle = graphTab ? `Git Graph · ${rootName}` : normRoot && normPath.startsWith(normRoot + "/") ? `${rootName ? `${rootName}/` : ""}${normPath.slice(normRoot.length + 1)}` : file.path
                 return (
                   <ContextMenu key={id}>
                     <ContextMenuTrigger asChild>
@@ -313,7 +315,7 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
                         >
                           {pinned.includes(file.path) ? (
                             <Pin className="!size-[15px] text-[#646a73]" />
-                          ) : <FileThemeIcon name={file.path} className="!size-[15px] shrink-0 object-contain" fallback={/\.(excalidraw(\.md)?|canvas)$/i.test(file.name) ? <LayoutTemplate className={cn("!size-[15px]", active ? "text-amber-600" : "text-amber-500")} /> : <File className={cn("!size-[15px]", active ? "text-[#646a73]" : "text-[#8f959e]")} />} />}
+                          ) : graphTab ? <GitBranch className="!size-[15px] shrink-0 text-green-600" /> : <FileThemeIcon name={file.path} className="!size-[15px] shrink-0 object-contain" fallback={/\.(excalidraw(\.md)?|canvas)$/i.test(file.name) ? <LayoutTemplate className={cn("!size-[15px]", active ? "text-amber-600" : "text-amber-500")} /> : <File className={cn("!size-[15px]", active ? "text-[#646a73]" : "text-[#8f959e]")} />} />}
 
                           <span className="truncate">{file.name}</span>
                           {split && <>
@@ -352,7 +354,7 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
                         <Copy />
                         复制文件名
                       </ContextMenuItem>
-                      <ContextMenuItem onSelect={() => {
+                      <ContextMenuItem disabled={graphTab} onSelect={() => {
                         void window.electronAPI.revealWorkspaceFile(workspace.path, file.path).catch((error) => toast.error(String(error)))
                       }}>
                         <FolderOpen />
@@ -367,7 +369,7 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
                           导出 PDF…
                         </ContextMenuItem>
                       )}
-                      <ContextMenuItem onSelect={() => {
+                      <ContextMenuItem disabled={graphTab} onSelect={() => {
                         try {
                           addTransitFile(workspace.path, file.path, file.name)
                         } catch (error) {
@@ -377,11 +379,11 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
                         <Pin />
                         加入中转站
                       </ContextMenuItem>
-                      <ContextMenuItem onSelect={() => copyPath(file.path, false)}>
+                      <ContextMenuItem disabled={graphTab} onSelect={() => copyPath(file.path, false)}>
                         <Copy />
                         复制路径
                       </ContextMenuItem>
-                      <ContextMenuItem onSelect={() => copyPath(file.path, true)}>
+                      <ContextMenuItem disabled={graphTab} onSelect={() => copyPath(file.path, true)}>
                         <Copy />
                         复制绝对路径
                       </ContextMenuItem>
@@ -430,7 +432,7 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
               下一个标签页 <kbd className="ml-2 rounded border px-1 text-[10px]">Ctrl+R</kbd>
             </TooltipContent>
           </Tooltip>
-          {!home && !graphPage && activeFilePath && (
+          {!home && !graphPage && activeFilePath && !gitGraphTabRoot(activeFilePath) && (
             <FileSearch
               key={activeFilePath}
               routeKey={`${location.key}:${workspaceVisible}`}

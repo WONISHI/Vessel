@@ -373,7 +373,10 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
             overviewRulerLanes: 0,
             hideCursorInOverviewRuler: true,
             minimap: { enabled: false },
-            ...editorAppearance,
+            // Pass only typography here. options.theme would override the resolved
+            // theme prop with settings IDs such as "system" or "vessel-github".
+            fontFamily: editorAppearance.fontFamily,
+            fontSize: editorAppearance.fontSize,
             scrollBeyondLastLine: false,
             tabSize: 2,
             renderWhitespace: "selection"

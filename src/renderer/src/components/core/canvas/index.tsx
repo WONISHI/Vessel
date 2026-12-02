@@ -1,4 +1,5 @@
 import { codeLanguage } from "@/components/core/canvas/variants/code/language"
+import { gitGraphTabRoot } from "../../../../../shared/git-graph-tab"
 import MediaCanvas from "@/components/core/canvas/variants/media/index"
 import { EditorLoading } from "@/components/ui/editor-loading"
 import { lazyWithRetry } from "@/lib/lazy-retry"
@@ -11,6 +12,7 @@ const OfficeCanvas = lazyWithRetry(() => import("@/components/core/canvas/varian
 const CodeCanvas = lazyWithRetry(() => import("@/components/core/canvas/variants/code/index"))
 const ExcalidrawCanvas = lazyWithRetry(() => import("@/components/core/canvas/variants/excalidraw/index"))
 const PdfCanvas = lazyWithRetry(() => import("@/components/core/canvas/variants/pdf"))
+const GitGraphCanvas = lazyWithRetry(() => import("@/pages/git/components/git-graph-canvas"))
 
 interface EditorTabsProps {
   fileType: string | undefined
@@ -24,6 +26,8 @@ interface EditorTabsProps {
 /** Renders the editor canvas component. */
 const EditorCanvas = ({ fileType: rawFileType, activeFilePath, workspacePath, revealPosition, highlightKeyword, revealLine }: EditorTabsProps) => {
   const fileType = rawFileType?.toLowerCase()
+  const graphRoot = gitGraphTabRoot(activeFilePath)
+  if (graphRoot && graphRoot === workspacePath) return <Suspense fallback={<EditorLoading />}><GitGraphCanvas key={graphRoot} root={graphRoot} /></Suspense>
   const lowerPath = activeFilePath.toLowerCase()
   const packageExtensions = ["dmg", "pkg", "mpkg", "exe", "msi", "msix", "appx", "deb", "rpm", "appimage", "zip", "7z", "rar", "tar", "gz", "bz2", "xz", "tgz", "iso", "blockmap"]
   if (packageExtensions.some(extension => fileType === extension || lowerPath.endsWith(`.${extension}`))) {

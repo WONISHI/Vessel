@@ -7,6 +7,7 @@ import HtmlWorker from "monaco-editor/esm/vs/language/html/html.worker?worker"
 import JsonWorker from "monaco-editor/esm/vs/language/json/json.worker?worker"
 import TsWorker from "monaco-editor/esm/vs/language/typescript/ts.worker?worker"
 import { registerVueHighlighting } from "./vue-highlighting"
+import { registerVueFormatting } from "./vue-formatting"
 import { registerJsonHighlighting } from "./json-highlighting"
 self.MonacoEnvironment = {
   /** Returns worker. */
@@ -24,5 +25,6 @@ for (const defaults of [monaco.typescript.typescriptDefaults, monaco.typescript.
 }
 registerJsonHighlighting(monaco)
 registerVueHighlighting(monaco)
+registerVueFormatting(monaco)
 loader.config({ monaco })
 export { monaco }

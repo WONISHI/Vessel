@@ -1,10 +1,11 @@
 import type { editor } from "monaco-editor"
 import light from "./light-default.json"
 import dark from "./dark-default.json"
+import dimmed from "./dark-dimmed.json"
 
 /** TextMate scopes and Monaco's Monarch tokens differ; preserve official colors at that boundary. */
-export function githubMonacoTheme(isDark: boolean): editor.IStandaloneThemeData {
-  const source = isDark ? dark : light
+export function githubMonacoTheme(isDark: boolean, variant: "default" | "dimmed" = "default"): editor.IStandaloneThemeData {
+  const source = isDark ? variant === "dimmed" ? dimmed : dark : light
   const color = (scope: string) => {
     let foreground = source.colors["editor.foreground"]
     for (const rule of source.tokenColors) {

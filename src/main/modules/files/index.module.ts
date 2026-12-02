@@ -1,3 +1,4 @@
+import { generatePicsumImage, exportPicsumImages } from "./picsum"
 import { registerJsonSharing } from "@main/sharing/json-sharing"
 import { readWorkspaceGraph, cancelWorkspaceGraph, disposeWorkspaceGraphs, watchGraphOwner } from "@main/workspace/graph-service"
 import { canOpenInDefaultBrowser } from "../../../shared/browser-preview"
@@ -181,6 +182,8 @@ export class FilesModule extends BaseModule {
       return `data:image/png;base64,${data.toString("base64")}`
     })
     ipcMain.handle("file:share-wechat", (_event, root: string, paths: string[]) => shareFilesToWechat(root, paths))
+    ipcMain.handle("image:picsum", (_event, options) => generatePicsumImage(options))
+    ipcMain.handle("image:picsum-export", (event, images) => exportPicsumImages(event.sender, images))
     ipcMain.handle("image:copy", (_event, source) => copyImage(source))
     ipcMain.handle("image:readFile", (_event, root, path) => readImageFile(root, path))
     ipcMain.handle("attachments:moveImage", async (_event, root: string, path: string) => {
@@ -281,6 +284,8 @@ export class FilesModule extends BaseModule {
     ipcMain.removeHandler("workspace:revealFile")
     ipcMain.removeHandler("obsidian:readWikiLink")
     ipcMain.removeHandler("file:share-wechat")
+    ipcMain.removeHandler("image:picsum")
+    ipcMain.removeHandler("image:picsum-export")
     ipcMain.removeHandler("image:copy")
     ipcMain.removeHandler("image:readFile")
     ipcMain.removeHandler("obsidian:readImage")

@@ -1,5 +1,6 @@
 import * as React from "react"
 import { ToastErrorDetails } from "@/components/ui/toast-error-details"
+import { useDarkAppearance } from "@/hooks/use-dark-appearance"
 import { ToastDescription } from "@/components/ui/toast-description"
 import { Toaster as Sonner, toast as sonnerToast } from "sonner"
 
@@ -48,6 +49,7 @@ const toast: typeof sonnerToast = Object.assign((message: any, data?: any) => so
 
 /** Renders the toaster component. */
 const Toaster = ({ ...props }: ToasterProps) => {
+  const dark = useDarkAppearance()
   return (
     <div
       onPointerDownCapture={(e) => {
@@ -59,6 +61,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
     >
       <Sonner
+        theme={dark ? "dark" : "light"}
         className="toaster group"
         position="bottom-right"
         toastOptions={{

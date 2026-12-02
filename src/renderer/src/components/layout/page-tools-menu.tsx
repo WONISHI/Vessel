@@ -1,7 +1,8 @@
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { gitGraphTabPath } from "../../../../shared/git-graph-tab"
 import { useOpenedResourceProjects } from "@/pages/resources/opened-projects"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { Check, CircleQuestionMark, History, ExternalLink, FolderOpen, Maximize, Minimize, PanelLeftClose, PanelLeftOpen, PanelTopClose, PanelTopOpen, RefreshCcw, Search, SquareTerminal } from "lucide-react"
+import { Check, CircleQuestionMark, History, ExternalLink, FolderOpen, GitBranch, Maximize, Minimize, PanelLeftClose, PanelLeftOpen, PanelTopClose, PanelTopOpen, RefreshCcw, Search, SquareTerminal } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { useWorkspaceSync } from "./use-workspace-sync"
@@ -116,6 +117,12 @@ export function PageToolsMenu({ browser }: { browser: boolean }) {
         <DropdownMenuItem className={itemClass} onSelect={() => window.dispatchEvent(new Event("vessel:toggle-workspace-console"))}><SquareTerminal />{consoleOpen ? "关闭控制台" : "打开控制台"}</DropdownMenuItem>
         {(workspace || resources) && <DropdownMenuItem className={itemClass} onSelect={() => sidebarAction.current?.(!sidebarOpen)}>{sidebarOpen ? <PanelLeftClose /> : <PanelLeftOpen />}{sidebarOpen ? "关闭侧边栏" : "打开侧边栏"}</DropdownMenuItem>}
         {(workspace || resources) && <DropdownMenuItem className={itemClass} disabled={!editorRoot || openingEditor} onSelect={() => { void openInEditor() }}><ExternalLink />{openingEditor ? "正在打开…" : "在编辑器中打开"}</DropdownMenuItem>}
+        {(workspace || resources) && <DropdownMenuItem className={itemClass} disabled={!editorRoot} onSelect={() => {
+          const provide: FilePickerRequest = Object.assign((value: FilePickerWorkspace) => {
+            if (value.root === editorRoot) value.openFile({ path: gitGraphTabPath(value.root), name: "Git Graph", type: "file" })
+          }, { scope: resources ? "resources" as const : "workspace" as const })
+          window.dispatchEvent(new CustomEvent("vessel:request-workspace-files", { detail: provide }))
+        }}><GitBranch />Git Graph</DropdownMenuItem>}
         {workspace && <DropdownMenuItem className={itemClass} disabled={!sync.enabled || sync.running} onSelect={() => { void sync.sync() }}><RefreshCcw className={sync.running ? "animate-spin" : ""} />{sync.running ? "正在同步…" : "同步"}</DropdownMenuItem>}
         {resources && <DropdownMenuSub>
           <DropdownMenuSubTrigger className={itemClass} disabled={opening}><FolderOpen />切换项目</DropdownMenuSubTrigger>

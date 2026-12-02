@@ -63,11 +63,11 @@ export function FilePreview({ item, onLoaded, imageDetailsHidden, onImageDetails
     )
   if (file.kind === "image") return <TransitImageViewer src={file.content} name={item.title} detailsHidden={imageDetailsHidden} onDetailsHiddenChange={onImageDetailsHiddenChange} />
   return (
-    <div className="transit-file-canvas min-h-0 flex-1">
+    <div className="transit-file-canvas relative min-h-0 min-w-0 flex-1 overflow-hidden" style={{ flexBasis: 0 }}>
       <Editor
-        wrapperProps={{ style: { position: "absolute", inset: 0, width: "100%", height: "100%" } }}
-          theme={editorTheme}
-          beforeMount={registerMonacoTheme}
+        wrapperProps={{ style: { position: "absolute", inset: 0, display: "flex", width: "100%", height: "100%" } }}
+        theme={editorTheme}
+        beforeMount={registerMonacoTheme}
         height="100%"
         language={codeLanguage(item.content) || "plaintext"}
         value={file.content}

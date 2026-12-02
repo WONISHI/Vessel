@@ -13,7 +13,7 @@ export function ImageToolboxHeader({ m }: { m: ImageToolboxModel }) {
         </span>
         <div>
           <h1>图片工具箱</h1>
-          <p>缩放 · 裁剪 · 旋转 · 压缩 · 转换 · 水印 · 取色 · 锐化 · 合成 · OCR</p>
+          <p>生成 · 缩放 · 裁剪 · 旋转 · 压缩 · 转换 · 水印 · 取色 · 锐化 · 合成 · OCR</p>
         </div>
         <div className="image-header-actions">
           <button

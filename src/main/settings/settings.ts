@@ -110,7 +110,7 @@ function validate(value: AppSettings): AppSettings {
   const markdownBackground = value.markdownBackground ?? "default"
   if (!["default", "dots"].includes(markdownBackground)) throw new Error("Markdown 背景无效")
   const editorTheme = value.editorTheme ?? "system"
-  if (!["system", "light", "vs-dark", "vessel-dark", "vessel-github-light", "vessel-github-dark", "vessel-github", "vessel-nord", "vessel-nord-light", "hc-black"].includes(editorTheme)) throw new Error("代码编辑器主题无效")
+  if (!["system", "light", "vs-dark", "vessel-dark", "vessel-github-light", "vessel-github-dark", "vessel-github-dimmed", "vessel-github", "vessel-nord", "vessel-nord-light", "hc-black"].includes(editorTheme)) throw new Error("代码编辑器主题无效")
   const editorFont = value.editorFont ?? defaultSettings.editorFont!
   const editorFontSize = value.editorFontSize ?? defaultSettings.editorFontSize!
   if (!["Menlo", "Monaco", "Consolas", "SF Mono", "JetBrains Mono", "Fira Code", "Cascadia Code", "monospace"].includes(editorFont)) throw new Error("编辑器字体无效")

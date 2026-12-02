@@ -3,6 +3,15 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { restoreWorkspaceTabs } from "@main/files/restore-tabs"
+import { gitGraphTabPath } from "../../src/shared/git-graph-tab"
+it("restores the current project's virtual graph tab without looking for a disk file", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vessel-graph-restore-"))
+  try {
+    const graph = gitGraphTabPath(root)
+    const other = gitGraphTabPath("/other-project")
+    expect(await restoreWorkspaceTabs(root, [graph, other])).toEqual({ [graph]: graph })
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
 it("recovers uniquely moved notes, keeps existing files and refuses ambiguous matches", async () => {
   const root = await mkdtemp(join(tmpdir(), "vessel-restore-"))
   try {

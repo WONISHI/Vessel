@@ -25,6 +25,22 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.unstubAllGlobals() })
 const openMenu = () => fireEvent.keyDown(screen.getByRole("button", { name: "页面工具" }), { key: "Enter" })
+it.each([["/resources/file", "resources"], ["/editor/file", "workspace"]])("opens the current project's Git Graph tab from %s", async (path, scope) => {
+  const openFile = vi.fn()
+  const listener = (event: Event) => {
+    const request = (event as CustomEvent).detail
+    expect(request.scope).toBe(scope)
+    request({ root: "/project", files: [], openFile })
+  }
+  window.addEventListener("vessel:request-workspace-files", listener)
+  try {
+    mount(path)
+    openMenu()
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Git Graph" }))
+    expect(openFile).toHaveBeenCalledWith({ name: "Git Graph", path: "vessel-git-graph:%2Fproject", type: "file" })
+    expect(screen.getByLabelText("当前路由").textContent).toBe(path)
+  } finally { window.removeEventListener("vessel:request-workspace-files", listener) }
+})
 function mount(path: string) {
   function Location() { return <output aria-label="当前路由">{useLocation().pathname}</output> }
   return render(<MemoryRouter initialEntries={[path]}><PageToolsMenu browser={path === "/browser"} /><Location /></MemoryRouter>)

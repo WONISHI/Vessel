@@ -1,5 +1,6 @@
 import { readdir, realpath, stat } from "node:fs/promises"
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path"
+import { gitGraphTabPath } from "../../shared/git-graph-tab"
 
 /** Recover moved tabs only when there is exactly one matching filename in the workspace. */
 export async function restoreWorkspaceTabs(root: string, paths: string[]) {
@@ -9,6 +10,7 @@ export async function restoreWorkspaceTabs(root: string, paths: string[]) {
   const result: Record<string, string | null> = {}
   const missing: string[] = []
   for (const path of paths) {
+    if (path === gitGraphTabPath(root)) { result[path] = path; continue }
     if (typeof path !== "string" || !isAbsolute(path)) continue
     const logical = resolve(base, relative(root, path))
     if (!within(logical)) { result[path] = null; continue }

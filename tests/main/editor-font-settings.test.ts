@@ -22,7 +22,7 @@ it("migrates, validates and persists editor typography independently from interf
     for (const editorFontSize of [9, 33, 12.5, NaN]) await expect(save({ editorFontSize })).rejects.toThrow("编辑器字体大小")
     await expect(save({ editorFont: "invalid" })).rejects.toThrow("编辑器字体无效")
     await expect(save({ editorTheme: "invalid" })).rejects.toThrow("代码编辑器主题无效")
-    for (const editorTheme of ["vessel-github", "vessel-github-light", "vessel-github-dark"]) {
+    for (const editorTheme of ["vessel-github", "vessel-github-light", "vessel-github-dark", "vessel-github-dimmed"]) {
       await save({ editorTheme })
       expect(handlers.get("settings:get")!().editorTheme).toBe(editorTheme)
     }

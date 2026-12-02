@@ -104,6 +104,8 @@ export interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, Databas
   getSystemInfo: () => Promise<import("@vessel/type").SystemInfo>
   searchContent(options: ContentSearchOptions): Promise<ContentSearchResult>
   onContentSearchProgress(callback: (progress: ContentSearchProgress) => void): () => void
+  generatePicsumImage(options: import("../shared/picsum").PicsumSpec): Promise<import("../shared/picsum").PicsumImage>
+  exportPicsumImages(images: import("../shared/picsum").PicsumImage[]): Promise<string | null>
   cancelContentSearch(): void
   pickSearchFolder(): Promise<string | null>
   readTransitClipboard(): Promise<string | { root: string; path: string; title: string }>

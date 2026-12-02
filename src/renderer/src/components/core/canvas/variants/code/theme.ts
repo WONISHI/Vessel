@@ -40,6 +40,7 @@ export function registerMonacoTheme(monaco: Monaco) {
   })
   monaco.editor.defineTheme("vessel-github-light", githubMonacoTheme(false))
   monaco.editor.defineTheme("vessel-github-dark", githubMonacoTheme(true))
+  monaco.editor.defineTheme("vessel-github-dimmed", githubMonacoTheme(true, "dimmed"))
   const palettes = [
     { name: "vessel-nord-light", base: "vs" as const, background: "#ECEFF4", foreground: "#2E3440", comment: "667185", keyword: "5E81AC", string: "557245", number: "87668D", tag: "5E81AC", attribute: "39727F", line: "#E5E9F0", selection: "#88C0D055", guide: "#D8DEE9", widget: "#E5E9F0" },
     { name: "vessel-nord", base: "vs-dark" as const, background: "#2E3440", foreground: "#D8DEE9", comment: "7B88A1", keyword: "81A1C1", string: "A3BE8C", number: "B48EAD", tag: "81A1C1", attribute: "8FBCBB", line: "#3B4252", selection: "#434C5ECC", guide: "#4C566A", widget: "#3B4252" }
