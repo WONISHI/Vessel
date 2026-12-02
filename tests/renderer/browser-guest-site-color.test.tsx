@@ -2,7 +2,7 @@ import { act, cleanup, render } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import { Guest } from "@/pages/browser/components/guest"
 vi.mock("@/hooks/use-dark-appearance", () => ({ useDarkAppearance: () => false }))
-vi.mock("@/pages/browser/favicon-color", () => ({ DEFAULT_SITE_COLOR: "#16a34a", faviconColor: async (data?: string) => data ? "#4792f1" : "#16a34a" }))
+vi.mock("@/pages/browser/favicon-color", () => ({ DEFAULT_SITE_COLOR: "#16a34a", faviconColor: async (data?: string) => data ? { color: "#4792f1", monochrome: false } : undefined }))
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 function mount(url: string, update = vi.fn(), partition?: string) {
   const tab = { id: url, url, favicon: `${url}/logo.svg`, zoom: 1 } as any
@@ -74,4 +74,26 @@ it("keeps normal and private icon-color caches separated", async () => {
   await act(async () => {})
   expect(sample).toHaveBeenCalledOnce()
   expect(privateTab.update).not.toHaveBeenCalledWith(privateTab.tab.id, { faviconColor: '#4792f1' })
+})
+
+it("combines Chromium and page candidates, then saves the icon that actually loaded", async () => {
+  const recordBrowserFavicon = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('electronAPI', { recordBrowserFavicon })
+  const guest = mount('https://fallback-brand.test/article')
+  const native = 'https://fallback-brand.test/favicon.ico'
+  const primary = 'https://cdn.test/favicon.ico'
+  const touch = 'https://cdn.test/touch.png'
+  const brand = 'data:image/svg+xml,%3Csvg%3E%3C%2Fsvg%3E'
+  act(() => {
+    guest.view.dispatchEvent(Object.assign(new Event('page-favicon-updated'), { favicons: [native, primary] }))
+    guest.view.dispatchEvent(Object.assign(new Event('ipc-message'), { channel: 'vessel-favicon', args: [{ icons: [primary, touch], brand }] }))
+  })
+  const candidates = [primary, touch, native]
+  expect(guest.update).toHaveBeenCalledWith(guest.tab.id, { faviconCandidates: candidates, faviconBrand: brand })
+  expect(recordBrowserFavicon).not.toHaveBeenCalled()
+  guest.rerender(<Guest tab={{ ...guest.tab, faviconCandidates: candidates, faviconBrand: brand }} visible register={guest.register} update={guest.update} />)
+  await act(async () => window.dispatchEvent(new CustomEvent('vessel-favicon-loaded', { detail: brand })))
+  expect(guest.update).toHaveBeenCalledWith(guest.tab.id, { favicon: brand })
+  expect(recordBrowserFavicon).toHaveBeenCalledExactlyOnceWith(1, guest.tab.url, brand)
+  expect(guest.update).toHaveBeenCalledWith(guest.tab.id, { faviconColor: '#4792f1' })
 })

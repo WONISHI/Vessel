@@ -20,3 +20,9 @@ it('opens welcome when no local workspace has been selected', async () => {
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/'))
   expect(localStorage.getItem('app_current_workspace')).toBeNull()
 })
+
+it('returns to Git after choosing local use when Git was the last page', async () => {
+  vi.stubGlobal('electronAPI', { getAppState: vi.fn(async (key: string) => key === 'navigation:last-route' ? '/git' : null) })
+  fireEvent.click(render(<LoginPage />).getByText('直接使用'))
+  await waitFor(() => expect(replace).toHaveBeenCalledWith('/git'))
+})

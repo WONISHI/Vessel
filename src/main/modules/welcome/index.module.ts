@@ -131,28 +131,32 @@ export class WelcomeModule extends BaseModule {
         )
         const filtered = entries.filter((entry) => {
           if (entry.isDirectory() && hiddenFolders.has(join(childPath, entry.name))) return false
-          return (entry.isDirectory() || entry.isFile()) && (options?.includeIgnored === true || !isIgnoredEntry(entry.name, ignoredPatterns))
+          return (entry.isDirectory() || entry.isFile() || entry.isSymbolicLink()) && (options?.includeIgnored === true || !isIgnoredEntry(entry.name, ignoredPatterns))
         })
-        return directoryNodes(directoryPath, filtered, options?.metadata !== false)
+        return directoryNodes(directoryPath, filtered, options?.metadata !== false, rootPath)
       })
 
       this.registerHandler("workspace-session:get", async (_event, key: string) => {
         assertStateKey(key)
         if (!/^(workspace|resources)-tabs:/.test(key)) throw new TypeError("工作区会话 key 无效")
-        if (isRemoteDataActive()) return workspaceSession(database.getState(key))
-        const store = workspaceSessions()
-        const cached = await store.get(key)
-        if (cached) return cached
-        // Read old tab records once for compatibility; future writes use the store.
-        const legacy = workspaceSession(database.getState(key))
-        if (legacy) await store.set(key, legacy)
-        return legacy
+        if (isRemoteDataActive()) return workspaceSession(await readDataState(key, () => database.getState(key)))
+        return runDataOperation(["vessel.db"], async () => {
+          const store = workspaceSessions()
+          const cached = await store.get(key)
+          if (cached) return cached
+          // Read old tab records once for compatibility; future writes use the store.
+          const legacy = workspaceSession(database.getState(key))
+          if (legacy) await store.set(key, legacy)
+          return legacy
+        })
       })
       this.registerHandler("workspace-session:set", async (_event, key: string, value: unknown) => {
         assertStateKey(key)
         if (!/^(workspace|resources)-tabs:/.test(key)) throw new TypeError("工作区会话 key 无效")
-        if (isRemoteDataActive()) { database.setState(key, value); return }
-        await workspaceSessions().set(key, value)
+        const session = workspaceSession(value)
+        if (!session) throw new TypeError("工作区会话无效")
+        if (isRemoteDataActive()) return writeDataState(key, session, () => database.setState(key, session))
+        await runDataOperation(["vessel.db"], () => workspaceSessions().set(key, session))
       })
 
       /** 查询最近打开的工作区，默认返回 10 条。 */
@@ -302,6 +306,7 @@ export class WelcomeModule extends BaseModule {
     ipcMain.handle(channel, (event, ...args) => {
       if (!usesDatabase) return listener(event, ...args)
       assertDataClient(event?.sender?.id)
+      if (channel.startsWith("workspace-session:")) return listener(event, ...args)
       if (channel === 'app-state:set') {
         const [key, value] = args
         assertStateKey(key)
@@ -320,7 +325,7 @@ export class WelcomeModule extends BaseModule {
       }
       const readTables = ({
         'workspace:listRecent': ['workspaces'], 'workspace:listOpenRecords': ['workspace_open_records'],
-        'device:getCurrent': ['devices'], 'workspace-session:get': ['app_state']
+        'device:getCurrent': ['devices']
       } as Record<string, string[]>)[channel]
       return runDataOperation(channel.startsWith("storage:") ? [...STORAGE_DATABASES] : ["vessel.db"], () => listener(event, ...args), readTables && isRemoteDataActive() ? { readTables: { 'vessel.db': readTables } } : undefined)
     })

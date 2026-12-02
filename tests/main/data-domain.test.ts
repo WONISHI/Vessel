@@ -7,6 +7,8 @@ import { TodoStore } from '@main/modules/todos/store'
 import { assertDataClient, createDomainDatabase, inRemoteMemory, notifyDataDomainChanged, readDataState, registerDataClient, runDataOperation, switchDataDomain, warmDataDomain, withDataDomainLease } from '@main/database/data-domain'
 import { encodeSyncRow, remoteTableName } from '@main/sync/database-sync/local-data'
 import { RemoteDomainData } from '@main/database/remote-data'
+import { DATABASE_MIGRATIONS } from '@main/database/database-schema'
+import { TRANSIT_STATE_KEY } from '../../src/shared/transit-state'
 const cleanups: (() => void)[] = []
 afterEach(async () => { await switchDataDomain(); registerDataClient(0); for (const cleanup of cleanups.splice(0).reverse()) cleanup() })
 function fixture() {
@@ -16,6 +18,14 @@ function fixture() {
   cleanups.push(() => store.close())
   store.add('2026-11-27', 'local')
   return { directory, path, store }
+}
+function appStateFixture() {
+  const { directory } = fixture()
+  const db = createDomainDatabase(join(directory, 'vessel.db'))
+  cleanups.push(() => db.close())
+  db.exec(DATABASE_MIGRATIONS[0].sql)
+  db.prepare('INSERT INTO app_metadata VALUES (?, ?, ?)').run('device.id', 'current-device', '2026-12-01')
+  return { directory, db }
 }
 it('runs business SQL against the selected remote memory and preserves local rows on logout', async () => {
   const { path, store } = fixture(), remote = new Database(':memory:')
@@ -165,14 +175,15 @@ it('loads bookmarks without downloading history and does not wait for a blocked 
     query: async (sql: string) => {
       queries.push(sql)
       if (sql === 'BEGIN' && !blockedOnce) { blockedOnce = true; await new Promise<void>(resolve => { release = resolve }) }
-      return { rows: sql.includes("data->'url'") ? [{ url: 'https://example.com', title: 'bookmark' }] : [] }
+      return { rows: sql.includes("data->'url'") ? [{ url: 'https://example.com', title: 'bookmark', favicon: 'https://example.com/icon.svg' }] : [] }
     }
   }) as any)
   await switchDataDomain(remote)
   const busy = runDataOperation(['todos.sqlite'], () => store.list())
   while (!release) await Promise.resolve()
   try {
-    expect(await remote.readBookmarks()).toEqual([{ url: 'https://example.com', title: 'bookmark' }])
+    expect(await remote.readBookmarks()).toEqual([{ url: 'https://example.com', title: 'bookmark', favicon: 'https://example.com/icon.svg' }])
+    expect(queries.some(sql => sql.includes("data->'favicon'->>'value' AS favicon"))).toBe(true)
     expect(connections).toBe(2)
     expect(queries.some(sql => sql.includes(' UNION ALL '))).toBe(false)
   } finally { release(); await busy }
@@ -311,9 +322,14 @@ it('releases the global schema lock before downloading business data', async () 
 
 it('warms startup settings in one query and serves restoration plus bookmarks without more SQL', async () => {
   const queries: string[] = []
-  const client = { on: vi.fn(), connect: async () => {}, end: async () => {}, query: async (sql: string) => {
+  const transit = '[{"kind":"text","content":"hello"}]'
+  const client = { on: vi.fn(), connect: async () => {}, end: async () => {}, query: async (sql: string, params?: unknown[]) => {
     queries.push(sql)
-    return { rows: sql.includes('ANY($2::text[])') ? [{ key: 'workspace-last', value_json: '{"path":"/remote"}' }] : sql.includes("data->'url'") ? [{ url: 'https://example.com', title: 'remote' }] : [] }
+    if (sql.includes('ANY($2::text[])')) {
+      const rows = [{ key: 'workspace-last', value_json: '{"path":"/remote"}' }, { key: TRANSIT_STATE_KEY, value_json: JSON.stringify(transit) }]
+      return { rows: rows.filter(row => (params?.[1] as string[]).includes(row.key)) }
+    }
+    return { rows: sql.includes("data->'url'") ? [{ url: 'https://example.com', title: 'remote' }] : [] }
   } }
   const remote = new RemoteDomainData('/unused', 'alice', {}, () => client as any)
   try {
@@ -322,22 +338,45 @@ it('warms startup settings in one query and serves restoration plus bookmarks wi
     expect(await remote.readState('workspace-last')).toEqual({ path: '/remote' })
     expect(await remote.readState('welcome:lastWorkspace')).toBeNull()
     expect(await remote.readState('navigation:last-route')).toBeNull()
+    expect(await remote.readState(TRANSIT_STATE_KEY)).toBe(transit)
     expect(await remote.readBookmarks()).toEqual([{ url: 'https://example.com', title: 'remote' }])
     expect(queries).toHaveLength(2)
   } finally { await remote.close() }
 })
 
 it('writes a startup setting directly without downloading a database or rewriting other settings', async () => {
-  const client = { on: vi.fn(), connect: vi.fn().mockResolvedValue(undefined), end: vi.fn().mockResolvedValue(undefined), query: vi.fn(async () => ({ rows: [] })) }
-  const remote = new RemoteDomainData('/unused', 'alice', {}, () => client as any)
+  const { directory } = appStateFixture()
+  const client = { on: vi.fn(), connect: vi.fn().mockResolvedValue(undefined), end: vi.fn().mockResolvedValue(undefined), query: vi.fn(async (_sql: string, _parameters?: unknown[]) => ({ rows: [] })) }
+  const remote = new RemoteDomainData(directory, 'alice', {}, () => client as any)
   try {
     await remote.writeState('navigation:last-route', '/browser')
     const sqls = client.query.mock.calls.map(([sql]) => sql)
     expect(sqls).toHaveLength(4)
     expect(sqls.some(sql => sql.includes(' UNION ALL ') || sql.startsWith('DELETE FROM'))).toBe(false)
     expect(sqls[2]).toContain('ON CONFLICT(account_id,row_key)')
+    const parameters = client.query.mock.calls[2][1]
+    expect(JSON.parse(parameters?.[2] as string)).toMatchObject({ device_id: { type: 'string', value: 'current-device' } })
     expect(sqls.at(-1)).toBe('COMMIT')
   } finally { await remote.close() }
+})
+
+it('hydrates saved tabs alongside older remote state missing a device ID', async () => {
+  const { directory, db } = appStateFixture()
+  const tabs = { files: [{ name: 'note.md', path: '/notes/note.md' }], active: '/notes/note.md', expanded: [] }
+  const rows = [
+    { key: 'workspace-last', value_json: '{"path":"/notes"}' },
+    { key: 'workspace-tabs:notes', value_json: JSON.stringify(tabs), device_id: 'current-device' }
+  ].map((row, index) => ({
+    table_index: 0,
+    row_key: index,
+    data: encodeSyncRow({ ...row, created_at: '2026-12-01', updated_at: '2026-12-01' })
+  }))
+  const client = { on: vi.fn(), connect: async () => {}, end: async () => {}, query: async (sql: string) => ({ rows: sql.includes(' UNION ALL ') ? rows : [] }) }
+  await switchDataDomain(new RemoteDomainData(directory, 'alice', {}, () => client as any))
+  await expect(runDataOperation(['vessel.db'], () => {
+    const state = db.prepare('SELECT value_json FROM app_state WHERE key=?').pluck()
+    return JSON.parse(state.get('workspace-tabs:notes') as string)
+  }, { readTables: { 'vessel.db': ['app_state'] } })).resolves.toEqual(tabs)
 })
 
 it('keeps clipboard history on this machine while a remote domain is active, and never sends it to the backend', async () => {

@@ -82,6 +82,22 @@ it("restores the resource tree without scanning for moved editor tabs", async ()
   expect(window.electronAPI.setAppState).not.toHaveBeenCalled()
 })
 
+it("keeps saving open tabs when saving the recent-workspace pointer fails", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {})
+  const note = { name: "a.md", path: "/test/a.md" }
+  vi.mocked(window.electronAPI.getWorkspaceSession).mockResolvedValue({ files: [note], active: note.path, expanded: [] })
+  vi.mocked(window.electronAPI.setAppState).mockRejectedValue(new Error("recent-workspace write failed"))
+  try {
+    const { result } = renderHook(() => useWorkspaceController({ name: "test", path: "/test", files: [] }))
+    await waitFor(() => expect(result.current.activeFilePath).toBe(note.path))
+    const next = { name: "b.md", path: "/test/b.md" }
+    act(() => result.current.openWorkspaceFile(next))
+    await waitFor(() => expect(window.electronAPI.setWorkspaceSession).toHaveBeenLastCalledWith(expect.stringMatching(/^workspace-tabs:/), {
+      files: [note, next], active: next.path, expanded: []
+    }))
+  } finally { log.mockRestore() }
+})
+
 it("restores directories and saves toggles through the local store without database writes", async () => {
   vi.mocked(window.electronAPI.getWorkspaceSession).mockResolvedValue({ files: [], active: "", expanded: ["/test/old"] })
   const { result, unmount } = renderHook(() => useWorkspaceController({ name: "test", path: "/test", files: [] }))

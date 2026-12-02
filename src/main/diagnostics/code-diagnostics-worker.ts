@@ -1,5 +1,5 @@
 import { resolveCodeDefinitions } from "./resolve-code-definitions"
-import type { CodeDiagnostic } from "@vessel/type"
+import type { CodeDiagnostic, ProjectDiagnosticsRequest, ProjectLanguageRequest } from "@vessel/type"
 import { dirname, join, resolve } from "node:path"
 import { parentPort } from "node:worker_threads"
 import ts from "typescript"
@@ -65,10 +65,21 @@ export function diagnoseCode(path: string, content: string): CodeDiagnostic[] {
     }
   })
 }
-parentPort?.on("message", ({ id, path, content, kind, offset }: { id: number; path: string; content: string; kind?: string; offset?: number }) => {
+parentPort?.on("message", async ({ id, path, content, kind, offset, request, language }: { id: number; path: string; content: string; kind?: string; offset?: number; request?: ProjectDiagnosticsRequest; language?: ProjectLanguageRequest }) => {
   try {
     if (kind === "definitions") {
       parentPort!.postMessage({ id, definitions: resolveCodeDefinitions({ path, content, offset: offset! }) })
+      return
+    }
+    if (kind === "language" && language) {
+      const { queryProjectLanguage } = await import("./project-language-features")
+      parentPort!.postMessage({ id, language: queryProjectLanguage(language), memory: { heapUsed: process.memoryUsage().heapUsed } })
+      return
+    }
+    if (kind === "project" && request) {
+      const { diagnoseProject } = await import("./project-code-diagnostics")
+      const project = diagnoseProject(request)
+      parentPort!.postMessage({ id, project, memory: { heapUsed: process.memoryUsage().heapUsed } })
       return
     }
     const diagnostics = diagnoseCode(path, content)

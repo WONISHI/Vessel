@@ -36,6 +36,7 @@ export function SearchPanel({
   }
 
   const [query, setQuery] = useState("")
+  const [scope, setScope] = useState("")
   const [include, setInclude] = useState("")
   const [exclude, setExclude] = useState("")
   const [caseSensitive, setCaseSensitive] = useState(false)
@@ -59,7 +60,7 @@ export function SearchPanel({
     setBusy(true)
     const timer = setTimeout(() => {
       void window.electronAPI
-        .searchContent({ root, query, include, exclude, caseSensitive, wholeWord, regex, includeIgnored })
+        .searchContent({ root, query, paths: scope.split(/[,，\n]/).map((path) => path.trim()).filter(Boolean), include, exclude, caseSensitive, wholeWord, regex, includeIgnored })
         .then(
           (value) => {
             if (sequence.current === request) setResult(value)
@@ -77,7 +78,7 @@ export function SearchPanel({
       clearTimeout(timer)
       window.electronAPI.cancelContentSearch()
     }
-  }, [root, query, include, exclude, caseSensitive, wholeWord, regex, includeIgnored])
+  }, [root, query, scope, include, exclude, caseSensitive, wholeWord, regex, includeIgnored])
 
   const groups = useMemo(() => {
     const map = new Map<string, ContentMatch[]>()
@@ -94,6 +95,18 @@ export function SearchPanel({
       <header className="flex h-11 shrink-0 items-center justify-between px-3.5">
         <h1 className="text-xs font-bold text-stone-500">{title}</h1>
         <span className="flex items-center gap-1">
+          {allowChangeFolder && (
+            <button
+              aria-label="选择搜索文件夹"
+              data-title={root || "选择搜索文件夹"}
+              className="rounded p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-900"
+              onClick={() => {
+                void window.electronAPI.pickSearchFolder().then((path) => {
+                  if (path) { setRoot(path); setScope("") }
+                }).catch((reason) => setError(String(reason)))
+              }}
+            ><FolderOpen size={14} /></button>
+          )}
           {busy && <LoaderCircle className="size-3.5 animate-spin text-green-600" />}
           {onClose && (
             <button
@@ -107,49 +120,6 @@ export function SearchPanel({
           )}
         </span>
       </header>
-      {allowChangeFolder ? (
-        <button
-          className="search-folder"
-          data-title={root || "选择搜索文件夹"}
-          onClick={() => {
-            void window.electronAPI
-              .pickSearchFolder()
-              .then((path) => {
-                if (path) setRoot(path)
-              })
-              .catch((reason) => setError(String(reason)))
-          }}
-        >
-          <FolderOpen
-            size={15}
-            className="shrink-0 text-green-600"
-          />
-          <span className="min-w-0 flex-1 text-left">
-            <strong className="block truncate text-xs">{root ? root.split(/[\\/]/).pop() : "选择文件夹"}</strong>
-            <small className="block truncate text-[10px] text-stone-400">{root || "递归搜索文件内容"}</small>
-          </span>
-          <ChevronDown size={14} />
-        </button>
-      ) : (
-        <div
-          className="search-folder !cursor-default !bg-stone-50 select-none"
-          data-title={root || "当前目录"}
-        >
-          <FolderOpen
-            size={15}
-            className="shrink-0 text-green-600"
-          />
-          <span className="min-w-0 flex-1 text-left">
-            <strong className="block truncate text-xs">{root ? root.split(/[\\/]/).pop() : "当前目录"}</strong>
-            <small
-              className="block truncate text-[10px] text-stone-400"
-              data-title={root}
-            >
-              {root || "仅限当前文件夹"}
-            </small>
-          </span>
-        </div>
-      )}
       <div className="search-input-row">
         <Search size={15} />
         <input
@@ -187,6 +157,14 @@ export function SearchPanel({
         ))}
       </div>
       <div className="mx-3 mb-2 space-y-2">
+        <input
+          className="search-filter"
+          aria-label="搜索范围"
+          placeholder="搜索范围，如 src/pages, README.md"
+          data-title="文件夹或文件路径，多个用逗号分隔；留空搜索当前项目"
+          value={scope}
+          onChange={(event) => setScope(event.target.value)}
+        />
         <input
           className="search-filter"
           aria-label="包含文件"

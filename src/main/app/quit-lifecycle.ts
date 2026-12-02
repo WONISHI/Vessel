@@ -5,6 +5,7 @@ import { app, dialog } from "electron"
 import { mainApps } from "@main/app/index"
 import { drainTextFileWrites } from "@main/modules/files/index.module"
 import { drainWorkspaceSessionWrites } from "@main/modules/welcome/workspace-sessions"
+import { drainLocalStateWrites } from "@main/settings/local-state"
 import { closeAllTerminals, resumeTerminalStarts } from "@main/terminal/terminal"
 
 /** Keep IPC and databases available until all windows have accepted closing. */
@@ -18,7 +19,7 @@ export function registerQuitLifecycle(): void {
       event.preventDefault()
       return
     }
-    const writes = [drainTextFileWrites(), drainWorkspaceSessionWrites(), drainDataOperations(), drainVaultTasks()].filter((value): value is Promise<void> => value != null)
+    const writes = [drainTextFileWrites(), drainWorkspaceSessionWrites(), drainLocalStateWrites(), drainDataOperations(), drainVaultTasks()].filter((value): value is Promise<void> => value != null)
     const pending = writes.length ? Promise.all(writes) : null
     if (!pending) return
     event.preventDefault()

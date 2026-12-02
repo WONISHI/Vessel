@@ -2,19 +2,20 @@ import type { JsonShareInfo } from '@vessel/type'
 import { randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { networkInterfaces } from 'node:os'
+import { readFile } from 'node:fs/promises'
+import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { jsonSharePage } from './json-share-page'
 
 function lanAddresses(): string[] {
   return [...new Set(Object.values(networkInterfaces()).flatMap(entries => (entries || []).filter(entry => !entry.internal && entry.family === 'IPv4').map(entry => entry.address)))]
 }
-
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!)
 
 type Share = { server: Server; stopped: boolean; ready: Promise<JsonShareInfo>; cancel?: () => void; info?: JsonShareInfo }
 
 /** Each renderer owns one in-memory snapshot. No files or persistent background service are created. */
 export class JsonShareService {
   private shares = new Map<string, Share>()
-  constructor(private addresses: () => string[] = lanAddresses) {}
+  constructor(private addresses: () => string[] = lanAddresses, private assets = join(__dirname, 'json-share')) {}
 
   async status(owner: number, document = 'default'): Promise<JsonShareInfo | null> {
     return this.shares.get(`${owner}:${document}`)?.ready.catch(() => null) || null
@@ -31,15 +32,29 @@ export class JsonShareService {
     const token = randomBytes(24).toString('hex')
     const route = '/' + token
     const download = route + '/data.json'
-    const html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JSON 分享 · Vessel</title><style>body{margin:0;background:#f6f7f9;color:#20242c;font:14px system-ui,sans-serif}main{max-width:1200px;margin:auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:16px}h1{font-size:22px}a{color:#15803d}pre{padding:20px;border:1px solid #e2e4e8;border-radius:12px;background:white;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;tab-size:2}p{color:#737780}</style><main><header><h1>JSON 分享</h1><a href="${download}" download="shared.json">下载 JSON</a></header><p>Vessel 局域网分享 · 只读内容</p><pre>${escapeHtml(content)}</pre></main></html>`
+    const html = jsonSharePage(route)
     const share = { stopped: false } as Share
-    const server = createServer((request, response) => {
+    const server = createServer(async (request, response) => {
       response.setHeader('Cache-Control', 'no-store')
       response.setHeader('X-Content-Type-Options', 'nosniff')
       response.setHeader('Referrer-Policy', 'no-referrer')
-      response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
-      if (share.stopped || ![route, download].includes(request.url || '')) { response.writeHead(404).end('分享不存在或已结束'); return }
+      response.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self'; font-src 'self' data:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
+      const url = request.url || ''
+      const asset = url === `${route}/client.js` || url.startsWith(`${route}/vs/`)
+      if (share.stopped || (![route, download].includes(url) && !asset)) { response.writeHead(404).end('分享不存在或已结束'); return }
       if (!['GET', 'HEAD'].includes(request.method || '')) { response.writeHead(405, { Allow: 'GET, HEAD' }).end(); return }
+      if (asset) {
+        try {
+          const path = resolve(this.assets, decodeURIComponent(url.slice(route.length + 1)))
+          const local = relative(this.assets, path)
+          const mime = { '.js': 'text/javascript', '.css': 'text/css', '.ttf': 'font/ttf', '.woff': 'font/woff', '.woff2': 'font/woff2' }[extname(path)]
+          if (!mime || isAbsolute(local) || local === '..' || local.startsWith(`..${sep}`)) { response.writeHead(404).end(); return }
+          const bytes = await readFile(path)
+          response.setHeader('Content-Type', mime)
+          response.end(request.method === 'HEAD' ? undefined : bytes)
+        } catch { response.writeHead(404).end() }
+        return
+      }
       const raw = request.url === download
       response.setHeader('Content-Type', raw ? 'application/json; charset=utf-8' : 'text/html; charset=utf-8')
       if (raw) response.setHeader('Content-Disposition', 'attachment; filename="shared.json"')

@@ -90,3 +90,14 @@ it("reveals selected files below the pinned ancestors", () => {
   expect(treeRevealScrollTop(10, 190, 200, 20, 0, 40)).toBe(160)
   expect(treeRevealScrollTop(15, 190, 200, 20, 0, 40)).toBe(190)
 })
+
+it("pins positional-title beyond seven ancestors when the viewport has room", () => {
+  const names = ["platform", "admin", "src", "pages", "home", "flow-v2", "audit", "positional-title"]
+  const deep = names.map((id, depth) => ({ id, depth, expanded: true, item: id }))
+  const nested = [...deep, ...Array.from({ length: 50 }, (_, i) => ({ id: `file-${i}`, depth: 8, item: `file-${i}` }))]
+  const model = stickyTreeModel(nested)
+  const pinned = stickyTreeEntries(nested, model, 400, 1000, 28)
+  expect(pinned.map(entry => nested[entry.index].id)).toEqual(names)
+  expect(pinned.at(-1)?.top).toBe(196)
+  expect(stickyTreeEntries(nested, model, 400, 300, 28)).toHaveLength(4)
+})

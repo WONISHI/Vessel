@@ -20,7 +20,7 @@ const main = path.join(source, 'src/main/main.ts')
 const namespace = code => code.replaceAll('const name = "ipc";', 'const name = "vessel-esearch:ipc";').replaceAll('"store",', '"vessel-esearch:store",')
 function mainSource(code) {
   code = namespace(code)
-  code = `import { configureCaptureToolbar } from ${JSON.stringify(host)};\n` + code.replace('store.setDefaultData(defaultSetting);', 'store.setDefaultData(defaultSetting);\nconfigureCaptureToolbar(store);')
+  code = `import { captureDesktopFrame, configureCaptureToolbar } from ${JSON.stringify(host)};\nlet captureDisplayId: number | undefined;\n` + code.replace('store.setDefaultData(defaultSetting);', 'store.setDefaultData(defaultSetting);\nconfigureCaptureToolbar(store);')
   code = code.replace('join(tmpdir(), "eSearch")', 'join(tmpdir(), "vessel-esearch")')
   code = code.replaceAll('!app.isPackaged && process.env.ELECTRON_RENDERER_URL', 'false')
   code = code.replace('app.whenReady().then(() => {', 'export const ready = app.whenReady().then(() => {')
@@ -32,6 +32,14 @@ function mainSource(code) {
   code = code.replace('    nativeTheme.themeSource = store.get("全局.深色模式");', '')
   code = code.replace('    setMenu();', '')
   code = code.replace('if (store.get("更新.频率") === "start") checkUpdate();', '')
+  // Keep the capture's monitor and the overlay's monitor in sync if the cursor
+  // moves while the image is being read.
+  code = code.replace('mainOn("clip_show", () => {\n    fullScreen();', 'mainOn("clip_show", () => {\n    fullScreen(captureDisplayId);')
+  code = code.replace('async function sendCaptureEvent(data?: Buffer, type?: 功能) {', 'async function sendCaptureEvent(data?: Buffer, type?: 功能, displayId?: number, desktopFrame?: Buffer) {')
+  code = code.replace(
+    '        screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id,\n        type,\n        process.pid,',
+    '        captureDisplayId = displayId ?? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id,\n        type,\n        process.pid,\n        desktopFrame,'
+  )
   return code + `
 const captureReady = new WeakSet();
 const captureWaiters = new Map();
@@ -42,6 +50,9 @@ mainOn("vessel_capture_ready", (_args, event) => {
 });
 export async function startCapture(image?: Buffer) {
   await ready;
+  if (clipWindow && !clipWindow.isDestroyed() && clipWindow.isVisible()) return;
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const desktopFrame = !image && process.platform === "darwin" && !store.get("额外截屏器.命令") ? await captureDesktopFrame(display) : undefined;
   const win = await getClipWin();
   if (!captureReady.has(win.webContents)) await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -50,7 +61,7 @@ export async function startCapture(image?: Buffer) {
     }, 20000);
     captureWaiters.set(win.webContents.id, () => { clearTimeout(timer); resolve(); });
   });
-  await sendCaptureEvent(image);
+  await sendCaptureEvent(image, undefined, display.id, desktopFrame);
 }
 export async function openSettings() { await ready; await createSettingWindow(); }
 export function togglePins() {
@@ -79,7 +90,18 @@ await writeFile(path.join(output, 'out/main/preload.cjs'), `const { createRequir
 const pages = ['editor', 'capture', 'setting', 'ding', 'dingPicker', 'recorderTip', 'longControl', 'browser_bg', 'translator', 'translate', 'photoEditor', 'videoEditor', 'aiVision']
 await viteBuild({ configFile: false, root: path.join(source, 'src/renderer'), base: './', publicDir: false, define: { 'process.platform': 'process.platform' }, build: { outDir: path.join(output, 'out/renderer'), emptyOutDir: true, assetsInlineLimit: 0, target: 'chrome142', rollupOptions: { input: Object.fromEntries(pages.map(name => [name, path.join(source, `src/renderer/${name}.html`)])) } }, plugins: [{ name: 'vessel-esearch-ipc', enforce: 'pre', transform(code, id) { if (id.endsWith('.ts')) {
       const entry = /\/(clip\/clip_window|editor\/editor|setting\/setting|ding\/(ding|picker)|recorderTip\/recorderTip|longControl\/longControl|browser_bg\/browser_bg|translator\/translator|translate\/translate|photoEditor\/photoEditor|videoEditor\/videoEditor|aiVision\/aiVision)\.ts$/.test(id)
-      const content = id.endsWith('/clip/clip_window.ts') ? namespace(code).replace('if (win.pid === mainPid) return false;', 'if (win.pid === mainPid && require("electron").ipcRenderer.sendSync("vessel-esearch:is-owned-window", win.id)) return false;') : namespace(code)
+      let content = namespace(code)
+      if (id.endsWith('/clip/clip_window.ts')) {
+        content = content.replace('if (win.pid === mainPid) return false;', 'if (win.pid === mainPid && require("electron").ipcRenderer.sendSync("vessel-esearch:is-owned-window", win.id)) return false;')
+        content = content.replace('[_displays, imgBuffer, mainid, act, pid]) => {', '[_displays, imgBuffer, mainid, act, pid, desktopFrame]) => {')
+        content = content.replace('    await setScreen(i);\n    const nowScreen', `    screenShotCache.clear();
+    if (desktopFrame && wx.type === "normal") {
+        const [snapshot] = (await screenShots(undefined, Buffer.from(desktopFrame))).screen;
+        screenShotCache.set(i.id, (await snapshot.capture()).toImageData());
+    }
+    await setScreen(i);
+    const nowScreen`)
+      }
       return content + (id.endsWith('/clip/clip_window.ts') ? '\nrenderSend("vessel_capture_ready", []);' : '') + (entry ? '\nrequire("electron").ipcRenderer.send("vessel-esearch:renderer-ready");' : '')
     } } }] })
 await cp(path.join(source, 'assets'), path.join(output, 'assets'), { recursive: true })

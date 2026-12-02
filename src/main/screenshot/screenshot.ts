@@ -1,8 +1,29 @@
 import { startFullESearchCapture, toggleFullESearchPins } from './esearch-full'
 import { fullscreenPreviewWindow } from './preview-fullscreen'
 import { generalSettings, settingsEvents } from '@main/settings/settings'
-import { app, dialog, globalShortcut, shell, systemPreferences } from 'electron'
+import { app, desktopCapturer, dialog, globalShortcut, shell, systemPreferences } from 'electron'
 let capturing = false
+let requestedScreenAccess = false
+
+async function promptScreenCapturePermission() {
+  const { response } = await dialog.showMessageBox({
+    type: 'warning', title: '需要屏幕录制权限', message: '请允许 Vessel 录制屏幕',
+    detail: '在系统设置 → 隐私与安全性 → 屏幕与系统音频录制中开启权限，然后完全退出并重新打开 Vessel。',
+    buttons: ['打开系统设置', '取消'], cancelId: 1
+  })
+  if (response === 0) await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture')
+}
+
+async function canCaptureDesktop() {
+  if (process.platform !== 'darwin' || systemPreferences.getMediaAccessStatus('screen') === 'granted') return true
+  if (!requestedScreenAccess) {
+    requestedScreenAccess = true
+    // Give macOS a real capture request so it can register Vessel in the permission list.
+    await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => {})
+  }
+  // An unapproved capture may return desktop wallpaper instead of reporting an error.
+  return systemPreferences.getMediaAccessStatus('screen') === 'granted'
+}
 
 /** The complete original eSearch module runs inside this Electron process. */
 export async function startScreenshot(previewSource?: Electron.WebContents) {
@@ -13,18 +34,16 @@ export async function startScreenshot(previewSource?: Electron.WebContents) {
     if (previewSource) {
       await fullscreenPreviewWindow(previewSource)
       image = (await previewSource.capturePage()).toPNG()
+    } else if (!(await canCaptureDesktop())) {
+      await promptScreenCapturePermission()
+      return
     }
     await startFullESearchCapture(image)
   } catch (error) {
     console.error('[screenshot] eSearch failed', error)
     const permission = process.platform === 'darwin' ? systemPreferences.getMediaAccessStatus('screen') : undefined
     if (!previewSource && permission && permission !== 'granted') {
-      const { response } = await dialog.showMessageBox({
-        type: 'warning', title: '需要屏幕录制权限', message: '请允许 Vessel 录制屏幕',
-        detail: '在系统设置 → 隐私与安全性 → 屏幕与系统音频录制中开启权限，然后完全退出并重新打开 Vessel。',
-        buttons: ['打开系统设置', '取消'], cancelId: 1
-      })
-      if (response === 0) await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture')
+      await promptScreenCapturePermission()
     } else dialog.showErrorBox('截图模块启动失败', error instanceof Error ? error.message : String(error))
   } finally { capturing = false }
 }

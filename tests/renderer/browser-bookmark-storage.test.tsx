@@ -7,32 +7,47 @@ afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); errors
 const custom = [{ url: 'https://custom.example', title: '自定义书签' }]
 function fixture(saved: unknown, source = 'remote', tabs: { url: string; favicon?: string }[] = [], privateWindow = false) {
   const sync = vi.fn().mockResolvedValue(undefined)
-  let receive!: (items: typeof custom) => void
+  let receive!: (items: { url: string; title: string; favicon?: string }[]) => void
   vi.stubGlobal('electronAPI', {
     getBrowserBookmarks: vi.fn().mockResolvedValue(saved), syncBrowserBookmarks: sync,
     databaseSync: { status: vi.fn().mockResolvedValue({ source }) },
     onBrowserBookmarksUpdated: (callback: typeof receive) => { receive = callback; return () => {} }
   })
   const hook = renderHook(() => useBrowserBookmarks(tabs, privateWindow))
-  return { ...hook, sync, receive: (items: typeof custom) => receive(items) }
+  return { ...hook, sync, receive: (items: Parameters<typeof receive>[0]) => receive(items) }
 }
 
-it('restores cached icons without restoring stale titles or deleted bookmarks', async () => {
+it('migrates cached icons without restoring stale titles or deleted bookmarks', async () => {
   const favicon = 'https://cdn.example/logo.svg'
   localStorage.setItem('browser-bookmarks', JSON.stringify([{ ...custom[0], title: '旧标题', favicon }, { url: 'https://deleted.example', title: '已删除', favicon }]))
   const { result, sync } = fixture(custom)
   await waitFor(() => expect(result.current.bookmarks).toEqual([{ ...custom[0], favicon }]))
-  expect(sync).not.toHaveBeenCalled()
+  await waitFor(() => expect(sync).toHaveBeenCalledExactlyOnceWith([{ ...custom[0], favicon }], true))
 })
 
-it('learns the declared tab icon for same-origin bookmarks and keeps it after database broadcasts', async () => {
+it('persists the loaded tab icon for same-origin bookmarks and keeps it after database broadcasts', async () => {
   const favicon = 'https://cdn.example/app-icon.svg'
   const { result, sync, receive } = fixture(custom, 'remote', [{ url: 'https://custom.example/login', favicon }])
   await waitFor(() => expect(result.current.bookmarks[0]?.favicon).toBe(favicon))
   expect(JSON.parse(localStorage.getItem('browser-bookmarks')!)[0].favicon).toBe(favicon)
-  act(() => receive(custom))
+  await waitFor(() => expect(sync).toHaveBeenCalledExactlyOnceWith([{ ...custom[0], favicon }], true))
+  await act(async () => {})
+  act(() => receive([{ ...custom[0], favicon }]))
   expect(result.current.bookmarks[0].favicon).toBe(favicon)
+  expect(sync).toHaveBeenCalledOnce()
+})
+
+it('uses the saved icon on first render and patches only missing or replaced icons', async () => {
+  const favicon = 'data:image/svg+xml,%3Csvg%2F%3E'
+  const saved = [{ ...custom[0], favicon }]
+  const { result, sync } = fixture(saved)
+  await waitFor(() => expect(result.current.bookmarks).toEqual(saved))
   expect(sync).not.toHaveBeenCalled()
+  const replacement = 'https://cdn.example/replacement.svg'
+  act(() => result.current.rememberBookmarkIcon(custom[0].url, replacement, favicon))
+  await waitFor(() => expect(sync).toHaveBeenCalledExactlyOnceWith([{ ...custom[0], favicon: replacement }], true))
+  act(() => result.current.rememberBookmarkIcon(custom[0].url, favicon))
+  expect(result.current.bookmarks[0].favicon).toBe(replacement)
 })
 
 it('never caches an icon discovered by an incognito tab', async () => {

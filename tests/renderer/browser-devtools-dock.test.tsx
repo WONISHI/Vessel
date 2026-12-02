@@ -60,11 +60,11 @@ it("handles toolbar and find menu actions only while the browser is visible", ()
   expect(page.result.current.toolbarCollapsed).toBe(true)
   page.rerender({ visible: true })
   const publish = vi.fn()
-  window.addEventListener("vessel-browser-toolbar-state", publish)
+  window.addEventListener("vessel-browser-chrome-state", publish)
   try {
-    act(() => window.dispatchEvent(new Event("vessel-browser-request-toolbar-state")))
-    expect(publish.mock.calls[0][0].detail).toBe(true)
-  } finally { window.removeEventListener("vessel-browser-toolbar-state", publish) }
+    act(() => window.dispatchEvent(new Event("vessel-browser-request-chrome-state")))
+    expect(publish.mock.calls[0][0].detail).toEqual({ toolbarCollapsed: true, browserFullscreen: false })
+  } finally { window.removeEventListener("vessel-browser-chrome-state", publish) }
 })
 
 it.each(["left", "right", "bottom"])("keeps %s attached during closing and cancels closure when reopened", (dock) => {

@@ -24,8 +24,8 @@ html.dark [data-resource-file-tree] {
   /* Keep the 10px overlay scrollbar clear, with a compact 4px inner gap. */
   padding-right: 14px !important;
 }
-[data-resource-file-tree] [data-workspace-tree-row] [data-git-status] {
-  margin-right: 0;
+[data-resource-file-tree] [data-tree-status] {
+  padding-right: 0;
 }
 [data-resource-file-tree] [data-workspace-tree-row]:hover {
   background: var(--resource-tree-hover) !important;

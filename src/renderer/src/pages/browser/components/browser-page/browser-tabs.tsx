@@ -1,4 +1,4 @@
-import { effectiveSiteColor } from "@/pages/browser/favicon-color"
+import { siteAccentStyle } from "@/pages/browser/favicon-color"
 import { groupBrowserTabs } from "@/pages/browser/tab-groups"
 import { useTabGrouping } from "@/pages/browser/use-tab-grouping"
 import { BrowserFavicon } from "@/components/browser-favicon"
@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Columns2, Copy, CopyX, AudioLines, LoaderCircle, Snowflake, Play, Package, PanelRightClose, Pin, Plus, RotateCw, X } from "lucide-react"
 import type { BrowserPageModel } from "@/pages/browser/components/browser-page/hooks/use-browser-page"
-import { useState, type CSSProperties } from "react"
+import { useState } from "react"
 
 /** 顶部标签栏 */
 export function BrowserTabs({ b }: { b: BrowserPageModel }) {
@@ -65,7 +65,7 @@ export function BrowserTabs({ b }: { b: BrowserPageModel }) {
                   >
                     <span className="relative flex size-4 shrink-0 items-center justify-center">
                       <span className={`flex ${item.id === tab.id && item.loading ? "invisible" : ""}`}>
-                        <BrowserFavicon url={item.url} favicon={item.favicon} frozen={item.frozen} icon={grouped && kind === "local" ? <Package size={16} color="#016BFF" aria-label="本地资源分组" /> : undefined} />
+                        <BrowserFavicon url={item.url} favicon={item.favicon} candidates={item.faviconCandidates} brand={item.faviconBrand} revision={item.faviconRevision} frozen={item.frozen} icon={grouped && kind === "local" ? <Package size={16} color="#016BFF" aria-label="本地资源分组" /> : undefined} />
                       </span>
                       {item.id === tab.id && item.loading
                         ? <LoaderCircle size={16} className="absolute inset-0 animate-spin" aria-label="正在加载" />
@@ -86,7 +86,7 @@ export function BrowserTabs({ b }: { b: BrowserPageModel }) {
                   </button>
                 </div>
               </ContextMenuTrigger>
-              <ContextMenuContent data-browser-site-menu="" style={{ "--browser-site-color": effectiveSiteColor(item.faviconColor) } as CSSProperties} className="w-52">
+              <ContextMenuContent data-browser-site-menu="" style={siteAccentStyle(item.faviconColor)} className="w-52">
                 <ContextMenuItem onSelect={() => addTabRightOf(item.id)}>
                   <Plus />
                   在右侧新增标签页

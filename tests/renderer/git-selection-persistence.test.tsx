@@ -7,6 +7,7 @@ import { getGitFileSelection, reconcileGitFileSelection } from '@/pages/git/file
 import { useGitFileSelection } from '@/pages/git/hooks/use-git-file-selection'
 import { GitUnstagedFiles } from '@/pages/git/components/git-unstaged-files'
 import type { GitPageModel } from '@/pages/git/hooks/use-git-page'
+import { GIT_CURRENT_REPO_KEY, GIT_REPOSITORIES_KEY } from '@/pages/git/utils'
 const status: GitStatusResult = { isRepo: true, branch: 'main', upstream: '', ahead: 0, behind: 0, staged: [], unstaged: [{ path: 'first.md', status: 'M' }, { path: 'chosen.md', status: 'M' }], untracked: [], conflicts: [] }
 let root = ''
 beforeEach(() => {
@@ -16,6 +17,7 @@ beforeEach(() => {
  vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
  window.electronAPI = {
   ...window.electronAPI,
+  localState: undefined,
   getAppState: vi.fn(async () => []), setAppState: vi.fn(async () => {}), onFilesChanged: vi.fn(() => vi.fn()), watchStart: vi.fn(async () => 'watch'), watchStop: vi.fn(async () => {}),
   git: {
    isRepo: vi.fn(async () => true), getStatus: vi.fn(async () => status), getBranches: vi.fn(async () => ({local:['main'],remote:[],current:'main'})),
@@ -199,4 +201,38 @@ it('starts without default repositories and remembers only directories explicitl
  expect(restored.result.current.libraryProjects).toEqual([{name:'repo',path:'/manual/repo'}])
  act(() => { restored.result.current.setRepoPath('/manual/repo') })
  expect(restored.result.current.libraryProjects).toHaveLength(1)
+})
+
+it('restores the last selected repository after restart even before the database list arrives', async () => {
+ const another = { name: 'Another', path: root + '/another' }
+ const state = new Map<string, unknown>([[GIT_REPOSITORIES_KEY, [{ name: 'Selected', path: root }, another]]])
+ const set = vi.fn(async (key: string, value: unknown) => { state.set(key, value) })
+ window.electronAPI.localState = { get: async <T,>(key: string) => (state.get(key) as T) ?? null, set }
+ vi.mocked(window.electronAPI.getAppState).mockImplementation(() => new Promise(() => {}))
+ const page = renderHook(() => useGitRepository())
+ await waitFor(() => expect(set).toHaveBeenCalledWith(GIT_CURRENT_REPO_KEY, root))
+ act(() => page.result.current.setRepoPath(another.path))
+ expect(set).toHaveBeenLastCalledWith(GIT_CURRENT_REPO_KEY, another.path)
+ page.unmount()
+ localStorage.clear()
+ const restored = renderHook(() => useGitRepository())
+ await waitFor(() => expect(restored.result.current.repoPath).toBe(another.path))
+ expect(restored.result.current.libraryProjects).toContainEqual(another)
+ await waitFor(() => expect(window.electronAPI.git.getStatus).toHaveBeenCalledWith(another.path))
+})
+
+it('keeps a new explicit selection when a slower device read returns the previous repository', async () => {
+ localStorage.clear()
+ let finish!: (value: string) => void
+ const pending = new Promise<string>(resolve => { finish = resolve })
+ const set = vi.fn().mockResolvedValue(undefined)
+ window.electronAPI.localState = {
+  get: async <T,>(key: string) => (key === GIT_CURRENT_REPO_KEY ? await pending as T : null),
+  set
+ }
+ const page = renderHook(() => useGitRepository())
+ act(() => page.result.current.setRepoPath('/new-repo'))
+ await act(async () => { finish('/old-repo'); await pending })
+ expect(page.result.current.repoPath).toBe('/new-repo')
+ expect(set.mock.calls.filter(([key]) => key === GIT_CURRENT_REPO_KEY)).toEqual([[GIT_CURRENT_REPO_KEY, '/new-repo']])
 })

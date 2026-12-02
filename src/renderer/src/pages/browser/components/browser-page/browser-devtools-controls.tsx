@@ -1,10 +1,15 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Ellipsis, X } from "lucide-react"
+import { useState } from "react"
 import type { BrowserPageModel } from "./hooks/use-browser-page"
 
 /** Keep console settings together at every pane width. */
 export function BrowserDevtoolsControls({ b }: { b: BrowserPageModel }) {
-  const dockControl = () => <select aria-label="控制台停靠位置" value={b.dock} onChange={event => b.setDock(event.target.value)}>
+  const [open, setOpen] = useState(false)
+  const dockControl = () => <select aria-label="控制台停靠位置" value={b.dock} onChange={event => {
+    setOpen(false)
+    b.setDock(event.target.value)
+  }}>
     <option value="bottom">底部停靠</option><option value="left">左侧停靠</option><option value="right">右侧停靠</option><option value="detached">独立窗口</option>
   </select>
   const fontControl = () => <select aria-label="控制台字体" value={b.consoleFont} onChange={event => b.setConsoleFont(event.target.value)}>
@@ -15,7 +20,7 @@ export function BrowserDevtoolsControls({ b }: { b: BrowserPageModel }) {
   </select>
   return <header className="browser-devtools-toolbar flex shrink-0 items-center gap-2 border-b px-2 py-1 text-xs text-stone-500">
     <span className="min-w-0 flex-1 truncate">网页控制台</span>
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild><button type="button" aria-label="网页控制台更多设置" data-title="更多设置" className="devtools-overflow-trigger"><Ellipsis size={16} /></button></PopoverTrigger>
       <PopoverContent aria-label="网页控制台设置" align="end" className="browser-devtools-settings z-[300] w-60 rounded-xl p-3">
         <p className="mb-3 text-xs font-semibold">控制台设置</p>

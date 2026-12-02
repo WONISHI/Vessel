@@ -63,3 +63,19 @@ it("returns every occurrence on a long line with its own preview and real editor
     expect(match.text.length).toBeLessThanOrEqual(363)
   }
 })
+
+it("combines directory and file scopes, deduplicates overlaps, and retains file filters", async () => {
+  const root = await fixture()
+  await mkdir(join(root, "src"))
+  await writeFile(join(root, "src", "nested.ts"), "needle")
+  await writeFile(join(root, "src", "notes.md"), "needle")
+  const options = { root, query: "needle", paths: ["src", "src/nested.ts", join(root, "code.ts"), "code.ts"] }
+  const result = await searchContent(options)
+  expect(result.matches.map((match) => match.relativePath).sort()).toEqual(["code.ts", "code.ts", "src/nested.ts", "src/notes.md"])
+  const filtered = await searchContent({ ...options, include: "*.ts", exclude: "code.ts" })
+  expect(filtered.matches.map((match) => match.relativePath)).toEqual(["src/nested.ts"])
+  expect((await searchContent({ root, query: "needle", paths: ["ignored.txt"] })).matches).toEqual([])
+  expect((await searchContent({ root, query: "needle", paths: ["ignored.txt"], includeIgnored: true })).matches).toHaveLength(1)
+  await expect(searchContent({ root, query: "needle", paths: ["missing"] })).rejects.toThrow()
+  await expect(searchContent({ root, query: "needle", paths: [".."] })).rejects.toThrow("当前项目")
+})

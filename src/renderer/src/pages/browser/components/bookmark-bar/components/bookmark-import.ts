@@ -1,4 +1,7 @@
-export type ImportedBookmark = { url: string; title: string }
+import type { BrowserBookmark } from "@vessel/type"
+import { isSiteIcon } from "../../../../../../../shared/site-icon"
+
+export type ImportedBookmark = BrowserBookmark
 
 /** Normalized form used to detect duplicates (`https://a.com` and `https://a.com/` are the same bookmark). */
 export function bookmarkKey(url: string): string {
@@ -18,7 +21,8 @@ export function parseBookmarkHtml(html: string): ImportedBookmark[] {
     const key = bookmarkKey(href)
     if (seen.has(key)) continue
     seen.add(key)
-    result.push({ url: href, title: (anchor.textContent ?? "").trim().slice(0, 200) || host })
+    const favicon = [anchor.getAttribute("icon"), anchor.getAttribute("icon_uri")].find(isSiteIcon)
+    result.push({ url: href, title: (anchor.textContent ?? "").trim().slice(0, 200) || host, ...(favicon ? { favicon } : {}) })
   }
   return result
 }

@@ -4,7 +4,43 @@ import { rgPath } from "@vscode/ripgrep"
 import { BrowserWindow, dialog, type WebContents } from "electron"
 import { spawn, type ChildProcess } from "node:child_process"
 import { realpath, stat } from "node:fs/promises"
-import { isAbsolute, resolve } from "node:path"
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path"
+
+/** Apply ripgrep's normal ignore/glob rules before passing explicit files, which otherwise bypass them. */
+async function filterScopedFiles(root: string, files: string[], args: string[], signal?: AbortSignal): Promise<Set<string>> {
+  if (!files.length) return new Set()
+  return new Promise((resolveFiles, reject) => {
+    const child = spawn(rgPath.replace(/app\.asar([/\\])/, "app.asar.unpacked$1"), [...args.slice(1), "--files", "--null", "--", ...new Set(files.map((file) => dirname(file)))], { cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] })
+    const wanted = new Set(files)
+    const allowed = new Set<string>()
+    let pending = "", stderr = "", timedOut = false
+    const abort = () => child.kill()
+    signal?.addEventListener("abort", abort, { once: true })
+    if (signal?.aborted) abort()
+    const timer = setTimeout(() => { timedOut = true; child.kill() }, 30000)
+    const cleanup = () => { clearTimeout(timer); signal?.removeEventListener("abort", abort) }
+    child.stdout.setEncoding("utf8")
+    child.stderr.setEncoding("utf8")
+    child.stderr.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(0, 4096) })
+    child.stdout.on("data", (chunk: string) => {
+      pending += chunk
+      let end: number
+      while ((end = pending.indexOf("\0")) >= 0) {
+        const file = relative(root, resolve(root, pending.slice(0, end)))
+        pending = pending.slice(end + 1)
+        if (wanted.has(file)) allowed.add(file)
+      }
+    })
+    child.once("error", (error) => { cleanup(); reject(error) })
+    child.once("close", (code) => {
+      cleanup()
+      if (signal?.aborted) reject(new Error("搜索已取消"))
+      else if (timedOut) reject(new Error("搜索超过 30 秒，请缩小范围"))
+      else if (code !== 0 && code !== 1) reject(new Error(stderr.trim() || "搜索范围读取失败"))
+      else resolveFiles(allowed)
+    })
+  })
+}
 
 /** Performs the search content operation. */
 export async function searchContent(options: ContentSearchOptions, signal?: AbortSignal): Promise<ContentSearchResult> {
@@ -12,6 +48,19 @@ export async function searchContent(options: ContentSearchOptions, signal?: Abor
   if (signal?.aborted) throw new Error("搜索已取消")
   const root = await realpath(options.root)
   if (!(await stat(root)).isDirectory()) throw new Error("搜索范围必须是文件夹")
+  if (options.paths !== undefined && (!Array.isArray(options.paths) || options.paths.length > 100 || options.paths.some((path) => typeof path !== "string" || !path.trim() || path.length > 4096))) throw new Error("搜索范围无效")
+  const paths: string[] = []
+  const files = new Set<string>()
+  for (const value of options.paths ?? []) {
+    const path = await realpath(resolve(root, value.trim()))
+    const local = relative(root, path)
+    if (local === ".." || local.startsWith(`..${sep}`) || isAbsolute(local)) throw new Error("搜索范围必须位于当前项目内")
+    const info = await stat(path)
+    if (!info.isFile() && !info.isDirectory()) throw new Error("搜索范围必须是文件或文件夹")
+    paths.push(local || ".")
+    if (info.isFile()) files.add(local)
+  }
+  const targets = [...new Set(paths)].filter((path, _index, all) => !all.some((parent) => parent !== path && (parent === "." || path.startsWith(`${parent}${sep}`))))
   if (!options.query) return { matches: [], truncated: false }
   const args = ["--json", "--hidden", "--glob", "!.git/**", "--color", "never"]
   if (!options.includeIgnored) {
@@ -35,7 +84,11 @@ export async function searchContent(options: ContentSearchOptions, signal?: Abor
       .filter(Boolean) ?? [])
       args.push("--glob", `${exclude ? "!" : ""}${glob}`)
   }
-  args.push("--", options.query, ".")
+  const allowedFiles = await filterScopedFiles(root, targets.filter((path) => files.has(path)), args, signal)
+  const searchTargets = targets.filter((path) => !files.has(path) || allowedFiles.has(path))
+  if (targets.length && !searchTargets.length) return { matches: [], truncated: false }
+  if (signal?.aborted) throw new Error("搜索已取消")
+  args.push("--", options.query, ...(searchTargets.length ? searchTargets : ["."]))
   return new Promise((resolveResult, reject) => {
     const child: ChildProcess = spawn(rgPath.replace(/app\.asar([/\\])/, "app.asar.unpacked$1"), args, { cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] })
     const matches: ContentMatch[] = []

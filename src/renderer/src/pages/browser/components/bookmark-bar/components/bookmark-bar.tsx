@@ -1,13 +1,15 @@
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { BookmarkIcon } from "@/pages/browser/components/bookmark-bar/components/bookmark-icon"
+import { BookmarkIcon, type BookmarkIconResolved } from "@/pages/browser/components/bookmark-bar/components/bookmark-icon"
 import { BookmarksSheet } from "@/pages/browser/components/bookmark-bar/components/bookmarks-sheet"
 import { hasBookmarkDrag, hasGroupDrag, readBookmarkDrag, readGroupDrag, startBookmarkDrag, startGroupDrag } from "@/pages/browser/components/bookmark-bar/components/bookmark-drag"
 import { GroupNameDialog } from "@/pages/browser/components/bookmark-bar/components/group-name-dialog"
-import { bookmarkToken, createGroup, deleteGroup, EMPTY_LAYOUT, moveGroupOnBar, moveToBar, moveToGroup, normalizeLayout, renameGroup, resolveBar, type BookmarkLayout } from "@/pages/browser/components/bookmark-bar/components/bookmark-layout"
+import { bookmarkToken, createGroup, createSubgroup, deleteGroup, EMPTY_LAYOUT, moveGroupOnBar, moveOutOfGroup, moveToBar, moveToGroup, normalizeLayout, renameGroup, resolveBar, type BookmarkLayout, type GroupEntry } from "@/pages/browser/components/bookmark-bar/components/bookmark-layout"
 import type { ImportedBookmark } from "@/pages/browser/components/bookmark-bar/components/bookmark-import"
-import { ChevronsRight, Copy, ExternalLink, Folder, FolderMinus, FolderPlus, Pencil, RotateCcw, SquarePlus, Trash2 } from "lucide-react"
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react"
+import { BrowserSiteColorContext } from "@/pages/browser/components/browser-site-color-context"
+import { effectiveSiteColor, siteAccentStyle } from "@/pages/browser/favicon-color"
+import { ChevronRight, ChevronsRight, Copy, ExternalLink, Folder, FolderMinus, FolderPlus, Pencil, RotateCcw, SquarePlus, Trash2 } from "lucide-react"
+import { useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react"
 
 type Item = { url: string; title: string; favicon?: string }
 type Props = {
@@ -20,10 +22,12 @@ type Props = {
   onReset?: () => void
   onImport?: (items: ImportedBookmark[]) => void
   siteColor?: string
+  discoverIcons?: boolean
+  onIconResolved?: BookmarkIconResolved
 }
 
 /** Renders the bookmark bar: bookmarks and groups in layout order, drag to reorder or group, overflow behind the pinned button. */
-export function BookmarkBar({ items, layout: given, onLayoutChange, onNavigate, onOpenNewTab, onRemove, onReset, onImport, siteColor }: Props) {
+export function BookmarkBar({ items, layout: given, onLayoutChange, onNavigate, onOpenNewTab, onRemove, onReset, onImport, siteColor, discoverIcons = true, onIconResolved }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -35,9 +39,9 @@ export function BookmarkBar({ items, layout: given, onLayoutChange, onNavigate, 
   const [openGroup, setOpenGroup] = useState<string | null>(null)
   const [dropBefore, setDropBefore] = useState<string | null>(null)
   const [dropGroup, setDropGroup] = useState<string | null>(null)
-  const [naming, setNaming] = useState<{ id?: string; initial?: string } | null>(null)
+  const [naming, setNaming] = useState<{ id?: string; initial?: string; parentId?: string } | null>(null)
   const edit = (change: (current: BookmarkLayout) => BookmarkLayout) => onLayoutChange?.(change)
-  const menuStyle = siteColor ? ({ "--browser-site-color": siteColor } as CSSProperties) : undefined
+  const menuStyle = siteColor ? siteAccentStyle(siteColor) : undefined
 
   useLayoutEffect(() => {
     const update = () => {
@@ -85,7 +89,7 @@ export function BookmarkBar({ items, layout: given, onLayoutChange, onNavigate, 
       <ContextMenuItem onSelect={() => onNavigate(item.url)}><ExternalLink className="mr-2 size-3.5" />打开链接</ContextMenuItem>
       {onOpenNewTab && <ContextMenuItem onSelect={() => { onOpenNewTab(item.url); setOpen(false) }}><SquarePlus className="mr-2 size-3.5" />在新标签页打开</ContextMenuItem>}
       <ContextMenuItem onSelect={() => void navigator.clipboard.writeText(item.url)}><Copy className="mr-2 size-3.5" />复制链接</ContextMenuItem>
-      {group && editable && <ContextMenuItem onSelect={() => edit((current) => moveToBar(current, item.url))}><FolderMinus className="mr-2 size-3.5" />移出分组</ContextMenuItem>}
+      {group && editable && <ContextMenuItem onSelect={() => edit((current) => moveOutOfGroup(current, item.url, group))}><FolderMinus className="mr-2 size-3.5" />移出分组</ContextMenuItem>}
       {onRemove && <ContextMenuItem onSelect={() => onRemove(item.url)} className="text-red-600 focus:text-red-600"><Trash2 className="mr-2 size-3.5" />删除书签</ContextMenuItem>}
       {onReset && <><ContextMenuSeparator /><ContextMenuItem onSelect={onReset}><RotateCcw className="mr-2 size-3.5" />恢复初始书签</ContextMenuItem></>}
     </ContextMenuContent>
@@ -105,7 +109,7 @@ export function BookmarkBar({ items, layout: given, onLayoutChange, onNavigate, 
         onClick={() => { onNavigate(item.url); setOpen(false); setOpenGroup(null) }}
         className={`browser-bookmark-button flex shrink-0 items-center gap-1.5 rounded px-1.5 py-1 text-xs transition-colors duration-150 hover:bg-stone-100 dark:hover:bg-white/10 ${group ? "w-full max-w-none" : "max-w-40"} ${dropBefore === token ? "shadow-[inset_2px_0_0_var(--browser-site-color,#16a34a)]" : ""}`}
       >
-        <BookmarkIcon url={item.url} favicon={item.favicon} />
+        {hidden ? <span className="size-3.5 shrink-0" /> : <BookmarkIcon url={item.url} favicon={item.favicon} discover={discoverIcons} onResolved={onIconResolved} />}
         <span className="truncate">{item.title}</span>
       </button>
     )
@@ -113,12 +117,30 @@ export function BookmarkBar({ items, layout: given, onLayoutChange, onNavigate, 
     return <ContextMenu key={token}><ContextMenuTrigger asChild>{btn}</ContextMenuTrigger>{bookmarkMenu(item, group)}</ContextMenu>
   }
 
-  const groupButton = (entry: Extract<ReturnType<typeof resolveBar<Item>>[number], { kind: "group" }>, hidden = false) => {
-    const { group, members, token } = entry
+  const renderGroupContents = ({ group, members, children }: GroupEntry<Item>): ReactNode => <>
+    {children.map((child) => <details key={child.token} className="group rounded-md" onDragOver={(event) => {
+      if (!accept(event)) return
+      event.preventDefault()
+      event.stopPropagation()
+    }} onDrop={(event) => dropOnGroup(event, child.group.id)}>
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-md px-1.5 py-1 text-xs hover:bg-stone-100 dark:hover:bg-white/10 [&::-webkit-details-marker]:hidden">
+        <ChevronRight size={12} className="shrink-0 text-stone-400 group-open:rotate-90" />
+        <Folder size={14} className="shrink-0 text-amber-500" />
+        <span className="min-w-0 flex-1 truncate" title={child.group.name}>{child.group.name}</span>
+        <span className="text-[10px] text-stone-400">{child.count}</span>
+      </summary>
+      <div className="pl-2">{renderGroupContents(child)}</div>
+    </details>)}
+    {members.map((member) => bookmarkButton(member, bookmarkToken(member.url), false, group.id))}
+    {!members.length && !children.length && <p className="px-2 py-4 text-center text-[11px] text-stone-400">把书签拖到这里</p>}
+  </>
+
+  const groupButton = (entry: GroupEntry<Item>, hidden = false) => {
+    const { group, count, token } = entry
     const trigger = (
       <button
         type="button"
-        data-title={`${group.name}（${members.length}）`}
+        data-title={`${group.name}（${count}）`}
         tabIndex={hidden ? -1 : undefined}
         draggable={editable && !hidden}
         onDragStart={(event) => startGroupDrag(event, group.id)}
@@ -143,7 +165,7 @@ export function BookmarkBar({ items, layout: given, onLayoutChange, onNavigate, 
       >
         <Folder size={14} className="shrink-0 text-amber-500" />
         <span className="truncate">{group.name}</span>
-        <span className="text-[10px] text-stone-400">{members.length}</span>
+        <span className="text-[10px] text-stone-400">{count}</span>
       </button>
     )
     if (hidden) return <span key={token}>{trigger}</span>
@@ -152,6 +174,7 @@ export function BookmarkBar({ items, layout: given, onLayoutChange, onNavigate, 
         <ContextMenu>
           <ContextMenuTrigger asChild><PopoverTrigger asChild>{trigger}</PopoverTrigger></ContextMenuTrigger>
           <ContextMenuContent data-browser-site-menu="" style={menuStyle} className="w-40 text-xs">
+            {editable && <ContextMenuItem onSelect={() => setNaming({ parentId: group.id })}><FolderPlus className="mr-2 size-3.5" />新建子分组</ContextMenuItem>}
             {editable && <ContextMenuItem onSelect={() => setNaming({ id: group.id, initial: group.name })}><Pencil className="mr-2 size-3.5" />重命名分组</ContextMenuItem>}
             {editable && <ContextMenuItem onSelect={() => edit((current) => deleteGroup(current, group.id))} className="text-red-600 focus:text-red-600"><Trash2 className="mr-2 size-3.5" />删除分组</ContextMenuItem>}
           </ContextMenuContent>
@@ -159,7 +182,7 @@ export function BookmarkBar({ items, layout: given, onLayoutChange, onNavigate, 
         <PopoverContent align="start" className="z-[250] w-60 p-1.5" onOpenAutoFocus={(event) => event.preventDefault()}
           onDragOver={(event) => { if (accept(event)) event.preventDefault() }} onDrop={(event) => dropOnGroup(event, group.id)}>
           <div className="px-1.5 pb-1 pt-0.5 text-[11px] font-semibold text-stone-400">{group.name}</div>
-          {members.length ? members.map((member) => bookmarkButton(member, bookmarkToken(member.url), false, group.id)) : <p className="px-2 py-4 text-center text-[11px] text-stone-400">把书签拖到这里</p>}
+          {renderGroupContents(entry)}
         </PopoverContent>
       </Popover>
     )
@@ -168,6 +191,7 @@ export function BookmarkBar({ items, layout: given, onLayoutChange, onNavigate, 
   const renderEntry = (entry: (typeof entries)[number], hidden = false) => entry.kind === "group" ? groupButton(entry, hidden) : bookmarkButton(entry.item, entry.token, hidden)
 
   return (
+    <BrowserSiteColorContext.Provider value={effectiveSiteColor(siteColor)}>
     <div
       ref={container}
       className="browser-bookmarks relative min-w-0 overflow-hidden"
@@ -181,8 +205,9 @@ export function BookmarkBar({ items, layout: given, onLayoutChange, onNavigate, 
         <ChevronsRight size={16} />
       </button>
       {editable && <button type="button" className="grid size-6 shrink-0 place-items-center rounded text-stone-400 hover:!bg-stone-100 hover:!text-stone-700 dark:hover:!bg-white/10" aria-label="新建书签分组" data-title="新建分组" onClick={() => setNaming({})}><FolderPlus size={14} /></button>}
-      <BookmarksSheet open={open} onOpenChange={setOpen} items={items} layout={layout} onLayoutChange={onLayoutChange} onNavigate={onNavigate} onOpenNewTab={onOpenNewTab} onRemove={onRemove} onImport={onImport} />
-      {naming && <GroupNameDialog title={naming.id ? "重命名分组" : "新建分组"} initial={naming.initial} confirmText={naming.id ? "保存" : "创建"} onClose={() => setNaming(null)} onSubmit={(name) => edit((current) => naming.id ? renameGroup(current, naming.id, name) : createGroup(current, name))} />}
+      <BookmarksSheet open={open} onOpenChange={setOpen} items={items} layout={layout} onLayoutChange={onLayoutChange} onNavigate={onNavigate} onOpenNewTab={onOpenNewTab} onRemove={onRemove} onImport={onImport} discoverIcons={discoverIcons} onIconResolved={onIconResolved} />
+      {naming && <GroupNameDialog title={naming.id ? "重命名分组" : naming.parentId ? "新建子分组" : "新建分组"} initial={naming.initial} confirmText={naming.id ? "保存" : "创建"} onClose={() => setNaming(null)} onSubmit={(name) => edit((current) => naming.id ? renameGroup(current, naming.id, name) : naming.parentId ? createSubgroup(current, naming.parentId, name) : createGroup(current, name))} />}
     </div>
+    </BrowserSiteColorContext.Provider>
   )
 }

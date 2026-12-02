@@ -26,6 +26,7 @@ export const shortcuts = {
   sidebar: { label: "切换侧边栏", key: "b", mod: true, scope: "工作区" },
   devtools: { label: "切换网页开发者工具", key: "F12", scope: "浏览器" },
   refreshBrowser: { label: "刷新当前网页", key: "F5", scope: "浏览器" },
+  browserQuickControls: { label: "浏览器快捷操作", key: " ", ctrl: true, scope: "浏览器搜索栏收起或全屏时" },
   previousTab: { label: "上一个文档标签", key: "l", ctrl: true, scope: "工作区、项目资源库" },
   nextTab: { label: "下一个文档标签", key: "r", ctrl: true, scope: "工作区、项目资源库" },
   save: { label: "保存", key: "s", mod: true, scope: "编辑器" },
@@ -54,13 +55,14 @@ export function matchesShortcut(event: KeyInput, id: ShortcutId) {
   const item: { key: string; mod?: boolean; ctrl?: boolean; shift?: boolean } = shortcuts[id]
   const ctrl = !!(event.ctrlKey || event.control),
     meta = !!(event.metaKey || event.meta)
-  return !event.isComposing && !(event.altKey || event.alt) && !!(event.shiftKey || event.shift) === !!item.shift && event.key.toLowerCase() === item.key.toLowerCase() && (item.mod ? ctrl || meta : item.ctrl ? ctrl && !meta : !ctrl && !meta)
+  const key = item.key === " " && event.code === "Space" ? " " : event.key
+  return !event.isComposing && !(event.altKey || event.alt) && !!(event.shiftKey || event.shift) === !!item.shift && key.toLowerCase() === item.key.toLowerCase() && (item.mod ? ctrl || meta : item.ctrl ? ctrl && !meta : !ctrl && !meta)
 }
 
 /** Performs the shortcut label operation. */
 export function shortcutLabel(id: ShortcutId, mac: boolean) {
   const item: { key: string; mod?: boolean; ctrl?: boolean; shift?: boolean } = shortcuts[id]
-  return [item.mod ? (mac ? "⌘" : "Ctrl") : item.ctrl ? "Ctrl" : "", item.shift ? "Shift" : "", item.key.toUpperCase()].filter(Boolean).join(" + ")
+  return [item.mod ? (mac ? "⌘" : "Ctrl") : item.ctrl ? "Ctrl" : "", item.shift ? "Shift" : "", item.key === " " ? "空格" : item.key.toUpperCase()].filter(Boolean).join(" + ")
 }
 
 export const screenshotShortcut = { label: "端外截图", scope: "全局", mac: "Control+X", windows: "F1" }

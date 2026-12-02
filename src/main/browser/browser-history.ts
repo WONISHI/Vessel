@@ -1,5 +1,6 @@
 import { createDomainDatabase } from "@main/database/data-domain"
-import type { BrowserDownloadEntry, HistoryEntry } from "@vessel/type"
+import type { BrowserBookmark, BrowserDownloadEntry, HistoryEntry } from "@vessel/type"
+import { isSiteIcon } from "../../shared/site-icon"
 import { historyURLKey, isHistoryRedirect } from "@vessel/utils"
 import Database from "better-sqlite3"
 export class BrowserHistory {
@@ -12,7 +13,9 @@ export class BrowserHistory {
     this.db.exec("CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL, visitedAt INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS visits_time ON visits(visitedAt)")
     const columns = this.db.pragma("table_info(visits)") as { name: string }[]
     if (!columns.some((column) => column.name === "favicon")) this.db.exec("ALTER TABLE visits ADD COLUMN favicon TEXT")
-    this.db.exec("CREATE TABLE IF NOT EXISTS bookmarks (url TEXT PRIMARY KEY, title TEXT NOT NULL)")
+    this.db.exec("CREATE TABLE IF NOT EXISTS bookmarks (url TEXT PRIMARY KEY, title TEXT NOT NULL, favicon TEXT)")
+    const bookmarkColumns = this.db.pragma("table_info(bookmarks)") as { name: string }[]
+    if (!bookmarkColumns.some((column) => column.name === "favicon")) this.db.exec("ALTER TABLE bookmarks ADD COLUMN favicon TEXT")
     this.db.exec("CREATE TABLE IF NOT EXISTS downloads (id INTEGER PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL, savedAt INTEGER NOT NULL, source TEXT NOT NULL)")
     this.prune()
     this.compact()
@@ -57,30 +60,42 @@ export class BrowserHistory {
   }
 
   /** Performs the favicon operation. */
-  favicon(id: number, url: string) {
-    if (/^https?:\/\//i.test(url) && url.length < 8192) this.db.prepare("UPDATE visits SET favicon=? WHERE id=?").run(url, id)
+  favicon(id: number, icon: string, page?: string) {
+    if (isSiteIcon(icon)) this.db.prepare("UPDATE visits SET favicon=? WHERE id=? AND (? IS NULL OR url=?) AND favicon IS NOT ?").run(icon, id, page ?? null, page ?? null, icon)
   }
 
   /** Sets bookmarks. */
-  setBookmarks(items: { url: string; title: string }[]) {
+  setBookmarks(items: BrowserBookmark[]): BrowserBookmark[] {
     if (!Array.isArray(items)) throw new Error("书签数据无效")
     const valid = items.filter((item) => item && typeof item.url === "string" && /^https?:\/\//i.test(item.url))
-    this.db.transaction(() => {
+    return this.db.transaction(() => {
+      const previous = new Map(this.getBookmarks().map(item => [item.url, item.favicon]))
       this.db.exec("DELETE FROM bookmarks")
-      const insert = this.db.prepare("INSERT OR REPLACE INTO bookmarks(url,title) VALUES (?,?)")
-      for (const item of valid) insert.run(item.url, String(item.title || item.url).slice(0, 1000))
+      const insert = this.db.prepare("INSERT OR REPLACE INTO bookmarks(url,title,favicon) VALUES (?,?,?)")
+      for (const item of valid) insert.run(item.url, String(item.title || item.url).slice(0, 1000), isSiteIcon(item.favicon) ? item.favicon : previous.get(item.url) ?? null)
+      return this.getBookmarks()
+    })()
+  }
+
+  /** Asynchronous image loads update metadata only for bookmarks that still exist. */
+  setBookmarkIcons(items: BrowserBookmark[]): BrowserBookmark[] {
+    return this.db.transaction(() => {
+      const update = this.db.prepare("UPDATE bookmarks SET favicon=? WHERE url=? AND favicon IS NOT ?")
+      for (const item of items) if (isSiteIcon(item.favicon)) update.run(item.favicon, item.url, item.favicon)
+      return this.getBookmarks()
     })()
   }
 
   /** Returns bookmarks. */
-  getBookmarks(): { url: string; title: string }[] {
-    return this.db.prepare("SELECT url, title FROM bookmarks ORDER BY rowid ASC").all() as { url: string; title: string }[]
+  getBookmarks(): BrowserBookmark[] {
+    const rows = this.db.prepare("SELECT url, title, favicon FROM bookmarks ORDER BY rowid ASC").all() as (Omit<BrowserBookmark, "favicon"> & { favicon: string | null })[]
+    return rows.map(({ url, title, favicon }) => ({ url, title, ...(isSiteIcon(favicon) ? { favicon } : {}) }))
   }
 
   /** Lists list. */
   list(): HistoryEntry[] {
     this.prune()
-    return this.db.prepare("SELECT visits.*, EXISTS(SELECT 1 FROM bookmarks WHERE bookmarks.url=visits.url) AS bookmarked FROM visits ORDER BY visitedAt DESC, id DESC").all() as HistoryEntry[]
+    return this.db.prepare("SELECT visits.id, visits.url, visits.title, visits.visitedAt, COALESCE(visits.favicon, bookmarks.favicon) AS favicon, bookmarks.url IS NOT NULL AS bookmarked FROM visits LEFT JOIN bookmarks ON bookmarks.url=visits.url ORDER BY visitedAt DESC, id DESC").all() as HistoryEntry[]
   }
 
   /** Deletes delete. */

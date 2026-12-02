@@ -2,7 +2,11 @@ import { afterEach, expect, it, vi } from "vitest"
 import { mkdtemp, writeFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-vi.mock("electron", () => ({ ipcMain: { handle: vi.fn(), removeHandler: vi.fn() } }))
+import { hashSource } from "@main/files/project-text-edits"
+vi.mock("electron", async () => {
+  const { EventEmitter } = await import("node:events")
+  return { app: new EventEmitter(), ipcMain: { handle: vi.fn(), removeHandler: vi.fn() } }
+})
 import { ipcMain } from "electron"
 import { FilesModule, saveTextFileContent, readTextFileContent, createWorkspaceEntry, mutateWorkspaceFile } from "@main/modules/files/index.module"
 const directories: string[] = []
@@ -27,8 +31,29 @@ it("registers the reader once and removes it on disposal", () => {
   module.activate()
   expect(ipcMain.handle).toHaveBeenCalledTimes(registrations)
   expect(ipcMain.handle).toHaveBeenCalledWith("file:readContent", expect.any(Function))
+  expect(ipcMain.handle).toHaveBeenCalledWith("code:project-language", expect.any(Function))
+  expect(ipcMain.handle).toHaveBeenCalledWith("code:apply-project-edits", expect.any(Function))
   module.dispose()
   expect(ipcMain.removeHandler).toHaveBeenCalledWith("file:readContent")
+  expect(ipcMain.removeHandler).toHaveBeenCalledWith("code:project-language")
+  expect(ipcMain.removeHandler).toHaveBeenCalledWith("code:apply-project-edits")
+})
+
+it("serializes a project edit with pending and subsequent ordinary saves", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vessel-edit-order-"))
+  directories.push(root)
+  const path = join(root, "source.ts")
+  await writeFile(path, "first on disk")
+  const files = new FilesModule()
+  files.activate()
+  try {
+    const apply = vi.mocked(ipcMain.handle).mock.calls.find(([name]) => name === "code:apply-project-edits")![1]
+    const pendingSave = saveTextFileContent(path, "from editor")
+    const projectEdit = apply({} as Electron.IpcMainInvokeEvent, root, [{ path, content: "after project edit", beforeHash: hashSource("from editor"), diskHash: hashSource("first on disk") }])
+    const laterSave = saveTextFileContent(path, "last from editor")
+    await Promise.all([pendingSave, projectEdit, laterSave])
+    await expect(readTextFileContent(path)).resolves.toBe("last from editor")
+  } finally { files.dispose() }
 })
 
 it("creates entries within the workspace without overwriting existing files", async () => {

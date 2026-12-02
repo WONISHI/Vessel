@@ -11,7 +11,7 @@ import { fileWatchAPI } from "@preload/apis/file-watch.api"
 import { terminalAPI } from "@preload/apis/terminal.api"
 import { todosAPI } from "@preload/apis/todos.api"
 import { welcomeAPI } from "@preload/apis/welcome.api"
-import type { AppSettings, BackupLogs, BackupStatus, BrowserDevice, BrowserSavedFile, TransitFile } from "@vessel/type"
+import type { AppSettings, BackupLogs, BackupStatus, BrowserBookmark, BrowserDevice, BrowserSavedFile, TransitFile } from "@vessel/type"
 import { contextBridge, ipcRenderer, webUtils } from "electron"
 
 import { apiClientAPI } from "@preload/apis/api-client.api"
@@ -50,6 +50,7 @@ const vesselAPI = {
     return () => ipcRenderer.removeListener("browser:file-saved", handler)
   },
   browserFaviconData: (id: number, url: string, options?: { fresh?: boolean }) => ipcRenderer.invoke("browser:favicon-data", id, url, options),
+  readBookmarkIconPage: (url: string) => ipcRenderer.invoke("browser:bookmarks:icon-page", url),
   listBrowserFrames: (id: number) => ipcRenderer.invoke("browser:frames:list", id),
   browserPageAction: (id: number, action: string, point?: { x: number; y: number }) => ipcRenderer.invoke("browser:page-action", id, action, point),
   vaultRequest: (action: string, data?: Record<string, string>) => ipcRenderer.invoke("vault:request", action, data),
@@ -71,15 +72,15 @@ const vesselAPI = {
   getFilePreview: () => ipcRenderer.invoke("preview:data"),
   filePreviewAction: (action: "close" | "maximize" | "minimize") => ipcRenderer.invoke("preview:action", action),
   /** Synchronizes browser bookmarks. */
-  syncBrowserBookmarks: (items: { url: string; title: string }[]) => ipcRenderer.invoke("browser:bookmarks:sync", items),
+  syncBrowserBookmarks: (items: BrowserBookmark[], iconsOnly?: boolean) => ipcRenderer.invoke("browser:bookmarks:sync", items, iconsOnly),
 
   /** Returns browser bookmarks. */
-  getBrowserBookmarks: (): Promise<{ url: string; title: string }[]> => ipcRenderer.invoke("browser:bookmarks:get"),
+  getBrowserBookmarks: (): Promise<BrowserBookmark[]> => ipcRenderer.invoke("browser:bookmarks:get"),
 
   /** Handles browser bookmarks updated events. */
-  onBrowserBookmarksUpdated: (callback: (items: { url: string; title: string }[]) => void) => {
+  onBrowserBookmarksUpdated: (callback: (items: BrowserBookmark[]) => void) => {
     /** Performs the handler operation. */
-    const handler = (_event: Electron.IpcRendererEvent, items: { url: string; title: string }[]) => callback(items)
+    const handler = (_event: Electron.IpcRendererEvent, items: BrowserBookmark[]) => callback(items)
     ipcRenderer.on("browser:bookmarks-updated", handler)
     return () => {
       ipcRenderer.removeListener("browser:bookmarks-updated", handler)
@@ -90,6 +91,7 @@ const vesselAPI = {
   createBrowserPrivateSession: () => ipcRenderer.invoke("browser:private:create"),
   closeBrowserPrivateSession: () => ipcRenderer.invoke("browser:private:close"),
   listBrowserHistory: () => ipcRenderer.invoke("browser:history:list"),
+  recordBrowserFavicon: (id: number, page: string, favicon: string) => ipcRenderer.invoke("browser:history:favicon", id, page, favicon),
 
   /** Deletes browser history. */
   deleteBrowserHistory: (id: number | null) => ipcRenderer.invoke("browser:history:delete", id),
@@ -202,8 +204,8 @@ const vesselAPI = {
     return () => ipcRenderer.removeListener("browser:control", listener)
   },
 
-  onBrowserDevtoolsPreview: (callback: (preview: { id: number; image?: string; token?: number }) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, preview: { id: number; image?: string; token?: number }) => callback(preview)
+  onBrowserDevtoolsPreview: (callback: (preview: { id: number; image?: string; token?: number; occluded?: boolean }) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, preview: Parameters<typeof callback>[0]) => callback(preview)
     ipcRenderer.on("browser:devtools-preview", listener)
     return () => ipcRenderer.removeListener("browser:devtools-preview", listener)
   },
@@ -256,6 +258,14 @@ const vesselAPI = {
     const listener = (_event: Electron.IpcRendererEvent, id: number) => callback(id)
     ipcRenderer.on("browser:toggle-devtools", listener)
     return () => ipcRenderer.removeListener("browser:toggle-devtools", listener)
+  },
+
+  /** Handles browser find events. */
+  setBrowserQuickControlsEnabled: (enabled: boolean): Promise<void> => ipcRenderer.invoke("browser:quick-controls-enabled", enabled),
+  onBrowserQuickControls: (callback: () => void) => {
+    const listener = () => callback()
+    ipcRenderer.on("browser:quick-controls", listener)
+    return () => ipcRenderer.removeListener("browser:quick-controls", listener)
   },
 
   /** Handles browser find events. */

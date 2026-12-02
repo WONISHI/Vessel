@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { readBrowserFaviconData } from '@main/browser/browser-favicon'
+import { readBookmarkIconPage, readBrowserFaviconData } from '@main/browser/browser-favicon'
+import type { Session } from 'electron'
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path fill="#4792f1" d="M0 0h16v16H0z"/></svg>'
 const response = () => new Response(svg, { headers: { 'content-type': 'image/svg+xml' } })
 
@@ -32,4 +33,16 @@ it('skips the tab-strip screenshot and reads the original icon when a retry asks
   expect(await readBrowserFaviconData(host, { session: host.session } as any, 'https://normal.test/icon.png', false, true)).toBe(`data:image/png;base64,${Buffer.from('png').toString('base64')}`)
   expect(capturePage).not.toHaveBeenCalled()
   expect(host.executeJavaScript).not.toHaveBeenCalled()
+})
+
+it('reads bookmark favicon markup without cookies and stops at the end of the head', async () => {
+  const head = '<html><head><link rel="icon" href="/logo.svg">'
+  const response = new Response(head + '</head><body>not needed', { headers: { 'content-type': 'text/html' } })
+  Object.defineProperty(response, 'url', { value: 'https://site.test/redirected' })
+  const fetch = vi.fn().mockResolvedValue(response)
+  const session = { fetch } as unknown as Session
+  expect(await readBookmarkIconPage(session, 'https://site.test/#part')).toEqual({ url: 'https://site.test/redirected', head })
+  expect(fetch).toHaveBeenCalledWith('https://site.test/', expect.objectContaining({ credentials: 'omit' }))
+  expect(await readBookmarkIconPage(session, 'file:///private/file')).toBeUndefined()
+  expect(fetch).toHaveBeenCalledOnce()
 })

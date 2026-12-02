@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
 import { BrowserHistory } from "@main/browser/browser-history"
+import Database from "better-sqlite3"
 it("keeps only 30 days, preserves visits and deletes chosen records", () => {
   const history = new BrowserHistory(":memory:")
   const now = Date.now()
@@ -52,19 +53,60 @@ it('retains local bookmarks after reopening and includes them in the remote sync
   const { join } = await import('node:path')
   const { collectLocalTables } = await import('@main/sync/database-sync/local-data')
   const directory = await mkdtemp(join(tmpdir(), 'vessel-bookmark-sync-'))
-  const items = [{ url: 'https://saved.test/', title: '本地书签' }]
+  const favicon = 'data:image/svg+xml,%3Csvg%2F%3E'
+  const items = [{ url: 'https://saved.test/', title: '本地书签', favicon }]
   try {
     const first = new BrowserHistory(join(directory, 'browser-history.sqlite'))
     first.setBookmarks(items)
+    first.favicon(first.add(items[0].url, '访问记录')!, favicon)
     first.close()
     const restored = new BrowserHistory(join(directory, 'browser-history.sqlite'))
     try {
       expect(restored.getBookmarks()).toEqual(items)
+      expect(restored.list()[0].favicon).toBe(favicon)
       const table = collectLocalTables(directory).find(item => item.database === 'browser-history.sqlite' && item.name === 'bookmarks')!
       expect(table.rows).toHaveLength(1)
-      expect(JSON.parse(table.rows[0].value)).toEqual({ url: { type: 'string', value: items[0].url }, title: { type: 'string', value: items[0].title } })
+      expect(JSON.parse(table.rows[0].value)).toEqual({ url: { type: 'string', value: items[0].url }, title: { type: 'string', value: items[0].title }, favicon: { type: 'string', value: favicon } })
     } finally { restored.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('keeps an icon when a title-only client saves bookmarks and patches only existing rows', () => {
+  const history = new BrowserHistory(':memory:')
+  try {
+    const url = 'https://saved.test/'
+    const favicon = 'https://cdn.test/icon.png'
+    history.setBookmarks([{ url, title: 'Before', favicon }])
+    expect(history.setBookmarks([{ url, title: 'Renamed' }])).toEqual([{ url, title: 'Renamed', favicon }])
+    const replacement = 'data:image/svg+xml,%3Csvg%2F%3E'
+    expect(history.setBookmarkIcons([{ url, title: 'Stale', favicon: replacement }, { url: 'https://deleted.test/', title: 'Deleted', favicon }])).toEqual([{ url, title: 'Renamed', favicon: replacement }])
+    history.add(url, 'Visited')
+    expect(history.list()[0].favicon).toBe(replacement)
+  } finally { history.close() }
+})
+
+it('adds the optional icon column to existing bookmark databases', async () => {
+  const { mkdtemp, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const directory = await mkdtemp(join(tmpdir(), 'vessel-bookmark-migration-'))
+  const path = join(directory, 'browser-history.sqlite')
+  const legacy = new Database(path)
+  const saved = { url: 'https://legacy.test/', title: 'Existing bookmark' }
+  try {
+    legacy.exec('CREATE TABLE bookmarks (url TEXT PRIMARY KEY, title TEXT NOT NULL)')
+    legacy.prepare('INSERT INTO bookmarks (url,title) VALUES (?,?)').run(saved.url, saved.title)
+    legacy.close()
+    const history = new BrowserHistory(path)
+    try {
+      expect(history.getBookmarks()).toEqual([saved])
+      const favicon = 'https://legacy.test/logo.svg'
+      expect(history.setBookmarkIcons([{ ...saved, favicon }])).toEqual([{ ...saved, favicon }])
+    } finally { history.close() }
+  } finally {
+    if (legacy.open) legacy.close()
+    await rm(directory, { recursive: true, force: true })
+  }
 })
 
 it("persists download records independently from browsing history", () => {

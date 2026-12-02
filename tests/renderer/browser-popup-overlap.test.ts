@@ -112,3 +112,35 @@ it('keeps native DevTools behind a browser Sheet throughout its exit animation',
   expect(browserPopupOverlapsPane(pane)).toBe(false)
  } finally { sheet.remove() }
 })
+
+it('keeps native DevTools behind the calendar until its exit animation ends', () => {
+ const calendar = document.createElement('div')
+ calendar.className = 'vessel-date-popover'
+ calendar.setAttribute('role', 'dialog')
+ calendar.dataset.state = 'open'
+ calendar.getBoundingClientRect = () => ({left:880,right:1200,top:40,bottom:400,width:320,height:360} as DOMRect)
+ document.body.append(calendar)
+ try {
+  expect(browserPopupOverlapsPane(pane)).toBe(true)
+  calendar.dataset.state = 'closed'
+  expect(browserPopupOverlapsPane(pane)).toBe(true)
+  calendar.remove()
+  expect(browserPopupOverlapsPane(pane)).toBe(false)
+ } finally { calendar.remove() }
+})
+
+it('restores the console when an overlapping surface stops receiving input', () => {
+ const popup = document.createElement('div')
+ popup.className = 'browser-devtools-settings'
+ popup.dataset.state = 'closed'
+ popup.getBoundingClientRect = () => ({left:1000,right:1400,top:160,bottom:550,width:400,height:390} as DOMRect)
+ document.body.append(popup)
+ try {
+  expect(browserPopupOverlapsPane(pane)).toBe(true)
+  popup.style.pointerEvents = 'none'
+  expect(browserPopupOverlapsPane(pane)).toBe(false)
+  popup.style.pointerEvents = 'auto'
+  popup.style.visibility = 'hidden'
+  expect(browserPopupOverlapsPane(pane)).toBe(false)
+ } finally { popup.remove() }
+})

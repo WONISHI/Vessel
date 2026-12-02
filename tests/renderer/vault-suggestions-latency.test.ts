@@ -19,10 +19,13 @@ it('prefetches and deduplicates requests, filters synchronously and cancels dism
   mock.invoke.mockImplementation(() => new Promise(done => { resolve = done }))
   let now = 1000
   vi.spyOn(Date, 'now').mockImplementation(() => now)
+  const form = document.querySelector("form")!
+  form.remove() // SPA login forms may mount after DOMContentLoaded.
   bindVaultForms()
   document.dispatchEvent(new Event('DOMContentLoaded'))
   await flush()
   expect(mock.invoke).toHaveBeenCalledExactlyOnceWith('vault:suggest')
+  document.body.append(form)
   const input = listeners.mock.calls.find(([type]) => type === 'input')![1] as (event: Event) => void
   const click = listeners.mock.calls.find(([type]) => type === 'click')![1] as (event: Event) => void
   username.focus()

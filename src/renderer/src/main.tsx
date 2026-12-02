@@ -1,6 +1,7 @@
 import { prepareDataDomainRenderer } from "@/lib/data-domain-renderer"
 import { resolveStartupEntry } from "@/router/startup-entry"
 import { restoreLoginWorkspace } from "@/router/login-workspace-restore"
+import { restoreSelectedResourceProject } from "@/pages/resources/current-project"
 import { initializeLayoutPreferences } from "@/features/layout/preferences"
 import { installDataTitleTooltips } from "@/components/ui/data-title-tooltip"
 import "@/assets/main.css"
@@ -34,7 +35,7 @@ installDataTitleTooltips()
 const MainApplication = lazy(async () => {
   const [, status] = await Promise.all([initializeLayoutPreferences(), prepareDataDomainRenderer()])
   resolveStartupEntry(status)
-  await restoreLoginWorkspace()
+  await Promise.all([restoreLoginWorkspace(), restoreSelectedResourceProject()])
   const [{ default: router }, { ReadyRouter }] = await Promise.all([import("@/router/index"), import("@/components/app/ready-router")])
   return { default: () => <ReadyRouter router={router} fallback={<BootSplash />} /> }
 })

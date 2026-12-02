@@ -112,6 +112,20 @@ describe("CommandPalette theme toggle", () => {
       expect(document.documentElement.classList.contains("dark")).toBe(false)
     })
   })
+  it("offers to show the control button when no visibility preference is saved", async () => {
+    localStorage.removeItem("vessel-control-visible")
+    render(<CommandPalette />)
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true })
+    const show = await screen.findByRole("option", { name: /显示控制按钮/ })
+    const hide = screen.getByRole("option", { name: /关闭控制按钮/ })
+    expect(show.getAttribute("aria-disabled")).toBe("false")
+    expect(hide.getAttribute("aria-disabled")).toBe("true")
+    fireEvent.click(show)
+    expect(localStorage.getItem("vessel-control-visible")).toBe("true")
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true })
+    expect((await screen.findByRole("option", { name: /显示控制按钮/ })).getAttribute("aria-disabled")).toBe("true")
+  })
+
   it("runs theme, control visibility, file search and link commands directly from shortcuts", async () => {
     localStorage.removeItem("vessel-control-visible")
     render(<CommandPalette />)

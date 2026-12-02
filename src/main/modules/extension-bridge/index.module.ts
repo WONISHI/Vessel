@@ -337,7 +337,7 @@ export class ExtensionBridgeModule extends BaseModule {
         resultBookmarks = Array.from(map.values())
       }
 
-      await setBrowserBookmarks(resultBookmarks)
+      resultBookmarks = await setBrowserBookmarks(resultBookmarks)
       // 广播通知所有渲染窗口即时刷新书签栏
       for (const win of BrowserWindow.getAllWindows()) {
         if (!win.isDestroyed()) win.webContents.send("browser:bookmarks-updated", resultBookmarks)

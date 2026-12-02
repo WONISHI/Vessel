@@ -1,4 +1,4 @@
-import { act, cleanup, renderHook } from "@testing-library/react"
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { newTab } from "@/pages/browser/components/index-shared"
 import { useBrowserWindows } from "@/pages/browser/use-browser-windows"
@@ -6,11 +6,19 @@ import { useBrowserState } from "@/pages/browser/components/browser-page/hooks/u
 import { BROWSER_TABS_KEY, BROWSER_ACTIVE_TAB_KEY } from "@/pages/browser/components/index-shared"
 
 vi.mock("@vessel/react-router", () => ({ useRouter: () => ({}) }))
+const recoveryToast = vi.hoisted(() => Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn() }))
+vi.mock("@/components/ui/sonner", () => ({ toast: recoveryToast }))
+const localValues = new Map<string, unknown>()
+const localState = {
+  get: vi.fn(async (key: string) => localValues.get(key) ?? null),
+  set: vi.fn(async (key: string, value: unknown) => { localValues.set(key, value) })
+}
 const create = vi.fn(async () => "vessel-private-test")
 const close = vi.fn(async () => {})
 beforeEach(() => {
   localStorage.clear()
-  vi.stubGlobal("electronAPI", { createBrowserPrivateSession: create, closeBrowserPrivateSession: close,
+  localValues.clear()
+  vi.stubGlobal("electronAPI", { localState, createBrowserPrivateSession: create, closeBrowserPrivateSession: close,
     onBrowserDevtoolsClosed: () => () => {}, syncBrowserBookmarks: vi.fn(async () => {}) })
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks() })
@@ -87,6 +95,7 @@ it("prepares the private session before animating first entry and reuses transit
     act(() => { entering = page.result.current.enterIncognito() })
     expect(start).not.toHaveBeenCalled()
     expect(page.result.current.incognito).toBe(false)
+    await waitFor(() => expect(prepared).toBeTypeOf("function"))
     await act(async () => { prepared("private-animation-test"); await entering })
     expect(start).toHaveBeenCalledTimes(1)
     expect(page.result.current.incognito).toBe(true)
@@ -112,4 +121,43 @@ it("disposes a prepared session when a superseded transition never commits it", 
   expect(close).toHaveBeenCalledOnce()
   expect(page.result.current.incognito).toBe(false)
   expect(page.result.current.privateWindow).toBeUndefined()
+})
+
+it("offers private tabs after restarting and restores them only on request into a fresh session", async () => {
+  const first = renderHook(() => useBrowserWindows({ tabs: [user], activeId: user.id }))
+  await act(() => first.result.current.enterIncognito())
+  const secrets = ["one", "two"].map(name => ({ ...newTab(), url: `https://${name}.secret/`, title: name }))
+  act(() => { first.result.current.setTabs(secrets); first.result.current.setActiveId(secrets[1].id) })
+  expect(localValues.get("browser-private-tabs")).toMatchObject({ active: secrets[1].id, tabs: secrets.map(({ id, url, title }) => ({ id, url, title })) })
+  first.unmount()
+  const second = renderHook(() => useBrowserWindows({ tabs: [user], activeId: user.id }))
+  expect(recoveryToast).not.toHaveBeenCalled()
+  await act(() => second.result.current.enterIncognito())
+  expect(second.result.current.tabs[0].url).toBe("")
+  expect(recoveryToast).toHaveBeenCalledOnce()
+  const options = recoveryToast.mock.calls[0][1]
+  expect(options.description).toContain("2")
+  act(() => options.action.onClick())
+  expect(second.result.current.tabs.map(tab => tab.url)).toEqual(secrets.map(tab => tab.url))
+  expect(second.result.current.active).toBe(second.result.current.tabs[1].id)
+  expect(second.result.current.tabs[0].id).not.toBe(secrets[0].id)
+  expect(second.result.current.userWindow.tabs).toEqual([user])
+  await act(() => second.result.current.closeIncognito())
+  expect(localValues.get("browser-private-tabs")).toBeNull()
+})
+
+it("discards recovery on decline and ignores an old restore action after closing", async () => {
+  localValues.set("browser-private-tabs", { tabs: [{ id: "old", url: "https://secret.example/", title: "Secret" }], active: "old" })
+  const page = renderHook(() => useBrowserWindows({ tabs: [user], activeId: user.id }))
+  await act(() => page.result.current.enterIncognito())
+  const options = recoveryToast.mock.calls[0][1]
+  act(() => options.cancel.onClick())
+  expect(localValues.get("browser-private-tabs")).toBeNull()
+  act(() => options.action.onClick())
+  expect(page.result.current.tabs[0].url).toBe("")
+  await act(() => page.result.current.closeIncognito())
+  await act(() => page.result.current.enterIncognito())
+  act(() => options.action.onClick())
+  expect(page.result.current.tabs[0].url).toBe("")
+  expect(recoveryToast).toHaveBeenCalledOnce()
 })

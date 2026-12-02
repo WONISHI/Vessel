@@ -23,7 +23,7 @@ html.dark :is(.transit-sheet, .transit-dock-menu) {
 .transit-bar-item:hover { background: var(--transit-hover); color: var(--transit-text); }
 .transit-bar-item:disabled { opacity: .3; pointer-events: none; }
 .transit-bar-item.transit-active { background: var(--transit-active); color: var(--transit-green); }
-.transit-top-bar { justify-content: flex-end; border-bottom: 1px solid var(--transit-border); }
+.transit-top-bar { min-width: 0; justify-content: flex-end; border-bottom: 1px solid var(--transit-border); }
 .transit-top-bar, .transit-bar button, .transit-dock-menu button { -webkit-app-region: no-drag; }
 .transit-close:hover { background: #ef44441a; color: #dc2626; }
 .transit-strip-bar { gap: 3px; background: var(--transit-soft); border-bottom: 1px solid var(--transit-border); }
@@ -45,6 +45,7 @@ html.dark :is(.transit-sheet, .transit-dock-menu) {
 .transit-sheet .vditor-reset { font-size: 13px !important; line-height: 1.65 !important; }
 .transit-type-hint { display: flex; align-items: center; gap: 5px; margin-top: 10px; font-size: 11px; color: var(--transit-faint); }
 .transit-type-hint svg { width: 12px; height: 12px; }
+.transit-status-bar { min-width: 0; overflow: hidden; }
 .transit-status-bar .vessel-status-left { flex-shrink: 1; overflow: hidden; }
 .transit-status-bar .vessel-status-clock { flex-shrink: 0; }
 .transit-status-info { display: flex; min-width: 0; overflow: auto; scrollbar-width: none; }

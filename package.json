@@ -195,6 +195,7 @@
       "!**/node_modules/better-sqlite3/build/**/test_extension.node"
     ],
     "compression": "maximum",
+    "onNodeModuleFile": "scripts/include-language-service-runtime.cjs",
     "afterPack": "scripts/verify-office-package.cjs",
     "afterAllArtifactBuild": "scripts/cleanup-mac-package.cjs",
     "electronLanguages": [
@@ -285,8 +286,10 @@
     "@vessel/esearch-full": "workspace:*",
     "@vessel/sync": "file:packages/@vessel/sync",
     "@vitalets/google-translate-api": "^9.2.1",
+    "@volar/typescript": "2.4.28",
     "@vscode/codicons": "0.0.46-24",
     "@vscode/ripgrep": "^1.18.0",
+    "@vue/language-core": "3.3.12",
     "better-sqlite3": "^12.4.1",
     "dugite": "^3.2.3",
     "electron-updater": "^6.8.11",

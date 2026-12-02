@@ -1,5 +1,6 @@
 import type { BrowserDevice } from "@vessel/type"
 import { useSyncExternalStore } from "react"
+import { TRANSIT_STATE_KEY } from "../../../../shared/transit-state"
 export interface TransitItem {
   id: string
   kind: "url" | "text" | "file"
@@ -8,10 +9,9 @@ export interface TransitItem {
   title: string
   content: string
 }
-const key = "vessel-transit-v1"
 let items: TransitItem[] = []
 try {
-  const saved: unknown = JSON.parse(localStorage.getItem(key) || "[]")
+  const saved: unknown = JSON.parse(localStorage.getItem(TRANSIT_STATE_KEY) || "[]")
   if (Array.isArray(saved))
     items = saved.filter((x): x is TransitItem => x && typeof x.id === "string" && typeof x.title === "string" && typeof x.content === "string" && (x.kind === "text" || (x.kind === "file" && typeof x.root === "string") || (x.kind === "url" && /^https?:\/\//i.test(x.content))))
 } catch {
@@ -46,7 +46,7 @@ export function selectTransit(id: string | null) {
 
 /** Saves save. */
 function save(next: TransitItem[]) {
-  localStorage.setItem(key, JSON.stringify(next))
+  localStorage.setItem(TRANSIT_STATE_KEY, JSON.stringify(next))
   update({ items: next, selected: next.some((i) => i.id === state.selected) ? state.selected : null })
 }
 

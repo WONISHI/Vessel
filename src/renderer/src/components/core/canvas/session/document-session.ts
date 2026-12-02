@@ -16,6 +16,14 @@ export function documentSession(path: string): Session {
   return session
 }
 
+export function documentDrafts(): { path: string; content: string }[] {
+  const drafts: { path: string; content: string }[] = []
+  for (const [path, session] of sessions) {
+    if (session.draft !== undefined) drafts.push({ path, content: session.draft })
+  }
+  return drafts
+}
+
 export function writeDocument(path: string, content: string): Promise<void> {
   const session = documentSession(path)
   session.draft = content

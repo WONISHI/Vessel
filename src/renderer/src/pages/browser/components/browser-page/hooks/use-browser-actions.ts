@@ -7,11 +7,14 @@ import { matchesShortcut } from "@vessel/utils"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useBrowserFind } from "./use-browser-find"
 import type { BrowserState } from "@/pages/browser/components/browser-page/hooks/use-browser-state"
+import type { BrowserChrome } from "@/pages/browser/use-browser-chrome"
 
 /** 页内查找、控制台挂载、导航与标签操作 */
 export function useBrowserActions(state: BrowserState, visible: boolean) {
-  const { tabs, setTabs, setAllTabs, setFindOpen, setFindPosition, setToolbarCollapsed, toolbarCollapsed, findInput, devtoolsOpen, setDevtoolsOpen, dock, consoleFont, consoleSize, consoleLanguage, devtoolsHost, setActive, setInput, setBookmarks, views, tab, input, setSplit, splitPair } = state
-
+  const { tabs, setTabs, setAllTabs, setFindOpen, setFindPosition, setToolbarCollapsed, toolbarCollapsed, browserFullscreen, setBrowserFullscreen, findInput, devtoolsOpen, setDevtoolsOpen, dock, consoleFont, consoleSize, consoleLanguage, devtoolsHost, setActive, setInput, setBookmarks, views, tab, input, setSplit, splitPair } = state
+  const [quickControlsOpen, setQuickControlsOpen] = useState(false)
+  const quickControlsEnabled = visible && (toolbarCollapsed || browserFullscreen)
+  if (quickControlsOpen && !quickControlsEnabled) setQuickControlsOpen(false)
 
   /** Reloads tab. */
   const reloadTab = (id: string) => {
@@ -25,11 +28,32 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
 
   useEffect(() => {
     if (!visible) return
-    const publish = () => window.dispatchEvent(new CustomEvent("vessel-browser-toolbar-state", { detail: toolbarCollapsed }))
+    const publish = () => window.dispatchEvent(new CustomEvent<BrowserChrome>("vessel-browser-chrome-state", {
+      detail: { toolbarCollapsed, browserFullscreen },
+    }))
     publish()
-    window.addEventListener("vessel-browser-request-toolbar-state", publish)
-    return () => window.removeEventListener("vessel-browser-request-toolbar-state", publish)
-  }, [visible, toolbarCollapsed])
+    window.addEventListener("vessel-browser-request-chrome-state", publish)
+    return () => window.removeEventListener("vessel-browser-request-chrome-state", publish)
+  }, [visible, toolbarCollapsed, browserFullscreen])
+  useEffect(() => {
+    void window.electronAPI.setBrowserQuickControlsEnabled?.(quickControlsEnabled).catch(console.error)
+    if (!quickControlsEnabled) return
+    const toggle = () => setQuickControlsOpen(open => !open)
+    const stopNative = window.electronAPI.onBrowserQuickControls?.(toggle)
+    const keydown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !matchesShortcut(event, "browserQuickControls")) return
+      event.preventDefault()
+      if (!event.repeat) toggle()
+    }
+    window.addEventListener("keydown", keydown, true)
+    window.addEventListener("vessel-browser-toggle-quick-controls", toggle)
+    return () => {
+      stopNative?.()
+      void window.electronAPI.setBrowserQuickControlsEnabled?.(false).catch(console.error)
+      window.removeEventListener("keydown", keydown, true)
+      window.removeEventListener("vessel-browser-toggle-quick-controls", toggle)
+    }
+  }, [quickControlsEnabled])
   const searchPage = useBrowserFind(state, visible)
   useEffect(() => {
     if (!visible) return
@@ -68,8 +92,10 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
       if (withGuest(views.current.get(tab.id), (guest) => guest.getWebContentsId()) === (event as CustomEvent<number>).detail) show()
     }
     const toggleToolbar = () => setToolbarCollapsed(value => !value)
+    const toggleFullscreen = () => setBrowserFullscreen(value => !value)
     const openFind = () => { setFindPosition(null); show() }
     window.addEventListener("vessel-browser-toggle-toolbar", toggleToolbar)
+    window.addEventListener("vessel-browser-toggle-fullscreen", toggleFullscreen)
     window.addEventListener("vessel-browser-open-find", openFind)
     window.addEventListener("vessel-browser-find", pageFind)
     const stopDevtools = window.electronAPI.onBrowserToggleDevtools?.((id) => {
@@ -82,6 +108,7 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
       window.removeEventListener("keydown", keydown, true)
       window.removeEventListener("vessel-browser-refresh", refreshCurrentTab)
       window.removeEventListener("vessel-browser-toggle-toolbar", toggleToolbar)
+      window.removeEventListener("vessel-browser-toggle-fullscreen", toggleFullscreen)
       window.removeEventListener("vessel-browser-open-find", openFind)
       window.removeEventListener("vessel-browser-find", pageFind)
       stopDevtools?.()
@@ -394,8 +421,9 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
   /** Performs the bookmark operation. */
   const bookmark = () => {
     if (!tab.url || state.bookmarksReady === false) return
-    setBookmarks(current => current.some(item => item.url === tab.url) ? current.filter(item => item.url !== tab.url) : [...current, { url: tab.url, title: tab.title, favicon: tab.favicon }])
+    const favicon = state.incognito ? undefined : tab.favicon
+    setBookmarks(current => current.some(item => item.url === tab.url) ? current.filter(item => item.url !== tab.url) : [...current, { url: tab.url, title: tab.title, favicon }])
   }
 
-  return { inspectPage, searchPage, update, navigate, add, close, closeTabs, addTabRightOf, splitTab, pickSplitTab, closeSplit, reloadTab, togglePinTab, closeOtherTabs, closeRightTabs, dragTabId, setDragTabId, reorderTabs, zoom, bookmark }
+  return { quickControlsEnabled, quickControlsOpen, setQuickControlsOpen, inspectPage, searchPage, update, navigate, add, close, closeTabs, addTabRightOf, splitTab, pickSplitTab, closeSplit, reloadTab, togglePinTab, closeOtherTabs, closeRightTabs, dragTabId, setDragTabId, reorderTabs, zoom, bookmark }
 }

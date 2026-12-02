@@ -6,6 +6,8 @@ import { useDarkAppearance } from "@/hooks/use-dark-appearance"
 import { Tab } from "@/pages/browser/components/index-shared"
 import { markGuestReady, withGuest } from "@/pages/browser/guest-lifecycle"
 import { pageObserverScript } from "@/pages/browser/page-observer"
+import { pageAccentScript } from "@/pages/browser/page-accent"
+import { conventionalSiteIcons, isSiteIcon } from "@/pages/browser/site-icon-candidates"
 import { webviewAttributes } from "@/pages/browser/webview-attributes"
 import type { WebviewTag } from "electron"
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
@@ -20,6 +22,7 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
   const [documentReady, setDocumentReady] = useState(0)
   const [iconRevision, setIconRevision] = useState(0)
   const [loadedFavicon, setLoadedFavicon] = useState<string>()
+  const reportedFavicon = useRef<{ url: string; source: string; revision?: number } | null>(null)
   const updateRef = useRef(update)
   useLayoutEffect(() => { updateRef.current = update }, [update])
   const focusRef = useRef(onFocus)
@@ -34,16 +37,25 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
   useEffect(() => {
     const loaded = (event: Event) => {
       const source = (event as CustomEvent<string>).detail
-      let fallback = ""
-      try { fallback = new URL("/favicon.ico", tab.url).href } catch { /* Blank tab. */ }
-      if (source === tab.favicon || source === fallback) {
+      if (isSiteIcon(source) && (source === tab.favicon || source === tab.faviconBrand || tab.faviconCandidates?.includes(source) || conventionalSiteIcons(tab.url).includes(source))) {
         setLoadedFavicon(source)
         setIconRevision(value => value + 1)
+        if (source !== tab.favicon) updateRef.current(tab.id, { favicon: source })
       }
     }
     window.addEventListener("vessel-favicon-loaded", loaded)
     return () => window.removeEventListener("vessel-favicon-loaded", loaded)
-  }, [tab.favicon, tab.url])
+  }, [tab.id, tab.favicon, tab.faviconCandidates, tab.faviconBrand, tab.url])
+  useEffect(() => {
+    if (!documentReady || !loadedFavicon || (partition && partition !== webviewAttributes.partition) || !/^https?:\/\//i.test(tab.url)) return
+    const previous = reportedFavicon.current
+    if (previous?.url === tab.url && previous.source === loadedFavicon && previous.revision === tab.faviconRevision) return
+    const request = withGuest(ref.current, guest => window.electronAPI?.recordBrowserFavicon?.(guest.getWebContentsId(), tab.url, loadedFavicon))
+    if (!request) return
+    const report = { url: tab.url, source: loadedFavicon, revision: tab.faviconRevision }
+    reportedFavicon.current = report
+    void request.catch(() => { if (reportedFavicon.current === report) reportedFavicon.current = null })
+  }, [documentReady, iconRevision, loadedFavicon, partition, tab.faviconRevision, tab.url])
   useEffect(() => {
     if (!documentReady) return
     const view = ref.current
@@ -60,46 +72,47 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
       const page = new URL(tab.url)
       if (/^https?:$/.test(page.protocol)) fallback = new URL("/favicon.ico", page).href
     } catch { /* Blank/local pages retain the default green. */ }
-    // BrowserFavicon may have rejected the announced URL and displayed /favicon.ico instead.
-    const source = loadedFavicon && [tab.favicon, fallback].includes(loadedFavicon) ? loadedFavicon : tab.favicon || fallback
+    // Sample the icon that actually painted when a preferred source failed.
+    const knownIcons = [tab.favicon, ...(tab.faviconCandidates ?? []), ...conventionalSiteIcons(tab.url), tab.faviconBrand]
+    const source = loadedFavicon && knownIcons.includes(loadedFavicon) ? loadedFavicon : tab.favicon || tab.faviconCandidates?.[0] || fallback
     let origin = tab.url
     try { origin = new URL(tab.url).origin } catch { /* Blank/local page. */ }
-    const key = `${partition || webviewAttributes.partition}\n${origin}\n${source || ""}`
-    const savedColor = () => siteIconColors.get(key) || DEFAULT_SITE_COLOR
-    apply(savedColor())
-    const resolved = (color: string) => {
-      if (cancelled) return
-      // Failed refreshes must not replace a color already obtained for this icon.
-      if (color !== DEFAULT_SITE_COLOR) {
-        siteIconColors.delete(key)
-        siteIconColors.set(key, color)
-        if (siteIconColors.size > 128) siteIconColors.delete(siteIconColors.keys().next().value!)
-      }
-      apply(savedColor())
-    }
-    if (source && window.electronAPI?.browserFaviconData && !siteIconColors.has(key)) {
+    const key = `${partition || webviewAttributes.partition}\n${origin}\n${source || ""}\n${dark}`
+    const cachedColor = siteIconColors.get(key)
+    apply(cachedColor ?? DEFAULT_SITE_COLOR)
+    if (source && !cachedColor) {
       // Alternate between the announced icon and /favicon.ico across retries, and keep retrying with backoff.
       const candidates = [...new Set([source, fallback].filter((value): value is string => !!value))]
       const delays = [150, 500, 1500, 4000, 8000]
+      const canReadIcon = typeof window.electronAPI?.browserFaviconData === "function"
       const sample = async (attempt: number) => {
         if (cancelled) return
         const id = withGuest(view, guest => guest.getWebContentsId())
-        let color = DEFAULT_SITE_COLOR
         let data: string | undefined
-        if (id !== undefined) {
-          data = await window.electronAPI.browserFaviconData(id, candidates[attempt % candidates.length], ...(attempt > 0 ? [{ fresh: true }] as const : [])).catch(() => undefined)
-          color = await faviconColor(data)
-          if (cancelled) return
+        const candidate = candidates[attempt % candidates.length]
+        if (/^data:image\//i.test(candidate)) {
+          data = candidate
+        } else if (id !== undefined && canReadIcon) {
+          data = await window.electronAPI.browserFaviconData(id, candidate, ...(attempt > 0 ? [{ fresh: true }] as const : [])).catch(() => undefined)
         }
-        resolved(color)
-        // The icon can be announced before its first paint/cache entry is ready.
-        // Retry locally instead of requiring the user to reload the whole page.
-        if (color === DEFAULT_SITE_COLOR && (!data || attempt === 0) && attempt < delays.length) retryTimer = setTimeout(() => void sample(attempt + 1), delays[attempt])
+        const icon = await faviconColor(data, dark)
+        if (cancelled) return
+        if (icon) {
+          siteIconColors.set(key, icon.color)
+          if (siteIconColors.size > 128) siteIconColors.delete(siteIconColors.keys().next().value!)
+          apply(icon.color)
+        } else {
+          const value: unknown = await withGuest(view, guest => guest.executeJavaScript(pageAccentScript))?.catch(() => undefined)
+          if (cancelled) return
+          if (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)) { apply(value); return }
+          // Retry while the displayed icon or page branding might still be loading.
+          if (canReadIcon && (!data || attempt < 2) && attempt < delays.length) retryTimer = setTimeout(() => void sample(attempt + 1), delays[attempt])
+        }
       }
       void sample(0)
     }
     return () => { cancelled = true; clearTimeout(retryTimer) }
-  }, [documentReady, iconRevision, loadedFavicon, tab.id, tab.url, tab.favicon, partition])
+  }, [documentReady, iconRevision, loadedFavicon, tab.id, tab.url, tab.favicon, tab.faviconCandidates, tab.faviconBrand, partition, dark])
   const zoomRef = useRef(tab.zoom ?? 1)
   const visibleRef = useRef(visible)
   const syncZoom = useCallback(() => {
@@ -138,11 +151,15 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
     if (!view) return
 
     let navigationURL = tab.url
+    let iconRevision = tab.faviconRevision ?? 0
+    let nativeIcons: string[] = [], pageIcons: string[] = []
+    let pageBrand: string | undefined
+    const publishIcons = () => updateRef.current(tab.id, { faviconCandidates: [...new Set([...pageIcons, ...nativeIcons])].slice(0, 12), faviconBrand: pageBrand })
     /** Synchronizes sync. */
     const sync = () => withGuest(view, (guest) => {
       navigationURL = guest.getURL()
       const home = navigationURL === "about:blank"
-      updateRef.current(tab.id, { url: home ? "" : navigationURL, title: home ? "新标签页" : guest.getTitle() || "正在加载…", back: guest.canGoBack(), forward: guest.canGoForward(), ...(home ? { loading: false, error: "", favicon: undefined, faviconColor: undefined, devError: undefined, videoPlaying: false, mediaPlaying: false } : {}) })
+      updateRef.current(tab.id, { url: home ? "" : navigationURL, title: home ? "新标签页" : guest.getTitle() || "正在加载…", back: guest.canGoBack(), forward: guest.canGoForward(), ...(home ? { loading: false, error: "", favicon: undefined, faviconCandidates: undefined, faviconBrand: undefined, faviconColor: undefined, devError: undefined, videoPlaying: false, mediaPlaying: false } : {}) })
     })
 
     let mediaRevision = 0
@@ -178,14 +195,18 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
       if (event.isMainFrame && !event.isInPlace) {
         mediaRevision++
         setDocumentReady(0)
+        setLoadedFavicon(undefined)
         let sameSite = false
         try {
           const previous = new URL(navigationURL), next = new URL(event.url)
           sameSite = previous.origin !== "null" ? previous.origin === next.origin : previous.href === next.href
         } catch { /* Unknown destinations reset the previous site's accent. */ }
         navigationURL = event.url
+        nativeIcons = []
+        pageIcons = []
+        pageBrand = undefined
         // Reloading must not flash the green fallback while the button shows Stop.
-        updateRef.current(tab.id, { loading: true, error: "", ...(!sameSite ? { favicon: undefined, faviconColor: undefined } : {}), devError: undefined, videoPlaying: false, mediaPlaying: false })
+        updateRef.current(tab.id, { loading: true, error: "", faviconCandidates: undefined, faviconBrand: undefined, faviconRevision: ++iconRevision, ...(!sameSite ? { favicon: undefined, faviconColor: undefined } : {}), devError: undefined, videoPlaying: false, mediaPlaying: false })
       }
     }
 
@@ -200,8 +221,8 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
 
     /** Performs the favicon operation. */
     const favicon = (event: Electron.PageFaviconUpdatedEvent) => {
-      const url = event.favicons.find((value) => /^https?:\/\//i.test(value) || /^data:image\//i.test(value))
-      if (url) updateRef.current(tab.id, { favicon: url })
+      nativeIcons = event.favicons.filter(isSiteIcon).slice(0, 8)
+      publishIcons()
     }
 
     /** Performs the fail operation. */
@@ -216,8 +237,12 @@ export const Guest = memo(function Guest({ tab, partition, visible, register, up
         if (typeof value === "boolean") view.dataset[event.channel === "vessel-focus" ? "inputFocused" : "pageHandlesSearch"] = String(value)
       }
       if (event.channel === "vessel-favicon") {
-        const icon = event.args[0]
-        if (typeof icon === "string" && /^(https?:\/\/|data:image\/)/i.test(icon)) updateRef.current(tab.id, { favicon: icon })
+        const payload = event.args[0] as { icons?: unknown; brand?: unknown } | undefined
+        if (Array.isArray(payload?.icons)) {
+          pageIcons = payload.icons.filter(isSiteIcon).slice(0, 8)
+          pageBrand = isSiteIcon(payload.brand) ? payload.brand : undefined
+          publishIcons()
+        }
       }
       if (event.channel === "vessel-context-menu") {
         const point = event.args[0]

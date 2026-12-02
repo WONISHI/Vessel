@@ -20,12 +20,14 @@ import { DocumentTabs } from "@/components/workspace/components/layout-main/docu
 import { FileSearch } from "@/components/workspace/components/layout-main/file-search"
 import { StatusTarget } from "@/components/workspace/components/layout-main/status-context"
 import { TerminalPanel } from "@/components/workspace/components/layout-main/terminal-panel"
+import { ProjectProblemsPanel } from "@/components/workspace/components/layout-main/project-problems-panel"
+import { useProjectDiagnosticCount } from "@/features/project-diagnostics/context"
 import { lazyWithRetry } from "@/lib/lazy-retry"
 import { useWorkspace } from "@/components/workspace/hooks/useWorkspace"
 import { cn } from "@/lib/utils"
 import { RouterView } from "@vessel/react-router/components"
 import { localFileURL, matchesShortcut } from "@vessel/utils"
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Columns2, Copy, FileDown, File, FolderOpen, Globe, Home, LayoutTemplate, List, MoreHorizontal, Pin, SquareTerminal, X } from "lucide-react"
+import { AlertCircle, ArrowLeftRight, ChevronLeft, ChevronRight, Columns2, Copy, FileDown, File, FolderOpen, Globe, Home, LayoutTemplate, List, MoreHorizontal, Pin, SquareTerminal, X } from "lucide-react"
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useLocation } from "react-router-dom"
 import { toast } from "sonner"
@@ -111,6 +113,11 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
   }
   const [statusTarget, setStatusTarget] = useState<HTMLDivElement | null>(null)
   const { open: terminal, mounted: terminalMounted, phase: consolePhase, setOpen: setTerminal, layoutRef: consoleLayoutRef, onTransitionEnd: onConsoleTransitionEnd } = useConsolePresence()
+  const [bottomPanel, setBottomPanel] = useState<"terminal" | "problems">("terminal")
+  const problemCount = useProjectDiagnosticCount()
+  const terminalOpen = terminal && bottomPanel === "terminal"
+  const problemsOpen = terminal && bottomPanel === "problems"
+  const showProblems = () => { setBottomPanel("problems"); setTerminal(true) }
   const location = useLocation()
   const graphPage = !resources && location.pathname === "/editor/graph"
   const workspaceVisible = useContext(WorkspaceVisible)
@@ -118,13 +125,16 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
     const current = resources ? /^\/resources(\/|$)/.test(location.pathname) : /^\/editor(\/|$)/.test(location.pathname)
     if (!workspaceVisible || !current || graphPage) return
     const openConsole = () => {
-      if (contentHost.current?.getClientRects().length) setTerminal(true)
+      if (contentHost.current?.getClientRects().length) { setBottomPanel("terminal"); setTerminal(true) }
     }
     const toggleConsole = () => {
-      if (contentHost.current?.getClientRects().length) setTerminal(value => !value)
+      if (contentHost.current?.getClientRects().length) {
+        if (bottomPanel === "problems") openConsole()
+        else setTerminal(value => !value)
+      }
     }
     const publishConsole = () => {
-      if (contentHost.current?.getClientRects().length) window.dispatchEvent(new CustomEvent("vessel:workspace-console-state", { detail: terminal }))
+      if (contentHost.current?.getClientRects().length) window.dispatchEvent(new CustomEvent("vessel:workspace-console-state", { detail: terminalOpen }))
     }
     window.addEventListener("vessel:open-workspace-console", openConsole)
     window.addEventListener("vessel:toggle-workspace-console", toggleConsole)
@@ -135,7 +145,7 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
       window.removeEventListener("vessel:toggle-workspace-console", toggleConsole)
       window.removeEventListener("vessel:request-workspace-console-state", publishConsole)
     }
-  }, [workspaceVisible, resources, location.pathname, graphPage, terminal])
+  }, [workspaceVisible, resources, location.pathname, graphPage, terminalOpen, bottomPanel, setTerminal])
   const home = resources ? !activeFilePath : ["/editor", "/resources"].includes(location.pathname)
   const [edges, setEdges] = useState({ left: false, right: false })
   const tabList = useRef<HTMLDivElement>(null)
@@ -456,6 +466,7 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
               align="end"
               className="w-44 rounded-lg !bg-white p-1 [&_[role=menuitem]]:px-2 [&_[role=menuitem]]:py-1.5 [&_[role=menuitem]]:text-xs [&_[role=menuitem]]:font-normal [&_[role=menuitem]:focus]:!bg-[#f0efed] [&_[role=menuitem]:focus]:!text-stone-700 [&_[role=menuitem][data-state=open]]:!bg-[#f0efed]"
             >
+              {resources && <DropdownMenuItem onSelect={showProblems}><AlertCircle className="size-3.5" />问题（{problemCount}）</DropdownMenuItem>}
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>标签页（{displayTabs.length}）</DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="w-48 overflow-hidden !bg-white [&_[role=menuitem]]:py-1.5 [&_[role=menuitem]]:text-xs [&_[role=menuitem]:focus]:!bg-[#f0efed] [&_[role=menuitem]:focus]:!text-stone-700">
@@ -516,14 +527,19 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
                 <>
                   <Button
                     variant="ghost"
-                    aria-pressed={!!terminal}
-                    className={`h-6 gap-1 rounded px-2 text-xs ${terminal ? "bg-green-100 text-green-700 hover:bg-green-200" : "text-stone-600 hover:bg-stone-200"}`}
-                    aria-label={terminal ? "关闭控制台" : "打开控制台"}
-                    onClick={() => setTerminal((current) => !current)}
+                    aria-pressed={terminalOpen}
+                    className={`h-6 gap-1 rounded px-2 text-xs ${terminalOpen ? "bg-green-100 text-green-700 hover:bg-green-200" : "text-stone-600 hover:bg-stone-200"}`}
+                    aria-label={terminalOpen ? "关闭控制台" : "打开控制台"}
+                    onClick={() => { setBottomPanel("terminal"); setTerminal(!terminalOpen) }}
                   >
                     <SquareTerminal className="!size-3.5" />
                     控制台
                   </Button>
+                  {resources && (
+                    <Button variant="ghost" aria-pressed={problemsOpen} className="h-6 gap-1 rounded px-2 text-xs" onClick={() => problemsOpen ? setTerminal(false) : showProblems()}>
+                      <AlertCircle className={cn("!size-3.5", problemCount > 0 && "text-red-600 dark:text-red-400")} />问题 {problemCount}
+                    </Button>
+                  )}
                   {!resources && (
                     <BackupStatus
                       workspace={workspace.path}
@@ -547,12 +563,9 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
                 defaultSize="30%"
                 minSize={0}
               >
-                <TerminalPanel
-                  key={workspace.path}
-                  root={workspace.path}
-                  file={home ? undefined : activeFilePath || undefined}
-                  onClose={() => setTerminal(false)}
-                />
+                {resources && bottomPanel === "problems"
+                  ? <ProjectProblemsPanel onClose={() => setTerminal(false)} />
+                  : <TerminalPanel key={workspace.path} root={workspace.path} file={home ? undefined : activeFilePath || undefined} onClose={() => setTerminal(false)} />}
               </ResizablePanel>
             </>
           )}

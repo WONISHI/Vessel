@@ -1,36 +1,52 @@
 import { FastAverageColor } from "fast-average-color"
+import type { CSSProperties } from "react"
+import { SITE_ACCENT_FOREGROUND } from "../../../../shared/browser-accent"
 
 export const DEFAULT_SITE_COLOR = "#16a34a"
 const extractor = new FastAverageColor()
-// Exclude transparent pixels and the neutral axis (including near-white/black
-// antialiasing), so a favicon's background cannot outvote its colored logo.
-const ignoredColor = [
-  [0, 0, 0, 0, 32] as [number, number, number, number, number],
-  ...Array.from({ length: 17 }, (_, index) => {
-    const gray = Math.min(index * 16, 255)
-    return [gray, gray, gray, 255, 24] as [number, number, number, number, number]
-  })
-]
 
-const luminance = (channels: number[]) => {
-  const [r, g, b] = channels.map(value => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
-/** Validate cached/external values too, before they reach a menu background. Pale brand colors are darkened so white menu text stays readable. */
 export function effectiveSiteColor(color?: string): string {
-  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return DEFAULT_SITE_COLOR
-  let channels = [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16))
-  if (Math.max(...channels) - Math.min(...channels) <= 24) return DEFAULT_SITE_COLOR
-  for (let i = 0; i < 12 && luminance(channels) > 0.4; i++) channels = channels.map(value => Math.round(value * 0.88))
-  return `#${channels.map(value => value.toString(16).padStart(2, "0")).join("")}`
+  return color && /^#[0-9a-f]{6}$/i.test(color) ? color : DEFAULT_SITE_COLOR
 }
 
-/** Extract a chromatic logo color; neutral-only and unreadable icons retain green. */
-export async function faviconColor(source?: string): Promise<string> {
-  if (!source) return DEFAULT_SITE_COLOR
+export function siteAccentStyle(color?: string): CSSProperties {
+  const background = effectiveSiteColor(color)
+  return { "--browser-site-color": background, "--browser-site-foreground": SITE_ACCENT_FOREGROUND } as CSSProperties
+}
+
+/** Rank the remaining colors by pixel count after applying the appearance filter. */
+export function faviconPixelColor(pixels: Uint8ClampedArray, dark: boolean) {
+  let monochrome = true
+  for (let offset = 0; offset < pixels.length; offset += 4) {
+    const r = pixels[offset], g = pixels[offset + 1], b = pixels[offset + 2]
+    const brightest = Math.max(r, g, b)
+    const neutral = brightest - Math.min(r, g, b) <= 24
+    const black = brightest <= 40
+    if (pixels[offset + 3] < 64 || (dark ? black : neutral && !black)) {
+      pixels[offset + 3] = 0
+    } else if (!neutral) {
+      monochrome = false
+    }
+  }
+  const [r, g, b, alpha] = extractor.getColorFromArray4(pixels, { algorithm: "dominant", ignoredColor: [[0, 0, 0, 0]] })
+  if (!alpha) return undefined
+  return { color: `#${[r, g, b].map(channel => channel.toString(16).padStart(2, "0")).join("")}`, monochrome }
+}
+
+export async function faviconColor(source: string | undefined, dark: boolean) {
+  if (!source) return undefined
   try {
-    const color = await extractor.getColorAsync(source, { algorithm: "dominant", ignoredColor, silent: true })
-    return color.error || color.value[3] === 0 ? DEFAULT_SITE_COLOR : effectiveSiteColor(color.hex)
-  } catch { return DEFAULT_SITE_COLOR }
+    const image = new Image()
+    image.src = source
+    await image.decode()
+    const scale = Math.min(1, 100 / Math.max(image.naturalWidth, image.naturalHeight))
+    const canvas = document.createElement("canvas")
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+    const context = canvas.getContext("2d", { willReadFrequently: true })
+    if (!context) return undefined
+    context.imageSmoothingEnabled = false
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    return faviconPixelColor(context.getImageData(0, 0, canvas.width, canvas.height).data, dark)
+  } catch { return undefined }
 }

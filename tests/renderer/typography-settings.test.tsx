@@ -15,6 +15,7 @@ it("groups fonts and sizes and adjusts editor size independently of interface si
   expect(screen.getByRole("combobox", { name: "界面字体" })).toBeTruthy()
   expect(screen.getByRole("combobox", { name: "编辑器字体" })).toBeTruthy()
   const editor = screen.getByRole("slider", { name: "编辑器字体大小" })
+  expect(editor.getAttribute("aria-valuenow")).toBe("12")
   fireEvent.keyDown(editor, { key: "End" })
   expect(editor.getAttribute("aria-valuenow")).toBe("32")
   expect(screen.getByRole("slider", { name: "界面字体大小" }).getAttribute("aria-valuenow")).toBe("14")

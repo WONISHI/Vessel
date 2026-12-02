@@ -3,6 +3,7 @@ import { Project } from "@/components/workspace/components/layout-aside/project-
 import { WorkspaceProvider } from "@/components/workspace/contexts/WorkspaceProvider"
 import { useWorkspaceController } from "@/components/workspace/hooks/useWorkspaceController"
 import { updateLibraryMeta, useLibraryMeta } from "@/pages/resources/library-state"
+import { selectResourceProject } from "@/pages/resources/current-project"
 import { useNavigate } from "react-router-dom"
 
 /** Renders the project preview component. */
@@ -14,7 +15,7 @@ export function ProjectPreview({ project, onSelect, onPin }: { project: Project;
 
   /** Performs the enter operation. */
   const enter = (initialFile?: string) => {
-    localStorage.setItem("resource_current_project", JSON.stringify({ ...project, files: [], initialFile }))
+    selectResourceProject(project, initialFile)
     window.dispatchEvent(new CustomEvent("vessel:resource-changed"))
     onPin()
     navigate(initialFile ? "/resources/file" : "/resources")

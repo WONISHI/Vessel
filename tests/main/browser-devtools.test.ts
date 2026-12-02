@@ -12,6 +12,7 @@ vi.mock("electron", () => ({
     destroyed = false
     parent = null as any
     setTitle = vi.fn()
+    setWindowButtonVisibility = vi.fn()
     getNormalBounds() { return this.bounds }
     getBounds() { return this.bounds }
     setBounds(bounds: any) { this.bounds = bounds }
@@ -41,7 +42,6 @@ vi.mock("electron", () => ({
     constructor() { mock.panel = this }
   }
 }))
-vi.mock("@vessel/utils", () => ({ matchesShortcut: () => false }))
 import { registerBrowserDevtools } from "../../src/main/browser/browser-devtools"
 import { settingsEvents } from "@main/settings/settings"
 
@@ -110,8 +110,14 @@ it("keeps detached geometry on tab switches, inspects elements and disables thro
   sync({}, 7, bounds, options)
   expect(mock.detached.options).toMatchObject({ fullscreen: false, fullscreenable: false })
   expect(mock.detached.options.parent).toBeUndefined()
+  if (process.platform === "darwin") expect(mock.detached.setWindowButtonVisibility).toHaveBeenCalledExactlyOnceWith(false)
+  else expect(mock.detached.setWindowButtonVisibility).not.toHaveBeenCalled()
   expect(mock.detached.setTitle).toHaveBeenLastCalledWith("Tab · https://example.com/typed")
   expect(mock.guest.setBackgroundThrottling).toHaveBeenCalledWith(false)
+  const shortcut = { preventDefault: vi.fn() }
+  mock.panel.webContents.emit("before-input-event", shortcut, { key: "F12", type: "keyDown", isAutoRepeat: false })
+  expect(shortcut.preventDefault).toHaveBeenCalledOnce()
+  expect(host.send).toHaveBeenCalledWith("browser:toggle-devtools", 7)
   sync({}, 7, bounds, { ...options, inspect: { x: 120, y: 80 } })
   expect(mock.guest.inspectElement).toHaveBeenCalledExactlyOnceWith(120, 80)
   const originalWindow = mock.detached
@@ -220,6 +226,10 @@ it("retains a console preview under overlapping portals and drops stale captures
   sync({}, 7, bounds, options)
   expect(host.send).toHaveBeenLastCalledWith("browser:devtools-preview", { id: 7 })
   expect(mock.panel.getVisible()).toBe(true)
+  // A delayed native visibility change must be corrected even with the same layout request.
+  mock.panel.setVisible(false)
+  sync({}, 7, bounds, options)
+  expect(mock.panel.getVisible()).toBe(true)
   let finish!: (image: any) => void
   mock.panel.webContents.capturePage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
   sync({}, 7, bounds, { ...options, hidden: true, occluded: true })
@@ -324,7 +334,7 @@ it('recaptures an occluded console after docking changes and rejects frames with
     mock.panel.webContents.capturePage.mockResolvedValueOnce({ isEmpty: () => false, getSize: () => ({ width: 1000, height: 300 }), toDataURL: () => 'old-horizontal-frame' })
     sync({}, 7, { x: 600, y: 100, width: 400, height: 700 }, options)
     await vi.advanceTimersByTimeAsync(0)
-    expect(host.send).toHaveBeenCalledWith('browser:devtools-preview', { id: 7 })
+    expect(host.send).toHaveBeenCalledWith('browser:devtools-preview', { id: 7, occluded: true })
     expect(host.send).not.toHaveBeenCalledWith('browser:devtools-preview', expect.objectContaining({ id: 7, image: 'old-horizontal-frame' }))
     mock.panel.webContents.capturePage.mockResolvedValueOnce({ isEmpty: () => false, getSize: () => ({ width: 400, height: 700 }), toDataURL: () => 'right-dock-frame' })
     await vi.advanceTimersByTimeAsync(250)
@@ -353,10 +363,10 @@ it('accepts HiDPI console captures and retains the last valid frame while settin
     mock.panel.webContents.capturePage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
     sync({}, 7, bounds, { ...options, hidden: true, occluded: true })
     expect(host.send).toHaveBeenCalledWith('browser:devtools-preview', expect.objectContaining({ id: 7, image: 'hidpi-console' }))
-    expect(host.send).not.toHaveBeenCalledWith('browser:devtools-preview', { id: 7 })
+    expect(host.send).not.toHaveBeenCalledWith('browser:devtools-preview', { id: 7, occluded: true })
     finish({ isEmpty: () => true, getSize: () => ({ width: 0, height: 0 }) })
     await vi.advanceTimersByTimeAsync(0)
-    expect(host.send).not.toHaveBeenCalledWith('browser:devtools-preview', { id: 7 })
+    expect(host.send).not.toHaveBeenCalledWith('browser:devtools-preview', { id: 7, occluded: true })
   } finally { sync({}, null); vi.useRealTimers() }
 })
 

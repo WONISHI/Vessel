@@ -4,6 +4,16 @@ export const LAST_ROUTE_KEY = "navigation:last-route"
 let savedStartupRoute = false
 export const hasSavedStartupRoute = () => savedStartupRoute
 
+export async function readLastProjectPage(): Promise<"/resources" | "/git" | null> {
+  try {
+    const route = await window.electronAPI.getAppState<unknown>(LAST_ROUTE_KEY)
+    if (typeof route !== "string") return null
+    if (/^\/resources(?:\/file)?\/?(?:[?#]|$)/.test(route)) return "/resources"
+    if (/^\/git\/?(?:[?#]|$)/.test(route)) return "/git"
+    return null
+  } catch { return null }
+}
+
 function internalRoute(value: unknown): value is string {
   return typeof value === "string" && value.length <= 16384 && value.startsWith("/") && !value.startsWith("//") && !/[\\\r\n\0]/.test(value)
 }

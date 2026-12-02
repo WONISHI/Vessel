@@ -1,6 +1,6 @@
 import type { WorkspaceGraph } from "../../../packages/@vessel/workspace/src/graph/types"
 import type { BaseQueryResult } from "@vessel/obsidian/bases"
-import type { JsonShareInfo, CodeDefinition, CodeDefinitionRequest, CodeDiagnostic, ContentSearchOptions, ContentSearchResult, ImageFile } from "@vessel/type"
+import type { JsonShareInfo, CodeDefinition, CodeDefinitionRequest, CodeDiagnostic, ContentSearchOptions, ContentSearchResult, ImageFile, ProjectDiagnosticsRequest, ProjectDiagnosticsResult, ProjectLanguageRequest, ProjectLanguageResult, ProjectEditWrite } from "@vessel/type"
 import { ipcRenderer } from "electron"
 
 /** 向渲染进程提供受控的文件 IPC 接口，不暴露 Node 文件系统对象。 */
@@ -38,6 +38,9 @@ export const filesAPI = {
 
   /** Returns code diagnostics. */
   getCodeDiagnostics: (path: string, content: string): Promise<CodeDiagnostic[]> => ipcRenderer.invoke("code:diagnostics", path, content),
+  getProjectDiagnostics: (request: ProjectDiagnosticsRequest): Promise<ProjectDiagnosticsResult> => ipcRenderer.invoke("code:project-diagnostics", request),
+  getProjectLanguage: (request: ProjectLanguageRequest): Promise<ProjectLanguageResult> => ipcRenderer.invoke("code:project-language", request),
+  applyProjectEdits: (root: string, edits: ProjectEditWrite[]): Promise<void> => ipcRenderer.invoke("code:apply-project-edits", root, edits),
 
   /** Reads clipboard image. */
   readClipboardImage: (): Promise<string | null> => ipcRenderer.invoke("image:clipboard"),

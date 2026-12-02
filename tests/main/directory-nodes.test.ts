@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises"
+import { mkdtemp, mkdir, readdir, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, it, vi } from "vitest"
@@ -27,4 +27,26 @@ it("returns all names and types without per-entry stat calls, and reads timestam
     expect(full.every(item => "mtime" in item && item.mtime > 0)).toBe(true)
     expect(new Set(full.map(item => item.path))).toEqual(new Set(quick.map(item => item.path)))
   } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+it("shows pnpm-style links inside the workspace and skips broken or external links", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vessel-directory-links-"))
+  const outside = await mkdtemp(join(tmpdir(), "vessel-directory-outside-"))
+  try {
+    const modules = join(root, "node_modules")
+    const target = join(root, ".pnpm", "example")
+    await mkdir(modules)
+    await mkdir(target, { recursive: true })
+    await writeFile(join(target, "index.js"), "export {}")
+    await symlink(target, join(modules, "example"))
+    await symlink(outside, join(modules, "external"))
+    await symlink(join(root, "missing"), join(modules, "broken"))
+    const entries = await readdir(modules, { withFileTypes: true })
+    for (const metadata of [false, true]) {
+      const nodes = await directoryNodes(modules, entries, metadata, root)
+      expect(nodes).toHaveLength(1)
+      expect(nodes[0]).toMatchObject({ name: "example", type: "directory", path: join(modules, "example") })
+      expect((await readdir(nodes[0].path))).toEqual(["index.js"])
+    }
+  } finally { await rm(root, { recursive: true, force: true }); await rm(outside, { recursive: true, force: true }) }
 })

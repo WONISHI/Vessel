@@ -10,6 +10,22 @@ export function configureCaptureToolbar(store: { get(key: string): unknown; set(
   if (store.get('工具栏.按钮大小') === 48) store.set('工具栏.按钮大小', 32)
   store.set('vesselHost.compactToolbarV1', true)
 }
+
+/** Read the actual compositor image from Vessel's authorized main process before any overlay is shown. */
+export async function captureDesktopFrame(display: electron.Display): Promise<Buffer> {
+  const width = Math.round(display.bounds.width * display.scaleFactor)
+  const height = Math.round(display.bounds.height * display.scaleFactor)
+  const sources = await electron.desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width, height } })
+  const source = sources.find(item => item.display_id === String(display.id))
+    ?? (sources.length === 1 && electron.screen.getAllDisplays().length === 1 ? sources[0] : undefined)
+  if (!source || source.thumbnail.isEmpty()) throw new Error('无法读取当前屏幕的截图')
+  const size = source.thumbnail.getSize()
+  // Electron may return an aspect-preserving thumbnail slightly smaller than
+  // requested. Keep eSearch's existing screen-to-pixel coordinates aligned.
+  return (size.width === width && size.height === height
+    ? source.thumbnail
+    : source.thumbnail.resize({ width, height, quality: 'best' })).toPNG()
+}
 const windows = new Set<electron.BrowserWindow>()
 const shortcuts = new Set<string>()
 const captureSession = electron.session.fromPartition('persist:vessel-esearch')

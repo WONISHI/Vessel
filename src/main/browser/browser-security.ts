@@ -1,5 +1,6 @@
 import { isPrivateBrowserPartition, registerBrowserPrivate } from "./browser-private"
 import { registerBrowserWheelZoom } from "./browser-wheel-zoom"
+import { registerBrowserQuickControls } from "./browser-quick-controls"
 import { attachVaultGuest } from "../vault/service"
 import { registerBrowserDevtools } from "@main/browser/browser-devtools"
 import { registerBrowserExtensions } from "@main/browser/browser-extensions"
@@ -47,6 +48,7 @@ function isSearchNavigation(from: string, to: string) {
 
 /** Performs the secure browser guests operation. */
 export function secureBrowserGuests(contents: WebContents) {
+  registerBrowserQuickControls(contents)
   registerBrowserPrivate(contents)
   registerBrowserExtensions(contents)
   registerBrowserProxy(contents)

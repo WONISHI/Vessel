@@ -1,20 +1,28 @@
 import type { GitCommitItem } from "@vessel/type"
 /**
- * Git 页独立记住的当前仓库路径（跨路由切走再回来仍恢复选中项）
+ * Git 页独立保存的当前仓库路径和仓库列表。
  */
 export const GIT_CURRENT_REPO_KEY = "vessel:git-current-repo"
 export const GIT_REPOSITORIES_KEY = "vessel:git-repositories"
 export type GitRepository = { name: string; path: string }
 
+export function parseGitRepositories(saved: unknown): GitRepository[] {
+  return Array.isArray(saved) ? saved.filter((item): item is GitRepository => typeof item?.path === "string" && !!item.path && typeof item?.name === "string") : []
+}
+
 export function getSavedGitRepositories(): GitRepository[] {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(GIT_REPOSITORIES_KEY) || "[]")
-    return Array.isArray(saved) ? saved.filter((item): item is GitRepository => typeof item?.path === "string" && !!item.path && typeof item?.name === "string") : []
+    return parseGitRepositories(JSON.parse(localStorage.getItem(GIT_REPOSITORIES_KEY) || "[]"))
   } catch { return [] }
 }
 
-/** Writes the selected Git repo path so remounts restore the same label. */
+/** Writes the selection to device storage and keeps the current window's read cache warm. */
 export function persistGitRepoPath(path: string): void {
+  void window.electronAPI?.localState?.set(GIT_CURRENT_REPO_KEY, path).catch(error => console.error("保存当前 Git 仓库失败", error))
+  cacheGitRepoPath(path)
+}
+
+export function cacheGitRepoPath(path: string): void {
   try {
     if (path) localStorage.setItem(GIT_CURRENT_REPO_KEY, path)
     else localStorage.removeItem(GIT_CURRENT_REPO_KEY)

@@ -47,10 +47,10 @@ function readEnabledTypes(): Record<LogType, boolean> {
 export default function DevTool() {
   const [simulatedCrash, setSimulatedCrash] = useState<Error>()
   const navigate = useNavigate()
-  const [controlVisible, setControlVisible] = useState(() => localStorage.getItem("vessel-control-visible") !== "false")
+  const [controlVisible, setControlVisible] = useState(() => localStorage.getItem("vessel-control-visible") === "true")
   useEffect(() => {
     /** Refreshes the current state. */
-    const update = () => setControlVisible(localStorage.getItem("vessel-control-visible") !== "false")
+    const update = () => setControlVisible(localStorage.getItem("vessel-control-visible") === "true")
     window.addEventListener("vessel-control-visibility", update)
     return () => window.removeEventListener("vessel-control-visibility", update)
   }, [])

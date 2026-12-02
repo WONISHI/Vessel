@@ -1,26 +1,38 @@
 import { BrowserExternalDialog } from "./browser-external-dialog"
 import { isOpenableUrl } from "@/pages/browser/openable-url"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { ChevronRight, ChevronUp, ExternalLink, Link2, Search } from "lucide-react"
+import { ChevronRight, ChevronUp, ExternalLink, Link2, Maximize, Minimize, Search, SlidersHorizontal } from "lucide-react"
 import { useMemo, useState } from "react"
 import type { BrowserPageModel } from "@/pages/browser/components/browser-page/hooks/use-browser-page"
 
 /** 底部状态栏左侧信息 */
 export function BrowserStatusLeft({ b }: { b: BrowserPageModel }) {
-  const { toolbarCollapsed, setToolbarCollapsed, setFindOpen, findInput, setFindPosition, tab } = b
+  const { toolbarCollapsed, setToolbarCollapsed, browserFullscreen, setBrowserFullscreen, quickControlsEnabled, quickControlsOpen, setQuickControlsOpen, setFindOpen, findInput, setFindPosition, tab } = b
+  const buttonClass = "shrink-0 rounded p-1 !bg-transparent text-stone-500 hover:!bg-stone-200 hover:text-stone-800"
   const [confirmOpen, setConfirmOpen] = useState(false)
   const openable = useMemo(() => isOpenableUrl(tab.url), [tab.url])
 
   return (
             <>
-              <button
+              {!browserFullscreen && <button
+                type="button"
                 aria-label={toolbarCollapsed ? "展开浏览器工具栏" : "折叠浏览器工具栏"}
                 aria-expanded={!toolbarCollapsed}
                 onClick={() => setToolbarCollapsed((value) => !value)}
-                className="shrink-0 rounded p-1 !bg-transparent text-stone-500 hover:!bg-stone-200 hover:text-stone-800"
+                className={buttonClass}
               >
                 {toolbarCollapsed ? <ChevronUp size={13} /> : <ChevronRight size={13} />}
+              </button>}
+              <button type="button" className={buttonClass} aria-label={browserFullscreen ? "退出全屏" : "全屏"}
+                data-title={browserFullscreen ? "退出全屏" : "全屏"} aria-pressed={browserFullscreen}
+                onClick={() => setBrowserFullscreen(value => !value)}>
+                {browserFullscreen ? <Minimize size={13} /> : <Maximize size={13} />}
               </button>
+              {quickControlsEnabled && <button type="button" className={buttonClass}
+                aria-label="浏览器快捷操作" data-title="浏览器快捷操作（Ctrl + 空格）"
+                aria-keyshortcuts="Control+Space" aria-expanded={quickControlsOpen} onClick={() => setQuickControlsOpen(value => !value)}>
+                <SlidersHorizontal size={13} />
+              </button>}
               <button
                 className="flex shrink-0 items-center gap-1 rounded px-2 py-1 hover:bg-stone-200"
                 onClick={() => {

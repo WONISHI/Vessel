@@ -360,7 +360,7 @@ export default function WorkspaceTree({
       setSelection([])
       onRevealed?.()
     } else if (viewport && revealIndex >= 0 && !draft && revealPath) {
-      const stickyInset = stickyScroll && !recent && !renamingPath ? Math.min(rows[revealIndex].depth, 7, Math.floor(viewport.clientHeight * .4 / (rowHeight + gap))) * (rowHeight + gap) : 0
+      const stickyInset = stickyScroll && !recent && !renamingPath ? Math.min(rows[revealIndex].depth, Math.floor(viewport.clientHeight * .4 / (rowHeight + gap))) * (rowHeight + gap) : 0
       const top = revealCentered ? Math.max(0, revealIndex * (rowHeight + gap) + rowHeight / 2 - viewport.clientHeight / 2) : treeRevealScrollTop(revealIndex, viewport.scrollTop, viewport.clientHeight, rowHeight, gap, stickyInset)
       if (top !== viewport.scrollTop) viewport.scrollTo({ top, behavior: "instant" })
       viewport.dispatchEvent(new Event("vessel:tree-reveal"))

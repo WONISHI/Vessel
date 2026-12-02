@@ -16,7 +16,7 @@ function codeOf(xy: string): GitDecorationCode {
 export async function getGitDecorations(cwd: string): Promise<GitDecorations> {
   try {
     const prefix = (await runGit(["rev-parse", "--show-prefix"], cwd)).stdout.trim()
-    const status = await runGit(["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=normal", "--", "."], cwd)
+    const status = await runGit(["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."], cwd)
     const base = cwd.replace(/\\/g, "/").replace(/\/$/, "")
     const parts = status.stdout.split("\0")
     const entries: { path: string; code: GitDecorationCode }[] = []

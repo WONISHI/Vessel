@@ -1,11 +1,12 @@
 import Database from 'better-sqlite3'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { resolve } from 'node:path'
+import type { BrowserBookmark } from '@vessel/type'
 
 export type DomainConnections = Map<string, Database.Database>
 export type DataReadOptions = { readTables: Record<string, string[]> }
 export interface RemoteDataBackend {
-  readBookmarks?(): Promise<{ url: string; title: string }[]>
+  readBookmarks?(): Promise<BrowserBookmark[]>
   writeState?(key: string, value: unknown): Promise<void>
   readState?(key: string): Promise<unknown>
   /** Optional: prefetch what the first screens read right after the domain becomes active. */
@@ -76,7 +77,7 @@ export function writeDataState(key: string, value: unknown, local: () => void | 
 }
 
 /** Narrow remote reads avoid loading unrelated browser history and downloads. */
-export function readDomainBookmarks(local: () => { url: string; title: string }[]) {
+export function readDomainBookmarks(local: () => BrowserBookmark[]) {
   if (lease.getStore() !== undefined && lease.getStore() !== revision) return Promise.reject(new Error('数据域已切换，已取消旧请求的数据操作'))
   if (switching || held) return Promise.reject(new Error('正在切换数据域，请稍候'))
   if (context.getStore() || !backend?.readBookmarks) return runDataOperation(['browser-history.sqlite'], local)

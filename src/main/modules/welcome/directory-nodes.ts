@@ -1,10 +1,25 @@
 import type { Dirent } from "node:fs"
-import { stat } from "node:fs/promises"
-import { join } from "node:path"
+import { realpath, stat } from "node:fs/promises"
+import { isAbsolute, join, relative } from "node:path"
 
 /** Names and types come from readdir; timestamps require one extra syscall per entry. */
-export async function directoryNodes(directory: string, entries: Dirent[], metadata = true) {
-  const basic = entries.map(entry => ({ name: entry.name, path: join(directory, entry.name), type: entry.isDirectory() ? "directory" as const : "file" as const }))
+export async function directoryNodes(directory: string, entries: Dirent[], metadata = true, root = directory) {
+  const rootPath = entries.some(entry => entry.isSymbolicLink()) ? await realpath(root) : root
+  const basic = (await Promise.all(entries.map(async entry => {
+    const path = join(directory, entry.name)
+    let directoryEntry = entry.isDirectory()
+    if (entry.isSymbolicLink()) {
+      try {
+        const target = await realpath(path)
+        const offset = relative(rootPath, target)
+        if (offset === ".." || offset.startsWith("../") || offset.startsWith("..\\") || isAbsolute(offset)) return null
+        const info = await stat(path)
+        if (!info.isDirectory() && !info.isFile()) return null
+        directoryEntry = info.isDirectory()
+      } catch { return null }
+    }
+    return { name: entry.name, path, type: directoryEntry ? "directory" as const : "file" as const }
+  }))).filter(node => node !== null)
   if (!metadata) return basic
   const nodes = await Promise.all(basic.map(async node => {
     try {

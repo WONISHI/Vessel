@@ -1,7 +1,7 @@
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useOpenedResourceProjects } from "@/pages/resources/opened-projects"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { Check, CircleQuestionMark, History, ExternalLink, FolderOpen, PanelLeftClose, PanelLeftOpen, PanelTopClose, PanelTopOpen, RefreshCcw, Search, SquareTerminal } from "lucide-react"
+import { Check, CircleQuestionMark, History, ExternalLink, FolderOpen, Maximize, Minimize, PanelLeftClose, PanelLeftOpen, PanelTopClose, PanelTopOpen, RefreshCcw, Search, SquareTerminal } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { useWorkspaceSync } from "./use-workspace-sync"
@@ -9,6 +9,7 @@ import { type LibraryProject } from "@/pages/resources/library-state"
 import { openResourceProject } from "@/pages/resources/open-project"
 import { useBrowserTabs } from "@/pages/browser/tab-state"
 import { isOpenableUrl } from "@/pages/browser/openable-url"
+import { useBrowserChrome } from "@/pages/browser/use-browser-chrome"
 import { BrowserExternalDialog } from "@/pages/browser/components/browser-page/browser-external-dialog"
 import { toast } from "@/components/ui/sonner"
 import { useProjectSwitchConfirmation } from "@/pages/resources/use-project-switch-confirmation"
@@ -22,8 +23,9 @@ export function PageToolsMenu({ browser }: { browser: boolean }) {
   const [externalURL, setExternalURL] = useState<string | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
   const openingHelp = useRef(false)
+  const openingQuickControls = useRef(false)
   const { requestSwitch, confirmation } = useProjectSwitchConfirmation()
-  const [toolbarCollapsed, setToolbarCollapsed] = useState(false)
+  const { toolbarCollapsed, browserFullscreen } = useBrowserChrome(browser)
   const [consoleOpen, setConsoleOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const sidebarAction = useRef<((open: boolean) => void) | undefined>(undefined)
@@ -82,13 +84,6 @@ export function PageToolsMenu({ browser }: { browser: boolean }) {
     window.dispatchEvent(new Event("vessel:request-workspace-console-state"))
     return () => window.removeEventListener("vessel:workspace-console-state", update)
   }, [browser, apiClient, pathname])
-  useEffect(() => {
-    if (!browser) return
-    const update = (event: Event) => setToolbarCollapsed((event as CustomEvent<boolean>).detail === true)
-    window.addEventListener("vessel-browser-toolbar-state", update)
-    window.dispatchEvent(new Event("vessel-browser-request-toolbar-state"))
-    return () => window.removeEventListener("vessel-browser-toolbar-state", update)
-  }, [browser])
   const itemClass = "gap-2 rounded-md text-xs data-[highlighted]:!bg-green-600 data-[highlighted]:!text-white [&>svg]:size-4"
   const ToggleIcon = toolbarCollapsed ? PanelTopOpen : PanelTopClose
   return <><DropdownMenu modal={false} onOpenChange={(open) => {
@@ -99,12 +94,22 @@ export function PageToolsMenu({ browser }: { browser: boolean }) {
   }}>
     <DropdownMenuTrigger asChild><button type="button" aria-label="页面工具" data-title="页面工具" className="flex size-6 items-center justify-center rounded text-stone-500 hover:bg-stone-200 dark:text-stone-400 dark:hover:bg-white/10"><i aria-hidden="true" className="codicon codicon-tools !text-base" /></button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" sideOffset={8} onCloseAutoFocus={event => {
-      if (!openingHelp.current) return
+      if (!openingHelp.current && !openingQuickControls.current) return
       openingHelp.current = false
+      openingQuickControls.current = false
       event.preventDefault()
     }} className={`vessel-activity-tools-popup z-[510] ${browser ? "w-52" : "w-[10.2rem]"} rounded-xl p-1`}>
       {apiClient ? <><DropdownMenuItem className={itemClass} onSelect={() => window.dispatchEvent(new Event("vessel:api-open-history"))}><History />请求历史</DropdownMenuItem><DropdownMenuItem className={itemClass} onSelect={() => { openingHelp.current = true; setHelpOpen(true) }}><CircleQuestionMark />帮助</DropdownMenuItem></> : browser ? <>
-        <DropdownMenuItem className={itemClass} onSelect={() => window.dispatchEvent(new Event("vessel-browser-toggle-toolbar"))}><ToggleIcon />{toolbarCollapsed ? "展开搜索栏" : "折叠搜索栏"}</DropdownMenuItem>
+        {!browserFullscreen && <DropdownMenuItem className={itemClass} onSelect={() => window.dispatchEvent(new Event("vessel-browser-toggle-toolbar"))}><ToggleIcon />{toolbarCollapsed ? "展开搜索栏" : "折叠搜索栏"}</DropdownMenuItem>}
+        <DropdownMenuItem className={itemClass} onSelect={() => window.dispatchEvent(new Event("vessel-browser-toggle-fullscreen"))}>
+          {browserFullscreen ? <Minimize /> : <Maximize />}{browserFullscreen ? "退出全屏" : "全屏"}
+        </DropdownMenuItem>
+        {(toolbarCollapsed || browserFullscreen) && <DropdownMenuItem className={itemClass} aria-keyshortcuts="Control+Space" onSelect={() => {
+          openingQuickControls.current = true
+          window.dispatchEvent(new Event("vessel-browser-toggle-quick-controls"))
+        }}>
+          <Search />快捷操作<span className="ml-auto text-[10px] opacity-70">Ctrl + 空格</span>
+        </DropdownMenuItem>}
         <DropdownMenuItem className={itemClass} onSelect={() => window.dispatchEvent(new Event("vessel-browser-open-find"))}><Search />搜索</DropdownMenuItem>
         <DropdownMenuItem className={itemClass} disabled={!isOpenableUrl(activeURL)} onSelect={() => setExternalURL(activeURL)}><ExternalLink />在默认浏览器中打开</DropdownMenuItem>
       </> : <>

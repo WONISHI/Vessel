@@ -1,3 +1,5 @@
+import { toast } from "@/components/ui/sonner"
+import { PRIVATE_TABS_KEY, privateTabSnapshot, restorePrivateTabs } from "./private-tab-recovery"
 import { getBrowserDefaultZoom, subscribeBrowserDefaultZoom } from "./default-zoom"
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react"
 import { newTab, type Tab } from "./components/index-shared"
@@ -10,6 +12,18 @@ type Windows = { user: WindowTabs; private?: WindowTabs; incognito: boolean }
 export function useBrowserWindows(initial: { tabs: Tab[]; activeId: string }) {
   const [windows, render] = useState<Windows>(() => ({ user: { tabs: pinnedTabsFirst(initial.tabs), active: initial.activeId, partition: "persist:vessel-browser" }, incognito: false }))
   const current = useRef(windows)
+  const recoveryPending = useRef(false)
+  const recoveryToast = useRef<string | number | undefined>(undefined)
+  const savePrivate = useCallback((value: WindowTabs | undefined) => {
+    if (!value) return
+    void window.electronAPI.localState?.set(PRIVATE_TABS_KEY, privateTabSnapshot(value.tabs, value.active)).catch(error => {
+      console.error("保存无痕标签失败", error)
+      toast.error("保存无痕标签失败")
+    })
+  }, [])
+  useEffect(() => {
+    if (!recoveryPending.current) savePrivate(windows.private)
+  }, [windows.private, savePrivate])
   const pending = useRef(false)
   const mounted = useRef(true)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -18,8 +32,10 @@ export function useBrowserWindows(initial: { tabs: Tab[]; activeId: string }) {
     clearTimeout(closeTimer.current)
     return () => {
       mounted.current = false
+      if (recoveryToast.current !== undefined) toast.dismiss(recoveryToast.current)
+      const close = window.electronAPI.closeBrowserPrivateSession
       closeTimer.current = setTimeout(() => {
-        if (current.current.private) void window.electronAPI.closeBrowserPrivateSession().catch(console.error)
+        if (current.current.private) void close().catch(console.error)
       }, 0)
     }
   }, [])
@@ -55,6 +71,12 @@ export function useBrowserWindows(initial: { tabs: Tab[]; activeId: string }) {
     if (current.current.private) { await commit(() => change(value => ({ ...value, incognito: true }))); return }
     pending.current = true
     try {
+      const saved = await window.electronAPI.localState?.get<unknown>(PRIVATE_TABS_KEY).catch(error => {
+        console.error("读取无痕标签失败", error)
+        toast.error("读取上次无痕标签失败")
+        return null
+      })
+      const recovery = restorePrivateTabs(saved)
       const partition = await window.electronAPI.createBrowserPrivateSession()
       if (!mounted.current) { await window.electronAPI.closeBrowserPrivateSession(); return }
       const tab = newTab()
@@ -62,20 +84,44 @@ export function useBrowserWindows(initial: { tabs: Tab[]; activeId: string }) {
       try {
         await commit(() => {
           if (!mounted.current) return
+          recoveryPending.current = Boolean(recovery)
           change(value => ({ ...value, private: { tabs: [tab], active: tab.id, partition }, incognito: true }))
           committed = true
+          if (recovery) {
+            const finish = (restore: boolean) => {
+              if (!mounted.current || current.current.private?.partition !== partition || !recoveryPending.current) return
+              recoveryPending.current = false
+              if (restore) change(value => {
+                const target = value.private!
+                const untouched = target.tabs.length === 1 && !target.tabs[0].url
+                return { ...value, private: { ...target, tabs: pinnedTabsFirst([...(untouched ? [] : target.tabs), ...recovery.tabs]), active: recovery.active } }
+              })
+              savePrivate(current.current.private)
+            }
+            recoveryToast.current = toast("是否恢复上次的无痕标签？", {
+              description: `上次保留了 ${recovery.tabs.length} 个标签；恢复后会重新加载页面。`,
+              duration: Infinity,
+              className: "vessel-browser-save-toast",
+              action: { label: "恢复", onClick: () => finish(true) },
+              cancel: { label: "不恢复", onClick: () => finish(false) },
+              onDismiss: () => finish(false)
+            })
+          }
         })
       } finally {
         if (!committed) await window.electronAPI.closeBrowserPrivateSession()
       }
     } finally { pending.current = false }
-  }, [change])
+  }, [change, savePrivate])
   const switchUserWindow = useCallback(() => change(value => ({ ...value, incognito: false })), [change])
   const closeIncognito = useCallback(async () => {
     if (pending.current || !current.current.private) return
     pending.current = true
     try {
       await window.electronAPI.closeBrowserPrivateSession()
+      recoveryPending.current = false
+      if (recoveryToast.current !== undefined) toast.dismiss(recoveryToast.current)
+      await window.electronAPI.localState?.set(PRIVATE_TABS_KEY, null)
       change(value => ({ user: value.user, incognito: false }))
     } finally { pending.current = false }
   }, [change])

@@ -3,24 +3,25 @@ import { BrowserSiteColorContext } from "@/pages/browser/components/browser-site
 import { PasswordVault } from "@/pages/browser/components/password-vault"
 import { FloatingVideo } from "./floating-video"
 import { SearchEnginePicker } from "./search-engine-picker"
-import { useEffect, useRef, useState, type CSSProperties } from "react"
-import { effectiveSiteColor } from "@/pages/browser/favicon-color"
+import { useEffect, useRef, useState } from "react"
+import { effectiveSiteColor, siteAccentStyle } from "@/pages/browser/favicon-color"
 import { addTransit } from "@/components/transit/state"
 import { Button } from "@/components/ui/button"
 import { BrowserExtensions } from "@/pages/browser/components/extensions"
 import { HistoryInput } from "@/pages/browser/components/history-input"
 import { newTab } from "@/pages/browser/components/index-shared"
 import { BrowserMore } from "@/pages/browser/components/tools"
-import { elementPickerScript } from "@/pages/browser/element-picker"
-import { stopGuestLoading, withGuest } from "@/pages/browser/guest-lifecycle"
+import { createElementPickerScript } from "@/pages/browser/element-picker"
+import { withGuest } from "@/pages/browser/guest-lifecycle"
 import { browserURL } from "@/pages/browser/url"
-import { ArrowLeft, ArrowRight, Bug, Home, Info, LoaderCircle, LockKeyhole, Pin, RotateCw, Search, Sparkles, SquareDashedMousePointer, X } from "lucide-react"
+import { Bug, Home, Info, LoaderCircle, LockKeyhole, Pin, Search, Sparkles, SquareDashedMousePointer } from "lucide-react"
+import { BrowserNavigationButtons } from "./browser-navigation-buttons"
 import "@vscode/codicons/dist/codicon.css"
 import type { BrowserPageModel } from "@/pages/browser/components/browser-page/hooks/use-browser-page"
 
 /** 地址栏与导航工具条 */
 export function BrowserToolbar({ b, visible = true }: { b: BrowserPageModel; visible?: boolean }) {
-  const { reloadTab, deviceMode, setDeviceMode, setTabs, setFindOpen, devtoolsOpen, setDevtoolsOpen, setActive, input, setInput, bookmarks, views, tab, getActivePageData, update, navigate, zoom, bookmark } = b
+  const { deviceMode, setDeviceMode, setTabs, setFindOpen, devtoolsOpen, setDevtoolsOpen, setActive, input, setInput, bookmarks, views, tab, getActivePageData, update, navigate, zoom, bookmark } = b
 
   const address = useRef<HTMLFormElement>(null)
   const [focused, setFocused] = useState(false)
@@ -31,41 +32,8 @@ export function BrowserToolbar({ b, visible = true }: { b: BrowserPageModel; vis
   const editing = focused || engineOpen
 
   return (
-            <BrowserSiteColorContext.Provider value={effectiveSiteColor(tab.faviconColor)}><div className="browser-toolbar" style={{ "--browser-site-color": effectiveSiteColor(tab.faviconColor) } as CSSProperties}>
-              <Button
-                variant="ghost"
-                size="icon"
-                data-title="后退"
-                disabled={!tab.back}
-                onClick={() => withGuest(views.current.get(tab.id), (guest) => guest.goBack())} aria-label="后退"
-              >
-                <ArrowLeft />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                data-title="前进"
-                disabled={!tab.forward}
-                onClick={() => withGuest(views.current.get(tab.id), (guest) => guest.goForward())} aria-label="前进"
-              >
-                <ArrowRight />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                data-title={tab.loading ? "停止" : "刷新（F5）"}
-                aria-label={tab.loading ? "停止加载" : "刷新页面"}
-                disabled={!tab.url}
-                onClick={() => {
-                  const view = views.current.get(tab.id)
-                  if (tab.loading) void stopGuestLoading(view).then(stopped => {
-                    if (stopped) update(tab.id, { loading: false })
-                  }).catch(error => toast.error("停止加载失败", { description: String(error) }))
-                  else reloadTab(tab.id)
-                }}
-              >
-                {tab.loading ? <X /> : <RotateCw />}
-              </Button>
+            <BrowserSiteColorContext.Provider value={effectiveSiteColor(tab.faviconColor)}><div className="browser-toolbar" style={siteAccentStyle(tab.faviconColor)}>
+              <BrowserNavigationButtons b={b} />
               <Button
                 variant="ghost"
                 size="icon"
@@ -168,7 +136,7 @@ export function BrowserToolbar({ b, visible = true }: { b: BrowserPageModel; vis
                 aria-label="查看元素信息"
                 disabled={!tab.url}
                 onClick={() => {
-                  void withGuest(views.current.get(tab.id), (guest) => guest.executeJavaScript(elementPickerScript).catch((error) => window.alert(`无法查看元素：${String(error)}`)))
+                  void withGuest(views.current.get(tab.id), (guest) => guest.executeJavaScript(createElementPickerScript(tab.faviconColor)).catch((error) => window.alert(`无法查看元素：${String(error)}`)))
                 }}
               >
                 <SquareDashedMousePointer />

@@ -1,4 +1,5 @@
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { selectTransit, useTransit } from "@/components/transit/state"
 import { WorkspaceFilePicker } from "@/components/workspace-file-picker"
 import type { FilePickerWorkspace, FilePickerRequest } from "@/components/workspace-file-picker/types"
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
@@ -7,7 +8,7 @@ import { openInAppBrowser, toURL } from "@/lib/app-browser"
 import { applyAppearance } from "@/pages/settings/appearance"
 import { useRouter } from "@vessel/react-router"
 import { commandShortcutIds, matchesShortcut, shortcutLabel } from "@vessel/utils"
-import { ExternalLink, Eye, EyeOff, Globe, RotateCw, RotateCcw, FileSearch, FolderOpen, Moon, Sun, PanelLeftOpen, PanelLeftClose, Settings } from "lucide-react"
+import { ExternalLink, Eye, EyeOff, Globe, RotateCw, RotateCcw, FileSearch, FolderOpen, Moon, Sun, PanelLeftOpen, PanelLeftClose, Settings, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
@@ -15,6 +16,7 @@ import { toast } from "sonner"
 export function CommandPalette() {
   const router = useRouter()
   const dark = useDarkAppearance()
+  const { selected: selectedTransit } = useTransit()
   const [finderOpen, setFinderOpen] = useState(false)
   const [finderWorkspace, setFinderWorkspace] = useState<FilePickerWorkspace | null>(null)
   const [open, setOpen] = useState(false)
@@ -29,7 +31,7 @@ export function CommandPalette() {
     setOpen(false)
   }
   const [search, setSearch] = useState("")
-  const [visible, setVisible] = useState(() => localStorage.getItem("vessel-control-visible") !== "false")
+  const [visible, setVisible] = useState(() => localStorage.getItem("vessel-control-visible") === "true")
   useEffect(() => {
     if (!open) setSearch("")
   }, [open])
@@ -251,6 +253,14 @@ export function CommandPalette() {
             </CommandItem>
           </CommandGroup>
           <CommandGroup heading="界面">
+            <CommandItem
+              value="关闭中转站 隐藏中转站 close hide transit"
+              disabled={selectedTransit === null}
+              onSelect={() => { selectTransit(null); setOpen(false) }}
+            >
+              <X />
+              关闭中转站
+            </CommandItem>
             <CommandItem value="展开侧边栏 显示侧边栏 expand show sidebar" disabled={sidebarOpen === null || sidebarOpen} onSelect={() => changeSidebar(true)}>
               <PanelLeftOpen />
               展开侧边栏

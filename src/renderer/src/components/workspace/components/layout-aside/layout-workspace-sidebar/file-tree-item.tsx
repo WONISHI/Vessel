@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils"
 import { ChevronRight, File, Folder, LoaderCircle } from "lucide-react"
 import { useContext, type MouseEvent } from "react"
 import { useDelayedLoading } from "@/hooks/use-delayed-loading"
+import { useProjectDiagnosticDecoration } from "@/features/project-diagnostics/context"
 
 interface FileTreeItemProps {
   rootPath?: string
@@ -34,12 +35,19 @@ export default function FileTreeItem({ node, rootPath, selected, expanded, loadi
   const showGit = useShowGitDecorations()
   const gitCode = useGitDecoration(showGit ? rootPath : undefined, node.path, folder)
   const git = gitCode && gitDecorationStyle[gitCode]
+  const problems = useProjectDiagnosticDecoration(node.path)
+  const statusLabel = folder && (problems || git)
+    ? "包含有标记的文件"
+    : [problems && `${problems.count} 个问题`, git && git.title].filter(Boolean).join(" · ")
+  const statusColor = problems?.severity === "error" ? "text-red-600 dark:text-red-400"
+    : problems ? "text-amber-700 dark:text-amber-400" : git?.text
+  const statusText = [problems && (problems.count >= 10 ? "9+" : String(problems.count)), git && git.label].filter(Boolean).join(", ")
   return (
     <Button
       data-workspace-tree-row
       data-selected={selected}
       variant="ghost"
-      data-title={error ? `${error}，点击重试` : tooltipPath}
+      data-title={error ? `${error}，点击重试` : statusLabel ? `${tooltipPath} · ${statusLabel}` : tooltipPath}
       data-title-side="right"
       style={fileTreeRowStyle(layout)}
       onClick={onActivate}
@@ -58,7 +66,7 @@ export default function FileTreeItem({ node, rootPath, selected, expanded, loadi
 
       <span
         data-tree-label
-        className={cn("min-w-0 flex-1 truncate text-left", folder && layout.folderBold && "font-semibold", git?.text)}
+        className={cn("min-w-0 flex-1 truncate text-left", folder && layout.folderBold && "font-semibold", statusColor)}
       >
         {node.name}
       </span>
@@ -75,9 +83,16 @@ export default function FileTreeItem({ node, rootPath, selected, expanded, loadi
           </span>
         )
       )}
-      {!error && git && (folder
-        ? <span aria-label={git.title} data-git-status={gitCode} className={cn("mr-2 size-1.5 shrink-0 rounded-full bg-current opacity-60", git.text)} />
-        : <span aria-label={git.title} data-git-status={gitCode} className={cn("mr-2 w-3 shrink-0 text-center text-[10px] font-semibold leading-4", git.text)}>{git.label}</span>)}
+      {!error && statusLabel && (
+        <span
+          aria-label={statusLabel}
+          data-tree-status
+          data-git-status={gitCode}
+          className={cn("flex w-10 shrink-0 items-center justify-end pr-2 text-[10px] font-semibold tabular-nums", statusColor)}
+        >
+          {folder ? <span aria-hidden className="size-1.5 rounded-full bg-current opacity-40" /> : statusText}
+        </span>
+      )}
     </Button>
   )
 }

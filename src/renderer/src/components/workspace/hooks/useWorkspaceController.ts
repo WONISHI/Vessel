@@ -106,8 +106,11 @@ export function useWorkspaceController(workspace: WorkspaceData, initialFile?: s
         setActiveFilePath(pendingInitialFile)
         if (!preview && activeRef.current) navigateRef.current(getFileRoute(pendingInitialFile), { replace: true })
       }
-      if (!preview) await window.electronAPI.setAppState(`${scope}-last`, { name: workspace.name, path: workspace.path, files: [] })
-      if (!cancelled && !preview) setSessionKey(key)
+      if (!cancelled && !preview) {
+        setSessionKey(key)
+        void window.electronAPI.setAppState(`${scope}-last`, { name: workspace.name, path: workspace.path, files: [] })
+          .catch((error) => console.error("保存最近工作区失败", error))
+      }
     }
     void restore().catch((error) => console.error("恢复工作区标签失败", error))
     return () => {

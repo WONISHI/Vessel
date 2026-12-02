@@ -12,6 +12,7 @@ type Entry = { id: string; origin: string; username: string; password: string; u
 type Document = VaultDocument
 const aad = VAULT_AAD
 let key: Buffer | undefined, document: Document | undefined, loading: Promise<void> | undefined
+let snapshotExpires = 0
 let generation = 0, lastAttempt = 0, busy = false
 let idle: ReturnType<typeof setTimeout> | undefined
 let activeStorage: VaultStorage | undefined
@@ -31,7 +32,7 @@ function invalidateSuggestions() {
     try { if (!guest.isDestroyed()) guest.send('vault:suggestions-changed') } catch { /* Navigation may destroy the frame during notification. */ }
   }
 }
-/** Cache usernames only. Password fills still read and authorize against the current vault. */
+/** Cache usernames only; fills authorize against the current origin and vault snapshot. */
 function suggestAccounts(origin: string): Promise<Suggestion[]> {
   const cached = suggestionCache.get(origin)
   if (cached && cached.expires > Date.now()) return Promise.resolve(cached.items)
@@ -47,7 +48,7 @@ function suggestAccounts(origin: string): Promise<Suggestion[]> {
     if (suggestionCache.size >= 64) suggestionCache.delete(suggestionCache.keys().next().value!)
     suggestionCache.set(origin, { items, expires: Date.now() + 15000 })
     return items
-  }).catch(() => []).finally(() => { if (suggestionRequests.get(origin) === request) suggestionRequests.delete(origin) })
+  }, true).catch(() => []).finally(() => { if (suggestionRequests.get(origin) === request) suggestionRequests.delete(origin) })
   suggestionRequests.set(origin, request)
   return request
 }
@@ -55,6 +56,7 @@ function requireSystem() {
   if (!safeStorage.isEncryptionAvailable() || (process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text")) throw new Error("系统安全密钥存储不可用，已拒绝保存密码")
 }
 export function lockVault() {
+  snapshotExpires = 0
   generation++; key?.fill(0); key = undefined; candidates.clear(); clearTimeout(idle)
   invalidateSuggestions()
   try { clearVaultClipboardSecret() } catch { console.warn('无法清除保险库剪贴板，已清除内存密钥') }
@@ -144,7 +146,7 @@ export function attachVaultGuest(guest: WebContents, host: WebContents) {
       if (!entry || entry.kind === "git" || credentialOrigin(guest.getURL()) !== entry.origin) return
       guest.mainFrame.send("vault:fill", { origin: entry.origin, username: entry.username, password: entry.password })
     } catch { /* The page keeps its own form when the vault is unavailable. */ }
-  }).catch(() => undefined))
+  }, true).catch(() => undefined))
   guest.ipc.on("vault:submit", async (event, value: unknown) => vaultTask(async () => {
     if (guests.get(guest.id)?.guest !== guest || event.senderFrame !== guest.mainFrame || !value || typeof value !== "object") return
     const data = value as { username?: unknown; password?: unknown }
@@ -165,16 +167,23 @@ export function attachVaultGuest(guest: WebContents, host: WebContents) {
   }).catch(() => undefined))
 }
 let vaultTasks: Promise<unknown> = Promise.resolve()
-function vaultTask<T>(action: () => Promise<T>): Promise<T> {
+function vaultTask<T>(action: () => Promise<T>, useSnapshot = false): Promise<T> {
   if (storageSwitching) return Promise.reject(new Error('正在切换保险库，请稍候'))
   const revision = storageRevision
   const execute = async () => {
     if (revision !== storageRevision) throw new Error('保险库已切换，请重新打开')
-    return storage().run(async () => {
-      document = await storage().read()
-      loading = Promise.resolve()
-      return action()
-    })
+    // Suggestions and the ensuing click share a short-lived encrypted document.
+    // Writes always refresh inside the storage transaction; locks and domain changes expire it.
+    if (useSnapshot && document && snapshotExpires > Date.now()) return action()
+    try {
+      const result = await storage().run(async () => {
+        document = await storage().read()
+        loading = Promise.resolve()
+        return action()
+      })
+      snapshotExpires = Date.now() + 30000
+      return result
+    } catch (error) { snapshotExpires = 0; throw error }
   }
   pendingTasks++
   const next = vaultTasks.then(execute, execute)

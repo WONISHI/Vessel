@@ -10,7 +10,8 @@ import { registerSourceInspector, disposeSourceInspector } from "@main/source-in
 import { openProjectInEditor } from "@main/files/open-project-editor"
 import { shareFilesToWechat } from "./share-wechat"
 import { disposeCodeDefinitions, getCodeDefinitions } from "@main/diagnostics/code-definitions"
-import { disposeCodeDiagnostics, getCodeDiagnostics } from "@main/diagnostics/code-diagnostics"
+import { disposeCodeDiagnostics, getCodeDiagnostics, getProjectDiagnostics, getProjectLanguage } from "@main/diagnostics/code-diagnostics"
+import { writeProjectEdits } from "@main/files/project-text-edits"
 import { BaseModule } from "@main/modules/base/index"
 import { copyImage } from "@main/modules/files/copy-image"
 import { readImageFile } from "@main/modules/files/image-file"
@@ -26,12 +27,23 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path"
 type WriteBatch = { content: string; done: Promise<void> }
 const pendingWrites = new Map<string, WriteBatch>()
 const queuedWrites = new Map<string, WriteBatch>()
+let projectWrite: Promise<void> | undefined
+
+/** Drain accepted editor saves before a refactor, and queue new saves after it. */
+async function applyProjectEdits(root: unknown, edits: unknown): Promise<void> {
+  while (projectWrite) await projectWrite.catch(() => {})
+  const pending = [...pendingWrites.values()].map(({ done }) => done)
+  const write = Promise.allSettled(pending).then(() => writeProjectEdits(root, edits))
+  projectWrite = write
+  try { await write } finally { if (projectWrite === write) projectWrite = undefined }
+}
 
 /** Share the result of the latest queued write with all edits it supersedes. */
 export function saveTextFileContent(path: unknown, content: unknown): Promise<void> {
   if (typeof path !== "string" || !isAbsolute(path) || path.includes("\0") || typeof content !== "string") {
     return Promise.reject(new TypeError("文件路径或内容无效"))
   }
+  if (projectWrite) return projectWrite.catch(() => {}).then(() => saveTextFileContent(path, content))
   const queued = queuedWrites.get(path)
   if (queued) {
     queued.content = content
@@ -58,9 +70,9 @@ export function saveTextFileContent(path: unknown, content: unknown): Promise<vo
 
 /** Let accepted writes settle before Electron tears down the main process. */
 export function drainTextFileWrites(): Promise<void> | undefined {
-  if (!pendingWrites.size) return undefined
+  if (!pendingWrites.size && !projectWrite) return undefined
   return (async () => {
-    while (pendingWrites.size) await Promise.allSettled([...pendingWrites.values()].map(({ done }) => done))
+    while (pendingWrites.size || projectWrite) await Promise.allSettled([...pendingWrites.values()].map(({ done }) => done).concat(projectWrite ?? []))
   })()
 }
 
@@ -74,6 +86,7 @@ export async function readTextFileContent(path: unknown): Promise<string> {
   if (typeof path !== "string" || !isAbsolute(path) || path.includes("\0")) {
     throw new TypeError("文件路径必须为有效的绝对路径")
   }
+  while (projectWrite) await projectWrite.catch(() => {})
   while (pendingWrites.has(path)) await pendingWrites.get(path)?.done
   const info = await stat(path)
   if (!info.isFile()) throw new Error("只能读取普通文件")
@@ -147,6 +160,9 @@ export class FilesModule extends BaseModule {
     registerSourceInspector()
     ipcMain.handle("code:definitions", (_event, request) => getCodeDefinitions(request))
     ipcMain.handle("code:diagnostics", (_event, path, content) => getCodeDiagnostics(path, content))
+    ipcMain.handle("code:project-diagnostics", (_event, request) => getProjectDiagnostics(request))
+    ipcMain.handle("code:project-language", (_event, request) => getProjectLanguage(request))
+    ipcMain.handle("code:apply-project-edits", (_event, root, edits) => applyProjectEdits(root, edits))
     ipcMain.handle("workspace:restoreTabs", (_event, root: string, paths: string[]) => restoreWorkspaceTabs(root, paths))
     ipcMain.handle("workspace:openInEditor", (_event, root: unknown, filePath?: unknown) => openProjectInEditor(root, filePath))
     ipcMain.handle("workspace:revealFile", async (_event, root: string, path: string) => {
@@ -256,6 +272,9 @@ export class FilesModule extends BaseModule {
     ipcMain.removeHandler("code:definitions")
     disposeCodeDefinitions()
     ipcMain.removeHandler("code:diagnostics")
+    ipcMain.removeHandler("code:project-diagnostics")
+    ipcMain.removeHandler("code:project-language")
+    ipcMain.removeHandler("code:apply-project-edits")
     disposeCodeDiagnostics()
     ipcMain.removeHandler("workspace:restoreTabs")
     ipcMain.removeHandler("workspace:openInEditor")

@@ -200,7 +200,7 @@ html.dark .browser-shortcuts button > span { background: #ffffff12; color: #e7e5
 }
 
 .browser-toolbar > button:not(:disabled):is(:hover, :active, [aria-pressed="true"], [data-state="on"]) {
-  color: white !important;
+  color: var(--browser-site-foreground, #fff) !important;
   background: var(--browser-site-color, #16a34a) !important;
 }
 
@@ -482,7 +482,7 @@ html.dark .browser-devtools > header :is(select, button):focus-visible {
 
 .browser-toolbar > .browser-extension-button:hover {
   background: var(--browser-site-color, #16a34a) !important;
-  color: white !important;
+  color: var(--browser-site-foreground, #fff) !important;
 }
 
 .device-size-input {
@@ -510,12 +510,12 @@ html.dark .browser-devtools > header :is(select, button):focus-visible {
 .browser-toolbar > button:not(:disabled):hover,
 .browser-toolbar > .browser-extension-button:hover {
   background: var(--browser-site-color, #16a34a) !important;
-  color: #fff !important;
+  color: var(--browser-site-foreground, #fff) !important;
 }
 .browser-more-item[data-highlighted],
 .browser-more-item:focus {
   background: var(--browser-site-color, #16a34a) !important;
-  color: #fff !important;
+  color: var(--browser-site-foreground, #fff) !important;
 }
 .browser-more-item[data-highlighted] svg,
 .browser-more-item:focus svg {
@@ -594,7 +594,7 @@ html:not(.dark) .browser-more-item[data-highlighted],
 html:not(.dark) .browser-more-item:focus,
 html:not(.dark) .browser-more-item:hover {
   background-color: var(--browser-site-color, #16a34a) !important;
-  color: #fff !important;
+  color: var(--browser-site-foreground, #fff) !important;
 }
 html:not(.dark) .browser-more-item:hover svg {
   color: #fff !important;
@@ -759,21 +759,21 @@ html.dark .browser-frozen-site-copy > span, html.dark .browser-frozen-hint { col
 html.dark .browser-devtools-settings { background: #23272d; border-color: #343b44; color: #e6e8eb; color-scheme: dark; }
 html.dark .browser-devtools-settings select { background: #20242a; border-color: #444c56; color: #e6e8eb; }
 
-/* The page menu is portalled outside the tab, so pass its favicon color explicitly. */
+/* Portalled browser menus receive the site accent and its foreground. */
 [data-browser-site-menu] [role="menuitem"]:is(:hover, [data-highlighted], :focus-visible):not([data-disabled]) {
   background-color: var(--browser-site-color, #16a34a) !important;
-  color: #fff !important;
+  color: var(--browser-site-foreground, #fff) !important;
 }
 
 .vessel-browser-more-popup button:not(:disabled):is(:hover, :focus-visible) {
   background-color: var(--browser-site-color, #16a34a) !important;
-  color: #fff !important;
+  color: var(--browser-site-foreground, #fff) !important;
 }
 
 /* Address-bar actions inherit the same site accent as the navigation toolbar. */
 .browser-toolbar .browser-address > button:not([data-browser-bookmark-action]):not(:disabled):is(:hover, :active, [data-state="open"], [aria-pressed="true"]) {
   background: var(--browser-site-color, #16a34a) !important;
-  color: #fff !important;
+  color: var(--browser-site-foreground, #fff) !important;
 }
 .browser-toolbar .browser-address > button:not([data-browser-bookmark-action]):not(:disabled):is(:hover, :active, [data-state="open"], [aria-pressed="true"]) :is(svg, i) {
   color: #fff !important;
@@ -787,7 +787,7 @@ html.dark .browser-devtools-settings select { background: #20242a; border-color:
 html [data-browser-sheet] button:not(:disabled):not([class*="text-red"]):not([class*="destructive"]):is([class*="hover:bg-accent"], [class*="hover:bg-primary"], [class*="hover:bg-green"], [class*="hover:!bg-green"]):is(:hover, :focus-visible) {
   background: var(--browser-site-color, #16a34a) !important;
   border-color: var(--browser-site-color, #16a34a) !important;
-  color: #fff !important;
+  color: var(--browser-site-foreground, #fff) !important;
 }
 html [data-browser-sheet] button:not(:disabled):not([class*="text-red"]):not([class*="destructive"]):is([class*="hover:bg-accent"], [class*="hover:bg-primary"], [class*="hover:bg-green"], [class*="hover:!bg-green"]):is(:hover, :focus-visible) :is(svg, span) {
   color: #fff !important;
@@ -822,6 +822,7 @@ html :is(.vessel-browser, .browser-toolbar, [data-browser-sheet]) :is([class~="b
 }
 html [data-browser-sheet] :is([class~="bg-green-600"], [class~="bg-primary"]) {
   background-color: var(--browser-site-color, #16a34a) !important;
+  color: var(--browser-site-foreground, #fff) !important;
 }
 
 /* Split view: two separate rounded panes with a gap; the focused pane takes the site accent. */

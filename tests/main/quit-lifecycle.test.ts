@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
-  quit: vi.fn(), dispose: vi.fn(), drainFiles: vi.fn(), drainSessions: vi.fn(),
+  quit: vi.fn(), dispose: vi.fn(), drainFiles: vi.fn(), drainSessions: vi.fn(), drainLocalState: vi.fn(),
   closeTerminals: vi.fn(), resumeTerminals: vi.fn(), showError: vi.fn(), showMessage: vi.fn()
 }))
 vi.mock("electron", async () => {
@@ -12,6 +12,7 @@ vi.mock("electron", async () => {
 vi.mock("@main/app/index", () => ({ mainApps: { dispose: mocks.dispose } }))
 vi.mock("@main/modules/files/index.module", () => ({ drainTextFileWrites: mocks.drainFiles }))
 vi.mock("@main/modules/welcome/workspace-sessions", () => ({ drainWorkspaceSessionWrites: mocks.drainSessions }))
+vi.mock("@main/settings/local-state", () => ({ drainLocalStateWrites: mocks.drainLocalState }))
 vi.mock("@main/terminal/terminal", () => ({ closeAllTerminals: mocks.closeTerminals, resumeTerminalStarts: mocks.resumeTerminals }))
 
 import { app } from "electron"
@@ -29,6 +30,7 @@ beforeEach(() => {
   events.removeAllListeners()
   mocks.drainFiles.mockReset()
   mocks.drainSessions.mockReset()
+  mocks.drainLocalState.mockReset()
   registerQuitLifecycle()
 })
 afterEach(() => { events.removeAllListeners(); vi.useRealTimers() })
@@ -43,18 +45,23 @@ it("keeps modules available while windows close, including when unloading is can
   expect(mocks.dispose).toHaveBeenCalledTimes(1)
 })
 
-it("waits for both write queues and retries quitting without disposing live IPC", async () => {
+it("waits for the write queues and retries quitting without disposing live IPC", async () => {
   vi.useFakeTimers()
   let finishFiles!: () => void
   let finishSessions!: () => void
+  let finishLocalState!: () => void
   mocks.drainFiles.mockReturnValueOnce(new Promise<void>((resolve) => { finishFiles = resolve }))
   mocks.drainSessions.mockReturnValueOnce(new Promise<void>((resolve) => { finishSessions = resolve }))
+  mocks.drainLocalState.mockReturnValueOnce(new Promise<void>((resolve) => { finishLocalState = resolve }))
   expect(emitBeforeQuit().preventDefault).toHaveBeenCalledOnce()
   expect(emitBeforeQuit().preventDefault).toHaveBeenCalledOnce()
   finishFiles()
   await vi.advanceTimersByTimeAsync(0)
   expect(mocks.quit).not.toHaveBeenCalled()
   finishSessions()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(mocks.quit).not.toHaveBeenCalled()
+  finishLocalState()
   await vi.advanceTimersByTimeAsync(0)
   expect(mocks.quit).toHaveBeenCalledOnce()
   expect(mocks.dispose).not.toHaveBeenCalled()

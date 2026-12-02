@@ -6,8 +6,8 @@ import { HistorySheet } from "@/pages/browser/components/history-sheet"
 import type { HistoryEntry } from "@vessel/type"
 import type { WebviewTag } from "electron"
 import { VenetianMask, UserRound, X, Download, Bookmark, KeyRound, History, MoreHorizontal, Printer, Search, Smartphone, ZoomIn, ZoomOut } from "lucide-react"
-import { useEffect, useRef, useState, type CSSProperties } from "react"
-import { effectiveSiteColor } from "@/pages/browser/favicon-color"
+import { useEffect, useRef, useState } from "react"
+import { siteAccentStyle } from "@/pages/browser/favicon-color"
 import { toast } from "sonner"
 import { showDatabaseSyncError } from "@/pages/settings/components/database-sync-error"
 
@@ -76,7 +76,7 @@ export function BrowserMore({ siteColor, visible = true, zoom, zoomFactor, onFin
           align="end"
           sideOffset={8}
           data-browser-site-menu=""
-          style={{ "--browser-site-color": effectiveSiteColor(siteColor) } as CSSProperties}
+          style={siteAccentStyle(siteColor)}
           className="vessel-browser-more-popup z-[250] w-60 rounded-xl border-stone-200 bg-white p-1.5 shadow-lg"
         >
           <div className="flex items-center justify-between gap-3 px-2.5 py-2">

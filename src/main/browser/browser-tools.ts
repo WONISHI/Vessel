@@ -1,13 +1,14 @@
 import { assertDataClient, onDataDomainChanged, readDomainBookmarks, runDataOperation } from "@main/database/data-domain"
-import { readBrowserFaviconData } from "./browser-favicon"
+import { readBookmarkIconPage, readBrowserFaviconData } from "./browser-favicon"
 import { isPrivateBrowserSession } from "./browser-private"
 import { readBrowserSource } from "./browser-source"
 import { readBrowserFrames, registerFrameContextMenu } from "./browser-frames"
 import { browserFilePreview } from "../../shared/browser-preview"
+import { isSiteIcon } from "../../shared/site-icon"
 import { browserImageAction } from "./browser-image-actions"
 import { BrowserHistory } from "@main/browser/browser-history"
 import { notifyBrowserFileSaved, registerBrowserDownloads } from "./browser-downloads"
-import type { BrowserDevice } from "@vessel/type"
+import type { BrowserBookmark, BrowserDevice } from "@vessel/type"
 import { app, BrowserWindow, dialog, session, shell, webContents, type WebContents } from "electron"
 import { join } from "node:path"
 import { access, stat } from "node:fs/promises"
@@ -39,12 +40,13 @@ export function getBrowserBookmarks() {
 }
 
 /** Sets browser bookmarks. */
-export function setBrowserBookmarks(items: { url: string; title: string }[]) {
+export function setBrowserBookmarks(items: BrowserBookmark[]) {
   return historyOperation(value => value.setBookmarks(items))
 }
 
 /** Registers browser tools. */
 export function registerBrowserTools(host: WebContents) {
+  const faviconRecorders = new WeakMap<WebContents, (page: string, favicon: string) => Promise<void> | undefined>()
   const handle = (channel: string, listener: (event: Electron.IpcMainInvokeEvent, ...args: any[]) => any) => host.ipc.handle(channel, (event, ...args) => { assertDataClient(event?.sender?.id); return listener(event, ...args) })
   void historyOperation(value => value.prune()).catch(console.error)
   registerBrowserDownloads(host, (path, name, size, source) => {
@@ -97,19 +99,25 @@ export function registerBrowserTools(host: WebContents) {
     if (action === "source") return readBrowserSource(target)
     throw new Error("不支持的网页操作")
   })
-  handle("browser:bookmarks:sync", async (_event, items) => {
-    const valid = Array.isArray(items) ? items.filter((item) => item && typeof item.url === "string" && /^https?:\/\//i.test(item.url)).map((item) => ({ url: item.url, title: String(item.title || item.url) })) : []
-    await historyOperation(value => value.setBookmarks(valid))
+  handle("browser:bookmarks:sync", async (_event, items: BrowserBookmark[], iconsOnly?: boolean) => {
+    const valid = Array.isArray(items) ? items.filter(item => item && typeof item.url === "string" && /^https?:\/\//i.test(item.url)) : []
+    const saved = await historyOperation(value => iconsOnly === true ? value.setBookmarkIcons(valid) : value.setBookmarks(valid))
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed()) {
-        win.webContents.send("browser:bookmarks-updated", valid)
+        win.webContents.send("browser:bookmarks-updated", saved)
       }
     }
-    return valid
+    return saved
   })
   handle("browser:bookmarks:get", () => getBrowserBookmarks())
+  handle("browser:bookmarks:icon-page", (_event, url: string) => readBookmarkIconPage(session.fromPartition("persist:vessel-browser"), url))
   handle("browser:history:list", () => historyOperation(value => value.list()))
   handle("browser:history:delete", (_event, id: number | null) => historyOperation(value => value.delete(id)))
+  handle("browser:history:favicon", (_event, id: number, page: string, favicon: string) => {
+    const target = guest(id)
+    if (!isSiteIcon(favicon) || !/^https?:\/\//i.test(page) || target.getURL() !== page) return undefined
+    return faviconRecorders.get(target)?.(page, favicon)
+  })
   handle(
     "browser:print",
     (_event, id: number) =>
@@ -155,46 +163,48 @@ export function registerBrowserTools(host: WebContents) {
   host.on("did-attach-webview", (_event, view) => {
     if (view.session === session.fromPartition("persist:vessel-browser") || isPrivateBrowserSession(host, view.session)) registerFrameContextMenu(view)
     if (view.session !== session.fromPartition("persist:vessel-browser")) return
-    let visit: number | undefined
-    const stopDomain = onDataDomainChanged(() => { visit = undefined; clearTimeout(pending) })
+    type Navigation = { visit?: { id: number; url: string }; favicon?: string }
+    let navigation: Navigation = {}
+    const reset = () => { navigation = {}; clearTimeout(pending) }
+    const stopDomain = onDataDomainChanged(reset)
     // Commit after navigation settles so redirects do not become separate visits.
     let pending: ReturnType<typeof setTimeout> | undefined
 
     /** Performs the record operation. */
     const record = () => {
       clearTimeout(pending)
+      const current = navigation
       pending = setTimeout(() => {
         if (!view.isDestroyed()) {
           const url = view.getURL(), title = view.getTitle() || url
           void historyOperation(value => {
-            visit = value.add(url, title)
-            if (visit && favicon) value.favicon(visit, favicon)
+            if (current !== navigation) return
+            const id = value.add(url, title)
+            current.visit = id === undefined ? undefined : { id, url }
+            if (id !== undefined && current.favicon) value.favicon(id, current.favicon, url)
           }).catch(console.error)
         }
       }, 500)
     }
-    view.on("did-start-navigation", (_event, _url, _inPlace, main) => {
-      if (main) {
-        clearTimeout(pending)
-        visit = undefined
-        favicon = ""
-      }
-    })
+    view.on("did-start-navigation", (_event, _url, inPlace, main) => { if (main && !inPlace) reset() })
     view.on("did-stop-loading", record)
     view.on("did-navigate-in-page", (_event, _url, main) => {
       if (main) record()
     })
-    let favicon = ""
     view.on("page-title-updated", (_event, title) => {
-      if (visit) { const id = visit; void historyOperation(value => value.title(id, title)).catch(console.error) }
+      const visit = navigation.visit
+      if (visit?.url === view.getURL()) void historyOperation(value => value.title(visit.id, title)).catch(console.error)
     })
-    view.on("page-favicon-updated", (_event, urls) => {
-      favicon = urls[0] || ""
-      if (visit && favicon) { const id = visit, icon = favicon; void historyOperation(value => value.favicon(id, icon)).catch(console.error) }
+    faviconRecorders.set(view, (page, favicon) => {
+      navigation.favicon = favicon
+      const visit = navigation.visit
+      if (visit?.url !== page) return undefined
+      return historyOperation(value => value.favicon(visit.id, favicon, page))
     })
     view.once("destroyed", () => {
       clearTimeout(pending)
       stopDomain()
+      faviconRecorders.delete(view)
       agents.delete(view.id)
     })
   })

@@ -15,6 +15,7 @@ export function useBrowserState(visible: boolean) {
   const router = useRouter()
   const [deviceViewport, setDeviceViewport] = useState({ width: 390, height: 844, scale: 1 })
   const [toolbarCollapsed, setToolbarCollapsed] = useState(false)
+  const [browserFullscreen, setBrowserFullscreen] = useState(false)
   const [bookmarksVisible, setBookmarksVisible] = useState(() => localStorage.getItem("browser-bookmarks-visible") !== "false")
   useEffect(() => { localStorage.setItem("browser-bookmarks-visible", String(bookmarksVisible)) }, [bookmarksVisible])
   const [deviceMode, setDeviceMode] = useState(false)
@@ -99,8 +100,9 @@ export function useBrowserState(visible: boolean) {
     setFindOpen(false)
     setFindText("")
   }
-  const { bookmarks, setBookmarks, removeBookmark, resetBookmarks, importBookmarks, bookmarksReady } = useBrowserBookmarks(tabs, browserWindows.incognito)
-  const { layout: bookmarkLayout, editLayout: editBookmarkLayout } = useBookmarkLayout(bookmarks, bookmarksReady)
+  const { bookmarks, setBookmarks, removeBookmark, resetBookmarks, importBookmarks, rememberBookmarkIcon, bookmarksReady } = useBrowserBookmarks(tabs, browserWindows.incognito)
+  const { layout: bookmarkLayout, editLayout, layoutReady } = useBookmarkLayout(bookmarks, bookmarksReady)
+  const editBookmarkLayout = layoutReady ? editLayout : undefined
   const views = useRef(new Map<string, WebviewTag>())
 
   /** Registers view. */
@@ -196,7 +198,8 @@ export function useBrowserState(visible: boolean) {
     return () => window.removeEventListener("vessel-browser-tab", select)
   }, [])
 
-  return { ...browserWindows,
+  return { ...browserWindows, browserFullscreen, setBrowserFullscreen,
+    rememberBookmarkIcon,
     enterIncognito: async () => { await browserWindows.enterIncognito(apply => transitionPage(() => { apply(); resetWindowControls() }, "browser", { contentReady: true })) },
     closeIncognito: async () => { await browserWindows.closeIncognito(); resetWindowControls() },
     switchUserWindow: () => { void transitionPage(() => { browserWindows.switchUserWindow(); resetWindowControls() }, "browser", { contentReady: true }).catch(console.error) },

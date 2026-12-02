@@ -21,7 +21,7 @@ import { SyncDiagnosticsPanel } from "@/pages/settings/components/sync-diagnosti
 import { useRouter } from "@vessel/react-router"
 import type { AppSettings, BackupStatus } from "@vessel/type"
 import type { DatabaseSyncStatus } from "@vessel/type/database-sync"
-import { defaultSettings, isLegacyDefaultIgnoredFiles } from "@vessel/utils"
+import { defaultEditorFontSize, defaultSettings, isLegacyDefaultIgnoredFiles } from "@vessel/utils"
 import { ArrowLeft, ChevronDown, CheckCircle2, Clock, Cloud, Download, LogIn, LogOut, RefreshCw, RotateCcw, Save, Settings, Upload } from "lucide-react"
 import { version as reactVersion, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -442,7 +442,7 @@ export function SettingsPage() {
                         >
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent>
+                        <SelectContent className="settings-select-popup">
                           <SelectItem value="light">浅色</SelectItem>
                           <SelectItem value="dark">深色</SelectItem>
                           <SelectItem value="system">跟随系统</SelectItem>
@@ -466,7 +466,7 @@ export function SettingsPage() {
                       <p className="mt-2">The quick brown fox jumps over the lazy dog. 本地优先的 Markdown 编辑器。</p>
                     </div>
                     <h3 className="mt-5">编辑器字体预览</h3>
-                    <pre className="mt-3 overflow-x-auto rounded-lg bg-muted p-4" style={{ fontFamily: `"${draft.editorFont ?? "Menlo"}", monospace`, fontSize: draft.editorFontSize ?? 14 }}>
+                    <pre className="mt-3 overflow-x-auto rounded-lg bg-muted p-4" style={{ fontFamily: `"${draft.editorFont ?? "Menlo"}", monospace`, fontSize: draft.editorFontSize ?? defaultEditorFontSize }}>
                       {"const message = \"Hello, Vessel\";\n// 独立设置代码编辑器的字体与字号"}
                     </pre>
                   </div>
@@ -486,7 +486,7 @@ export function SettingsPage() {
                         <SelectTrigger aria-label="浏览器搜索引擎">
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent>
+                        <SelectContent className="settings-select-popup">
                           {[
                             ["bing", "Bing"],
                             ["google", "Google"],
@@ -506,7 +506,7 @@ export function SettingsPage() {
                     <Row title="浏览器默认缩放" description="新标签页打开的网页和搜索结果使用此比例，普通与无痕模式均生效。100% 为原始大小。">
                       <Select value={String(draft.browserDefaultZoom ?? 1)} onValueChange={value => { if (value) update("browserDefaultZoom", Number(value)) }}>
                         <SelectTrigger aria-label="浏览器默认缩放"><SelectValue /></SelectTrigger>
-                        <SelectContent>
+                        <SelectContent className="settings-select-popup">
                           {[0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2].map(value => <SelectItem key={value} value={String(value)}>{Math.round(value * 100)}%</SelectItem>)}
                         </SelectContent>
                       </Select>
@@ -516,6 +516,9 @@ export function SettingsPage() {
                     </Row>
                     <Row title="同域名标签折叠" description="将同域名网页折叠为一组；所有本地文件统一归入“本地资源”。悬停可查看和切换，固定网页与普通网页分别分组。">
                       <Switch aria-label="同域名标签折叠" checked={draft.browserGroupSameDomain !== false} onCheckedChange={value => update("browserGroupSameDomain", value)} />
+                    </Row>
+                    <Row title="同域名书签自动分组" description="自动归拢同一域名的未分组书签，手动归组和移出分组的书签保留原位置。关闭后停止自动归组。">
+                      <Switch aria-label="同域名书签自动分组" checked={draft.browserGroupBookmarksSameDomain === true} onCheckedChange={value => update("browserGroupBookmarksSameDomain", value)} />
                     </Row>
                     <Row
                       title="开启代理"
@@ -742,7 +745,7 @@ export function SettingsPage() {
                         <SelectTrigger aria-label="同步方向">
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent>
+                        <SelectContent className="settings-select-popup">
                           <SelectItem value="bidirectional">双向同步</SelectItem>
                           <SelectItem value="push">仅上传备份</SelectItem>
                           <SelectItem value="pull">仅下载更新</SelectItem>
@@ -760,7 +763,7 @@ export function SettingsPage() {
                         <SelectTrigger aria-label="并发文件数">
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent>
+                        <SelectContent className="settings-select-popup">
                           {[2, 4, 8, 16, 32].map((value) => (
                             <SelectItem
                               key={value}
@@ -783,7 +786,7 @@ export function SettingsPage() {
                         <SelectTrigger aria-label="冲突处理">
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent>
+                        <SelectContent className="settings-select-popup">
                           <SelectItem value="keep-newer">保留较新版本</SelectItem>
                           <SelectItem value="keep-both">保留双方</SelectItem>
                           <SelectItem value="keep-larger">保留较大版本</SelectItem>
@@ -812,7 +815,7 @@ export function SettingsPage() {
                         <SelectTrigger aria-label="批量删除保护">
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent>
+                        <SelectContent className="settings-select-popup">
                           {[10, 20, 50, 100].map((value) => (
                             <SelectItem
                               key={value}
@@ -871,7 +874,7 @@ export function SettingsPage() {
                           <SelectTrigger aria-label="更新频率">
                             <SelectValue />
                           </SelectTrigger>
-                          <SelectContent>
+                          <SelectContent className="settings-select-popup">
                             {[5, 10, 30].map((value) => (
                               <SelectItem
                                 key={value}

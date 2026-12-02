@@ -44,6 +44,14 @@ it('uses the welcome workspace record when the last-editor record is absent', as
   expect(JSON.parse(localStorage.getItem('app_current_workspace')!)).toEqual(workspace)
 })
 
+it.each([['/resources/file', '/resources'], ['/git', '/git']])('reopens %s on authenticated startup when it was the last page', async (previousRoute, restoredPage) => {
+  setup(async key => key === 'navigation:last-route' ? previousRoute : workspace)
+  window.history.replaceState(null, '', '?dataDomain=authenticated#/')
+  await restoreLoginWorkspace()
+  expect(window.location.hash).toBe('#' + restoredPage)
+  expect(JSON.parse(localStorage.getItem('app_current_workspace')!)).toEqual(workspace)
+})
+
 it('keeps welcome when the authenticated account has no workspace record', async () => {
   setup(async () => null)
   await restoreLoginWorkspace()

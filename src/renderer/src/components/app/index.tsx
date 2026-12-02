@@ -12,6 +12,7 @@ import { BrowserKeepAlive } from "@/pages/browser/components/keep-alive"
 import { BrowserSaveNotifications } from "@/pages/browser/components/browser-save-notifications"
 import { setSearchEngine } from "@/pages/browser/url"
 import { OfficeKeepAlive } from "@/pages/office/index"
+import { selectResourceProject } from "@/pages/resources/current-project"
 import { applyAppearance } from "@/pages/settings/appearance"
 import { useRouter } from "@vessel/react-router"
 import { useEffect } from "react"
@@ -113,7 +114,7 @@ function App() {
           const project = { name: entry.name, path: entry.path }
           const projects = (await window.electronAPI.getAppState<Array<typeof project>>("project-library")) || []
           if (!projects.some((item) => item.path === entry.path)) await window.electronAPI.setAppState("project-library", [...projects, project])
-          localStorage.setItem("resource_current_project", JSON.stringify({ ...project, files: [] }))
+          selectResourceProject(project)
           window.dispatchEvent(new Event("vessel:resource-changed"))
           await router.push("/resources")
           await new Promise((resolve) => setTimeout(resolve, 30))

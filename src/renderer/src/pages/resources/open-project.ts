@@ -1,6 +1,7 @@
 import { isOpenedResourceProject, rememberOpenedResourceProject } from "./opened-projects"
 import { projectCache } from "@/components/workspace/components/layout-aside/project-library/components/project-library-shared"
 import { readLibraryMeta, rememberLibraryProject, updateLibraryMeta, type LibraryProject } from "./library-state"
+import { selectResourceProject } from "./current-project"
 
 /** Seed history from existing directory-open records for projects already in the library. */
 export async function refreshRecentResourceProjects() {
@@ -35,6 +36,6 @@ export async function openResourceProject(project: LibraryProject) {
   }
   rememberLibraryProject(project)
   rememberOpenedResourceProject(project)
-  localStorage.setItem("resource_current_project", JSON.stringify({ name: project.name, path: project.path, files: [] }))
+  selectResourceProject(project)
   window.dispatchEvent(new Event("vessel:resource-changed"))
 }

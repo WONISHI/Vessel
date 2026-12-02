@@ -31,7 +31,7 @@ export function StickyTree<T>({ rows, viewport, rowHeight = 32, rowGap = 0, inde
   const height = entries.reduce((bottom, entry) => Math.max(bottom, entry.top + rowHeight), 0)
   return <div ref={anchor} className="pointer-events-none sticky top-0 z-20 h-0" data-tree-sticky-anchor>
     <div role="group" aria-label="置顶目录" className="absolute inset-x-0 top-0 overflow-hidden bg-white dark:bg-[#22272e]" style={{ height, boxShadow: height ? "0 3px 5px #0000000a" : undefined }}>
-      {entries.map(({ index, top }, slot) => rows[index] && <div key={rows[index].id} data-tree-sticky-row={rows[index].id} className="pointer-events-auto absolute inset-x-0 border-b border-stone-200/60 bg-white dark:border-white/10 dark:bg-[#22272e]" style={{ top, height: rowHeight, zIndex: entries.length - slot }}>
+      {entries.map(({ index, top }, slot) => rows[index] && <div key={rows[index].id} data-tree-sticky-row={rows[index].id} className="pointer-events-auto absolute inset-x-0 bg-white dark:bg-[#22272e]" style={{ top, height: rowHeight, zIndex: entries.length - slot }}>
         <VirtualTreeItem row={rows[index]} index={0} rowHeight={rowHeight} rowGap={0} indent={indent} fullRow={fullRow} showGuides={showGuides} guideOffset={guideOffset} selected={rows[index].id === selectedId} renderRow={renderRow} />
       </div>)}
     </div>

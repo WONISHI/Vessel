@@ -81,7 +81,6 @@ export function registerBrowserDevtools(host: WebContents) {
   let previewHideTimer: ReturnType<typeof setTimeout> | undefined
   let appliedKey = ""
   let appliedBounds = ""
-  let appliedVisible: boolean | undefined
   /** Applies appearance only when it really changed: re-injecting CSS / zoom on every layout sync blanks DevTools and collapses console objects. */
   const applyAppearance = async (force = false) => {
     const target = panel?.webContents
@@ -132,7 +131,6 @@ export function registerBrowserDevtools(host: WebContents) {
     cssKey = undefined
     appliedKey = ""
     appliedBounds = ""
-    appliedVisible = undefined
     panel = undefined
     inspected = undefined
     originalThrottling = undefined
@@ -216,6 +214,7 @@ export function registerBrowserDevtools(host: WebContents) {
         originalThrottling = guest.getBackgroundThrottling()
         guest.setBackgroundThrottling(false)
         detachedWindow = new BrowserWindow({ width: 1000, height: 600, ...detachedBounds, title: "网页控制台", show: false, fullscreen: false, fullscreenable: false, skipTaskbar: true, autoHideMenuBar: true, webPreferences: { sandbox: true, nodeIntegration: false, backgroundThrottling: false } })
+        if (process.platform === "darwin") detachedWindow.setWindowButtonVisibility(false)
         detachedWindow.contentView.addChildView(panel)
 
         /** Resizes resize. */
@@ -232,7 +231,7 @@ export function registerBrowserDevtools(host: WebContents) {
           if (!host.isDestroyed()) host.send("browser:devtools-closed")
         })
         resize()
-        const follower = bindBrowserDevtoolsWindow(window, detachedWindow, () => generalSettings().browserDevtoolsFollowWindow === true, () => appliedVisible === false)
+        const follower = bindBrowserDevtoolsWindow(window, detachedWindow, () => generalSettings().browserDevtoolsFollowWindow === true, () => !requestedVisible)
         syncDetachedWindow = follower.sync
         settingsEvents.on("changed", follower.sync)
         stopFollowing = () => {
@@ -287,7 +286,7 @@ export function registerBrowserDevtools(host: WebContents) {
         if (!host.isDestroyed()) {
           if (lastSnapshot) sendPreview(lastSnapshot)
           else {
-            host.send("browser:devtools-preview", { id: guest.id })
+            host.send("browser:devtools-preview", { id: guest.id, occluded: true })
             // A newly docked/previously hidden view needs a live paint before
             // Chromium can produce a usable replacement frame.
             if (transitionToken === undefined) capturedPanel.setVisible(true)
@@ -334,10 +333,9 @@ export function registerBrowserDevtools(host: WebContents) {
         if (!host.isDestroyed()) host.send("browser:devtools-preview", { id: guest.id })
       }
     }
-    if (appliedVisible !== !hidden || (hidden && !previewCapturePending && panel.getVisible())) {
-      appliedVisible = !hidden
-      if (!hidden || !previewCapturePending) panel.setVisible(!hidden)
-    }
+    // A preview or page transition can change the native view outside of layout sync.
+    const waitingForPreview = occluded && previewCapturePending && transitionToken === undefined
+    if (!waitingForPreview && panel.getVisible() !== !hidden) panel.setVisible(!hidden)
     const inspect = options?.inspect
     if (!hidden && inspect?.property && inspect.targetKey && /^[-a-zA-Z0-9_]{1,160}$/.test(inspect.property) && /^__vesselStyleTarget_[a-z0-9]{1,30}$/.test(inspect.targetKey)) {
       void revealBrowserStyle(panel.webContents, inspect.targetKey, inspect.property).catch(console.error)

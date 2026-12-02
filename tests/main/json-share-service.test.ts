@@ -1,5 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
 import { JsonShareService } from '@main/sharing/json-share-service'
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 const services: JsonShareService[] = []
 const create = () => { const service = new JsonShareService(() => ['127.0.0.1']); services.push(service); return service }
 afterEach(() => { for (const service of services.splice(0)) service.dispose() })
@@ -14,7 +17,11 @@ it('serves an escaped read-only snapshot and JSON download only through the secr
   expect(page.headers.get('cache-control')).toBe('no-store')
   expect(page.headers.get('content-security-policy')).toContain("default-src 'none'")
   const html = await page.text()
-  expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+  expect(html).not.toContain('alert(1)')
+  expect(html).toContain('JSON 化')
+  expect(html).toContain('格式化')
+  expect(html).toContain('复制内容')
+  expect(html).toContain(`${new URL(url).pathname}/vs/loader.js`)
   expect(html).not.toContain('<script>')
   expect(await (await fetch(url + '/data.json')).text()).toBe(content)
   expect((await fetch(new URL('/', url))).status).toBe(404)
@@ -27,6 +34,28 @@ it('serves an escaped read-only snapshot and JSON download only through the secr
   service.stop(1)
   expect(await service.status(1)).toBeNull()
   await expect(fetch(url)).rejects.toThrow()
+})
+
+it('serves offline editor assets only behind the share token and prevents path traversal', async () => {
+  const assets = await mkdtemp(join(tmpdir(), 'vessel-json-share-assets-'))
+  try {
+    await mkdir(join(assets, 'vs'))
+    await writeFile(join(assets, 'client.js'), '/* viewer */')
+    await writeFile(join(assets, 'vs', 'loader.js'), '/* monaco */')
+    const service = new JsonShareService(() => ['127.0.0.1'], assets)
+    services.push(service)
+    const { urls: [url] } = await service.start(1, '{}')
+    const client = await fetch(`${url}/client.js`)
+    expect(client.headers.get('content-type')).toBe('text/javascript')
+    expect(await client.text()).toBe('/* viewer */')
+    expect(await (await fetch(`${url}/vs/loader.js`)).text()).toBe('/* monaco */')
+    expect((await fetch(new URL('/vs/loader.js', url))).status).toBe(404)
+    expect((await fetch(`${url}/vs/%2e%2e%2f%2e%2e%2fpackage.json`)).status).toBe(404)
+    expect((await fetch(`${url}/vs/missing.js`)).status).toBe(404)
+    expect((await fetch(`${url}/client.js`, { method: 'POST' })).status).toBe(405)
+    service.stop(1)
+    await expect(fetch(`${url}/vs/loader.js`)).rejects.toThrow()
+  } finally { await rm(assets, { recursive: true, force: true }) }
 })
 
 it('cancels all shares on disposal, creates new URLs after stopping, and handles stop during startup', async () => {

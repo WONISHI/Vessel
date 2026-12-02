@@ -1,4 +1,46 @@
-import type { WebContents } from "electron"
+import type { Session, WebContents } from "electron"
+
+/** Read only the head of a bookmark page. No browser view or page scripts are needed. */
+export async function readBookmarkIconPage(browserSession: Session, address: string): Promise<{ url: string; head: string } | undefined> {
+  if (typeof address !== "string" || address.length > 8192) return
+  try {
+    const url = new URL(address)
+    if (!/^https?:$/.test(url.protocol) || url.username || url.password) return
+    url.hash = ""
+    const response = await browserSession.fetch(url.href, {
+      credentials: "omit",
+      signal: AbortSignal.timeout(5000),
+      headers: { Accept: "text/html, application/xhtml+xml" }
+    })
+    if (!response.ok || !/^(text\/html|application\/xhtml\+xml)\b/i.test(response.headers.get("content-type") ?? "")) {
+      await response.body?.cancel()
+      return
+    }
+    const reader = response.body?.getReader()
+    if (!reader) return
+    try {
+      const decoder = new TextDecoder()
+      const limit = 128 * 1024
+      let size = 0
+      let head = ""
+      while (size < limit) {
+        const { done, value } = await reader.read()
+        if (done) break
+        const bytes = value.subarray(0, limit - size)
+        size += bytes.length
+        head += decoder.decode(bytes, { stream: true })
+        const end = head.search(/<\/(?:head)\s*>|<body\b/i)
+        if (end >= 0) {
+          head = head.slice(0, end)
+          break
+        }
+      }
+      return { url: response.url || url.href, head }
+    } finally {
+      await reader.cancel().catch(() => {})
+    }
+  } catch { return undefined }
+}
 
 /** Resolve icon bytes using the owning guest session; private requests never use normal cookies/cache. */
 export async function readBrowserFaviconData(host: WebContents, target: WebContents, url: string, privateSession: boolean, preferNetwork = false): Promise<string | undefined> {

@@ -7,6 +7,8 @@ export type HistoryEntry = {
   favicon?: string | null
 }
 
+export type BrowserBookmark = { url: string; title: string; favicon?: string }
+
 export type BrowserDevice = {
   title: string
   width: number
@@ -40,10 +42,12 @@ export interface BrowserToolsAPI {
   revealBrowserDownload(id: number): Promise<void>
   onBrowserDownloadsUpdated(callback: () => void): () => void
   onBrowserFileSaved(callback: (file: BrowserSavedFile) => void): () => void
-  syncBrowserBookmarks(items: { url: string; title: string }[]): Promise<void>
-  getBrowserBookmarks(): Promise<{ url: string; title: string }[]>
-  onBrowserBookmarksUpdated(callback: (items: { url: string; title: string }[]) => void): () => void
+  syncBrowserBookmarks(items: BrowserBookmark[], iconsOnly?: boolean): Promise<void>
+  getBrowserBookmarks(): Promise<BrowserBookmark[]>
+  readBookmarkIconPage(url: string): Promise<{ url: string; head: string } | undefined>
+  onBrowserBookmarksUpdated(callback: (items: BrowserBookmark[]) => void): () => void
   listBrowserHistory(): Promise<HistoryEntry[]>
+  recordBrowserFavicon(id: number, page: string, favicon: string): Promise<void>
   deleteBrowserHistory(id: number | null): Promise<void>
   reloadBrowserTab(id: number): Promise<void>
   stopBrowserTab(id: number): Promise<void>

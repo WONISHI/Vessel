@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { ResourceRoute } from '@/pages/resources'
 import { projectCache } from '@/components/workspace/components/layout-aside/project-library/components/project-library-shared'
+import { openResourceProject } from '@/pages/resources/open-project'
+import { restoreSelectedResourceProject } from '@/pages/resources/current-project'
 
 vi.mock('@/components/layout/activity-bar/index', () => ({ default: () => null }))
 vi.mock('@/components/layout/index', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }))
@@ -23,6 +25,50 @@ it('restores projects from the authenticated domain when renderer selection cach
   await act(async () => { finish([project]); await pending })
   expect(await screen.findByText('Vessel 项目工作台')).toBeTruthy()
   expect(JSON.parse(localStorage.getItem('resource_current_project')!)).toMatchObject(project)
+})
+
+it('restores the selected existing project from device storage after a renderer restart', async () => {
+  const next = { name: 'Devly', path: '/projects/Devly' }
+  const state = new Map<string, unknown>()
+  const getAppState = vi.fn().mockResolvedValue([project, next])
+  vi.stubGlobal('electronAPI', {
+    getAppState,
+    localState: {
+      get: async (key: string) => state.get(key) ?? null,
+      set: async (key: string, value: unknown) => { state.set(key, value) }
+    }
+  })
+  projectCache.projects = [project, next]
+  await openResourceProject(next)
+  await openResourceProject(project)
+  await openResourceProject(next)
+  expect(state.get('resource-current-project')).toEqual(next)
+  localStorage.clear()
+  sessionStorage.clear()
+  getAppState.mockClear()
+  show()
+  expect(await screen.findByText('Devly 项目工作台')).toBeTruthy()
+  expect(JSON.parse(localStorage.getItem('resource_current_project')!)).toEqual({ ...next, files: [] })
+  expect(getAppState).not.toHaveBeenCalled()
+})
+
+it('keeps an explicit selection made during a slow device-state restore', async () => {
+  let finish!: (value: unknown) => void
+  const pending = new Promise(resolve => { finish = resolve })
+  vi.stubGlobal('electronAPI', { localState: { get: vi.fn(() => pending), set: vi.fn().mockResolvedValue(undefined) } })
+  projectCache.projects = [project]
+  const restoring = restoreSelectedResourceProject()
+  await openResourceProject(project)
+  finish({ name: 'Previous', path: '/previous' })
+  expect(await restoring).toMatchObject(project)
+  expect(JSON.parse(localStorage.getItem('resource_current_project')!)).toMatchObject(project)
+})
+
+it('uses the previous resources record when upgrading a profile without a device selection', async () => {
+  const previous = { name: 'Previous', path: '/previous' }
+  vi.stubGlobal('electronAPI', { getAppState: vi.fn(async (key: string) => key === 'resources-last' ? previous : [project, previous]) })
+  show()
+  expect(await screen.findByText('Previous 项目工作台')).toBeTruthy()
 })
 
 it('shows the library empty state and opens a newly added project instead of the workspace welcome page', async () => {

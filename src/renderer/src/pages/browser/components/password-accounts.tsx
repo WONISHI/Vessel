@@ -1,7 +1,7 @@
 import { useId, useState } from "react"
-import { ChevronRight, Copy, Eye, GitBranch, Globe, KeyRound, Search, Trash2 } from "lucide-react"
+import { ChevronRight, GitBranch, Globe, KeyRound, Search, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { copyVaultPassword } from './copy-vault-password'
+import { VaultPasswordCopyButton } from "./vault-password-copy-button"
 import { Input } from "@/components/ui/input"
 
 type Entry = { id: string; origin: string; username: string; updated: number; kind?: "git"; gitPath?: string }
@@ -12,9 +12,9 @@ export function SiteLogo({ origin, compact = false }: { origin: string; compact?
   </span>
 }
 const greenHover = "hover:!bg-green-600 hover:!text-white [&:hover_svg]:!text-white"
-export function PasswordAccounts({ items, revealed, busy, onReveal, onDelete, onSettings, requiresUnlock, onCopied }: {
+export function PasswordAccounts({ items, revealed, busy, onReveal, onDelete, onSettings, requiresUnlock, onHide }: {
   items: Entry[]; revealed: { id: string; password: string } | null; busy: boolean;
-  onCopied?: (id: string) => void; onReveal: (id: string) => void; onDelete: (id: string) => void; onSettings: () => void; requiresUnlock: boolean
+  onHide: (id: string) => void; onReveal: (id: string) => void; onDelete: (id: string) => void; onSettings: () => void; requiresUnlock: boolean
 }) {
   const [query, setQuery] = useState("")
   const [expanded, setExpanded] = useState<Map<string, boolean>>(() => new Map())
@@ -61,7 +61,11 @@ export function PasswordAccounts({ items, revealed, busy, onReveal, onDelete, on
                 {multipleOrigins && <p className="mt-0.5 truncate text-[10px] text-muted-foreground" title={item.origin}>{item.origin}</p>}
                 {item.kind === "git" && item.gitPath && <p className="mt-1 truncate text-[10px] text-muted-foreground" title={item.gitPath}>{item.gitPath}</p>}
                 </div>
-                <div className="flex shrink-0 items-center gap-1"><span aria-label="已保存密码" className="max-w-24 break-all font-mono text-[11px] select-text">{shown ? revealed.password : "••••••••"}</span><Button type="button" variant="ghost" size="icon" className={`size-6 shrink-0 ${greenHover}`} disabled={busy} aria-label={shown ? "复制密码" : "查看密码"} data-title={shown ? "复制密码" : "查看密码"} onClick={(event) => { if (shown) void copyVaultPassword(item.id, event.currentTarget, () => onCopied?.(item.id)); else onReveal(item.id) }}>{shown ? <Copy className="size-3.5" /> : <Eye className="size-3.5" />}</Button><Button type="button" variant="ghost" size="icon" className="size-6 shrink-0 text-red-600 hover:!bg-red-600 hover:!text-white [&:hover_svg]:!text-white" disabled={busy} aria-label="删除账号" data-title="删除账号" onClick={() => onDelete(item.id)}><Trash2 className="size-3.5" /></Button></div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <span aria-label="已保存密码" className="max-w-24 break-all font-mono text-[11px] select-text">{shown ? revealed.password : "••••••••"}</span>
+                  <VaultPasswordCopyButton id={item.id} shown={shown} busy={busy} onHide={() => onHide(item.id)} onReveal={() => onReveal(item.id)} />
+                  <Button type="button" variant="ghost" size="icon" className="size-6 shrink-0 text-red-600 hover:!bg-red-600 hover:!text-white [&:hover_svg]:!text-white" disabled={busy} aria-label="删除账号" data-title="删除账号" onClick={() => onDelete(item.id)}><Trash2 className="size-3.5" /></Button>
+                </div>
               </div>
             })}
           </div>}

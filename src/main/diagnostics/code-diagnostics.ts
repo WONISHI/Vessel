@@ -1,7 +1,9 @@
-import type { CodeDiagnostic } from '@vessel/type'
+import type { CodeDiagnostic, ProjectDiagnosticsRequest, ProjectDiagnosticsResult, ProjectLanguageRequest, ProjectLanguageResult } from '@vessel/type'
 import { isAbsolute, join } from 'node:path'
 import { Worker } from 'node:worker_threads'
-type Job = { id: number; path: string; content: string; resolve: (value: CodeDiagnostic[]) => void; reject: (error: Error) => void }
+type JobPayload = { path: string; content: string } | { kind: 'project'; request: ProjectDiagnosticsRequest } | { kind: 'language'; language: ProjectLanguageRequest }
+type Job = { id: number; key: string; payload: JobPayload; bytes: number; complete: (results: WorkerResults) => void; reject: (error: Error) => void }
+type WorkerResults = { diagnostics?: CodeDiagnostic[]; project?: ProjectDiagnosticsResult; language?: ProjectLanguageResult }
 let worker: Worker | undefined
 let sequence = 0
 let active: Job | undefined
@@ -12,7 +14,7 @@ let lastMemory: { heapUsed: number; sampledAt: number } | undefined
 const IDLE_MS = 60_000
 
 export function getCodeDiagnosticsState() {
-  return { running: !!worker, pending: active ? 1 : 0, queued: queue.size, queuedBytes: [...queue.values()].reduce((size, item) => size + item.content.length * 2, 0), idleReleaseAt, ...lastMemory }
+  return { running: !!worker, pending: active ? 1 : 0, queued: queue.size, queuedBytes: [...queue.values()].reduce((size, item) => size + item.bytes, 0), idleReleaseAt, ...lastMemory }
 }
 
 /** Drop the worker's TypeScript heap after inactivity; newer requests recreate it lazily. */
@@ -40,11 +42,11 @@ function pump() {
   if (!worker) {
     const instance = new Worker(join(__dirname, 'code-diagnostics-worker.js'))
     worker = instance
-    instance.on('message', ({ id, diagnostics, error, memory }) => {
+    instance.on('message', ({ id, error, memory, ...results }) => {
       if (worker !== instance || !active || active.id !== id) return
       const job = active; active = undefined
       if (memory && Number.isFinite(memory.heapUsed)) lastMemory = { heapUsed: memory.heapUsed, sampledAt: Date.now() }
-      if (error) job.reject(new Error(error)); else job.resolve(diagnostics)
+      if (error) job.reject(new Error(error)); else job.complete(results)
       pump()
     })
     instance.on('error', () => { if (worker === instance) disposeCodeDiagnostics() })
@@ -52,21 +54,81 @@ function pump() {
     instance.unref()
   }
   active = queue.values().next().value!
-  queue.delete(active.path)
-  try { worker.postMessage({ id: active.id, path: active.path, content: active.content }) } catch { disposeCodeDiagnostics() }
+  queue.delete(active.key)
+  try { worker.postMessage({ id: active.id, ...active.payload }) } catch { disposeCodeDiagnostics() }
 }
 
-/** Coalesce pending versions per file instead of posting every full source into the worker queue. */
-export function getCodeDiagnostics(path: unknown, content: unknown): Promise<CodeDiagnostic[]> {
-  if (typeof path !== 'string' || !isAbsolute(path) || !/\.[cm]?[jt]sx?$/i.test(path) || typeof content !== 'string' || content.length > 5_000_000) return Promise.reject(new Error('代码检查的文件或内容无效'))
+function enqueue<T>(key: string, payload: JobPayload, bytes: number, result: (message: WorkerResults) => T | undefined): Promise<T> {
   return new Promise((resolve, reject) => {
-    queue.get(path)?.reject(new Error('代码检查已被较新的内容替代'))
-    queue.delete(path)
-    queue.set(path, { id: ++sequence, path, content, resolve, reject })
+    queue.get(key)?.reject(new Error('代码检查已被较新的内容替代'))
+    queue.delete(key)
+    queue.set(key, { id: ++sequence, key, payload, bytes, reject, complete(message) {
+      const value = result(message)
+      if (value === undefined) reject(new Error('代码检查未返回结果'))
+      else resolve(value)
+    } })
     while (queue.size > 8 || getCodeDiagnosticsState().queuedBytes > 16 * 1024 ** 2) {
       const old = queue.values().next().value!
-      queue.delete(old.path); old.reject(new Error('代码检查队列繁忙，请重试'))
+      queue.delete(old.key); old.reject(new Error('代码检查队列繁忙，请重试'))
     }
     try { pump() } catch { disposeCodeDiagnostics() }
   })
+}
+
+const absolutePath = (path: unknown): path is string => typeof path === 'string' && isAbsolute(path) && !path.includes('\0')
+const sourcePath = (path: unknown): path is string => absolutePath(path) && /\.(?:vue|[cm]?tsx?)$/i.test(path)
+const sourceText = (content: unknown): content is string => typeof content === 'string' && content.length <= 5_000_000
+
+/** Coalesce pending versions per file instead of posting every full source into the worker queue. */
+export function getCodeDiagnostics(path: unknown, content: unknown): Promise<CodeDiagnostic[]> {
+  if (!absolutePath(path) || !/\.[cm]?[jt]sx?$/i.test(path) || !sourceText(content)) return Promise.reject(new Error('代码检查的文件或内容无效'))
+  return enqueue(path, { path, content }, content.length * 2, message => message.diagnostics)
+}
+
+function projectRequest(value: unknown) {
+  const request = value as ProjectDiagnosticsRequest | undefined
+  if (!request || !absolutePath(request.root) || (request.path !== undefined && !sourcePath(request.path)) ||
+      !Array.isArray(request.documents) || request.documents.length > 100 ||
+      request.documents.some(document => !document || !sourcePath(document.path) || !sourceText(document.content))) {
+    throw new Error('项目检查的范围或文档无效')
+  }
+  const bytes = request.documents.reduce((size, document) => size + document.content.length * 2, 0)
+  if (bytes > 16 * 1024 ** 2) throw new Error('项目检查中的未保存内容过多')
+  const payload = { root: request.root, path: request.path, documents: request.documents.map(({ path, content }) => ({ path, content })) }
+  return { payload, bytes }
+}
+
+export async function getProjectDiagnostics(value: unknown): Promise<ProjectDiagnosticsResult> {
+  const { payload, bytes } = projectRequest(value)
+  return enqueue(`project:${payload.root}\0${payload.path ?? ''}`, { kind: 'project', request: payload }, bytes, message => message.project)
+}
+
+const nonnegativeInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
+export async function getProjectLanguage(value: unknown): Promise<ProjectLanguageResult> {
+  const { payload, bytes } = projectRequest(value)
+  if (!payload.path) throw new Error('请选择项目代码文件')
+  const request = value as ProjectLanguageRequest
+  const common = { ...payload, path: payload.path }
+  let language: ProjectLanguageRequest
+  switch (request.kind) {
+    case 'definition': case 'hover': case 'signature': case 'prepareRename':
+      if (!nonnegativeInteger(request.offset)) throw new Error('代码位置无效')
+      language = { ...common, kind: request.kind, offset: request.offset }
+      break
+    case 'references': case 'rename':
+      if (!nonnegativeInteger(request.offset)) throw new Error('代码位置无效')
+      if (request.kind === 'references') language = { ...common, kind: request.kind, offset: request.offset, includeDeclaration: request.includeDeclaration === true }
+      else {
+        if (typeof request.name !== 'string' || !request.name.length || request.name.length > 512) throw new Error('符号名称无效')
+        language = { ...common, kind: request.kind, offset: request.offset, name: request.name }
+      }
+      break
+    case 'fixes':
+      if (!Array.isArray(request.diagnostics) || request.diagnostics.length > 32 || request.diagnostics.some(item => !item || !nonnegativeInteger(item.start) || !nonnegativeInteger(item.length) || !nonnegativeInteger(item.code))) throw new Error('诊断位置无效')
+      language = { ...common, kind: request.kind, diagnostics: request.diagnostics.map(({ start, length, code }) => ({ start, length, code })), tabSize: nonnegativeInteger(request.tabSize) ? Math.max(1, Math.min(16, request.tabSize)) : 2, insertSpaces: request.insertSpaces !== false }
+      break
+    default: throw new Error('未知的项目语言请求')
+  }
+  return enqueue(`language:${payload.root}\0${payload.path}\0${language.kind}`, { kind: 'language', language }, bytes, message => message.language)
 }

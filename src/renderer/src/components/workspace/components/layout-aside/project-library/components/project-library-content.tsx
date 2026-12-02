@@ -7,6 +7,7 @@ import { Project, projectCache } from "@/components/workspace/components/layout-
 import { useWorkspace } from "@/components/workspace/hooks/useWorkspace"
 import { GitDecorationScope } from "@/features/file-icons/state"
 import { readLibraryMeta, rememberLibraryProject, updateLibraryMeta } from "@/pages/resources/library-state"
+import { clearSelectedResourceProject, selectResourceProject } from "@/pages/resources/current-project"
 import { Ellipsis, ExternalLink, FolderOpen, HardDrive, HardDriveUpload, Plus, RefreshCw, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useProjectSwitchConfirmation } from "@/pages/resources/use-project-switch-confirmation"
@@ -56,7 +57,7 @@ export function ProjectLibraryContent({ pinned, onPin, onSelect }: { pinned: boo
   /** Performs the activate operation. */
   const activate = (project: Project) => {
     rememberLibraryProject(project)
-    localStorage.setItem("resource_current_project", JSON.stringify({ ...project, files: [] }))
+    selectResourceProject(project)
     window.dispatchEvent(new Event("vessel:resource-changed"))
     onSelect(project)
   }
@@ -87,6 +88,7 @@ export function ProjectLibraryContent({ pinned, onPin, onSelect }: { pinned: boo
     setProjects(rest)
     // Closing the open project moves to its neighbour instead of leaving a stale tab behind.
     if (project.path === workspace.path && rest.length) activate(rest[Math.min(projects.findIndex((item) => item.path === project.path), rest.length - 1)])
+    else clearSelectedResourceProject(project.path)
     const meta = readLibraryMeta()
     const pins = (meta.pins || []).filter((item) => item.path !== project.path)
     updateLibraryMeta({ pins, lastPinned: meta.lastPinned?.path === project.path ? pins.at(-1) : meta.lastPinned })

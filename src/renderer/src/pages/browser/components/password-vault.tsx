@@ -134,6 +134,7 @@ export function PasswordVault({ guestId, url }: { guestId?: () => number | undef
   try { origin = new URL(url || "").origin } catch { /* No active page. */ }
   const siteAccounts = items.filter((item) => item.kind !== "git" && item.origin === origin)
   const selectedSiteAccount = siteAccounts.find((item) => item.id === siteSelectedId)
+  const hidePassword = (id: string) => setRevealed(current => current?.id === id ? null : current)
   const changeSiteOpen = (next: boolean) => {
     if (busy) return
     revealRevision.current++; setRevealed(null); setSiteSelectedId(null); setUnlockRequested(false); setPreviewId(null); setError("")
@@ -163,7 +164,7 @@ export function PasswordVault({ guestId, url }: { guestId?: () => number | undef
     <SitePasswordPopover accounts={siteAccounts} open={siteOpen} onOpenChange={changeSiteOpen} selected={selectedSiteAccount}
       password={selectedSiteAccount && revealed?.id === siteSelectedId ? revealed.password : undefined} busy={busy} error={error} unlockForm={siteOpen ? unlockForm : null}
       onSelect={(id) => { void reveal(id).then((success) => { if (success) setSiteSelectedId(id) }) }}
-      onCopied={(id) => setRevealed(current => current?.id === id ? null : current)}
+      onHide={hidePassword}
       onBack={() => { revealRevision.current++; setRevealed(null); setSiteSelectedId(null) }}
       onTogglePassword={() => { if (siteSelectedId) void reveal(siteSelectedId) }} onManage={openManager} />
     <ConfirmDialog activityBarAccessible statusBarAccessible open={!!deleteId} onOpenChange={(next) => { if (!next) setDeleteId(null) }} title="删除已保存账号" description="删除后无法恢复，是否继续？" confirmText="删除" busy={busy} onConfirm={() => { if (deleteId) void run("delete", { id: deleteId }).then(() => setDeleteId(null)) }} />
@@ -180,7 +181,7 @@ export function PasswordVault({ guestId, url }: { guestId?: () => number | undef
           <div className={manage ? "space-y-2 pr-1 text-xs" : "space-y-3 text-xs"}>
             {manage ? <>
               {state.source === "remote" && <div className="space-y-2 pb-2 text-xs"><p className="text-muted-foreground">本机账号不会自动上传；忘记原登录密码且没有恢复方式时，重置密码无法解开原保险库。</p><Button variant="outline" size="sm" disabled={busy} onClick={() => setImportLocalOpen(true)}>导入本机账号</Button></div>}
-              <PasswordAccounts items={items} revealed={revealed} busy={busy} requiresUnlock={requiresUnlock} onReveal={(id) => void reveal(id)} onCopied={(id) => setRevealed(current => current?.id === id ? null : current)} onDelete={setDeleteId} onSettings={() => setManage(false)} />
+              <PasswordAccounts items={items} revealed={revealed} busy={busy} requiresUnlock={requiresUnlock} onReveal={(id) => void reveal(id)} onHide={hidePassword} onDelete={setDeleteId} onSettings={() => setManage(false)} />
               {unlockForm}
             </> : <>
             {candidate && !state.unlocked && <div className="rounded border p-3 text-sm">

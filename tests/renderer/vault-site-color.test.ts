@@ -24,8 +24,12 @@ it("uses green initially, updates an open suggestion popup and rejects invalid C
   const color = mock.handlers.get("vessel:site-color")!
   color({}, "#4792f1")
   expect(host.style.getPropertyValue("--vessel-site-color")).toBe("#4792f1")
+  expect(host.style.getPropertyValue("--vessel-site-foreground")).toBe("#fff")
+  color({}, "#ffffff")
+  expect(host.style.getPropertyValue("--vessel-site-color")).toBe("#ffffff")
+  expect(host.style.getPropertyValue("--vessel-site-foreground")).toBe("#fff")
   color({}, "red;display:none")
-  expect(host.style.getPropertyValue("--vessel-site-color")).toBe("#4792f1")
+  expect(host.style.getPropertyValue("--vessel-site-color")).toBe("#ffffff")
   document.body.innerHTML = ""
   host.remove()
 })

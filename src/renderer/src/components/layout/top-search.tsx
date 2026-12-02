@@ -26,6 +26,7 @@ import { TransitButton } from "@/components/transit/button"
 import { StatusClock } from "@/components/ui/status-clock"
 import { useStatusBarVisible } from "@/features/status-bar/visibility"
 import { LayoutVisibilityControls } from "./layout-visibility-controls"
+import { useBrowserChrome } from "@/pages/browser/use-browser-chrome"
 
 /** Shared quick-open entry remains part of the page in native full screen. */
 export function TopSearch() {
@@ -95,8 +96,10 @@ export function TopSearch() {
     return () => window.removeEventListener("resize", close)
   }, [])
   const gitStatusView = useGitStatusView()
-  const searchable = !overlayKind && (/^\/(editor|resources|browser)(\/|$)/.test(pathname) || (/^\/git(\/|$)/.test(pathname) && gitStatusView))
-  const browser = pathname.startsWith("/browser")
+  const browser = /^\/browser(\/|$)/.test(pathname)
+  const { toolbarCollapsed, browserFullscreen } = useBrowserChrome(browser)
+  const searchable = !overlayKind && (browser || /^\/(editor|resources)(\/|$)/.test(pathname) || (/^\/git(\/|$)/.test(pathname) && gitStatusView))
+  const searchBarVisible = searchable && !(browser && (toolbarCollapsed || browserFullscreen))
   if (open && !searchable) setOpen(false)
   const git = /^\/git(\/|$)/.test(pathname)
   const scope: "resources" | "workspace" = pathname.startsWith("/resources") ? "resources" : "workspace"
@@ -135,7 +138,7 @@ export function TopSearch() {
       return
     }
     const bounds = anchor.current?.getBoundingClientRect()
-    if (bounds) setPopupStyle({ left: bounds.left, top: bounds.top, width: bounds.width, maxWidth: "calc(100vw - 16px)", transform: "none" })
+    setPopupStyle(bounds ? { left: bounds.left, top: bounds.top, width: bounds.width, maxWidth: "calc(100vw - 16px)", transform: "none" } : undefined)
     setPickerSession(value => value + 1)
     setSelected(0)
     setQuery("")
@@ -163,7 +166,7 @@ export function TopSearch() {
   return <>
     <header data-git-search={git ? "true" : undefined} data-page-tools={showPageTools ? "true" : undefined} data-activity-menu={activityCollapsed ? "true" : undefined} data-feature-view={layoutScope ? "true" : undefined} data-workspace={workspacePage ? "true" : undefined} data-titlebar-clock={!statusVisible ? "true" : undefined} style={{ WebkitAppRegion: "drag" } as CSSProperties} className="vessel-main-titlebar fixed inset-x-0 top-0 z-40 flex h-9 shrink-0 items-center justify-center gap-2 border-b bg-white px-3 text-xs text-stone-500 dark:bg-[#22272e]">
       <span style={{ left: 100, transform: `translateX(${fullscreen ? -86 : 0}px)` }} className="vessel-titlebar-identity pointer-events-none absolute flex max-w-[180px] items-center gap-2 truncate font-semibold"><PageIcon aria-label={privateBrowser ? "无痕浏览图标" : undefined} style={privateBrowser ? { color: "#4792F1" } : undefined} className={`size-4 shrink-0 ${privateBrowser ? "" : apiPage ? "text-amber-500" : "text-emerald-600"}`} />{page.label}</span>
-      {searchable && <div style={{ WebkitAppRegion: "no-drag" } as CSSProperties} className="vessel-titlebar-search flex min-w-0 items-center gap-2">
+      {searchBarVisible && <div style={{ WebkitAppRegion: "no-drag" } as CSSProperties} className="vessel-titlebar-search flex min-w-0 items-center gap-2">
       <button type="button" aria-label={git ? "上一个变更文件" : "上一个标签页"} data-title={git ? "上一个变更文件" : "上一个标签页"} disabled={browser && activeBrowserIndex <= 0} className="rounded p-1 hover:bg-stone-200 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-white/10" onClick={() => switchTab(-1)}><ArrowLeft className="size-3.5" /></button>
       <button type="button" aria-label={git ? "下一个变更文件" : "下一个标签页"} data-title={git ? "下一个变更文件" : "下一个标签页"} disabled={browser && (activeBrowserIndex < 0 || activeBrowserIndex >= tabs.length - 1)} className="rounded p-1 hover:bg-stone-200 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-white/10" onClick={() => switchTab(1)}><ArrowRight className="size-3.5" /></button>
       <button ref={anchor} type="button" aria-label={browser ? "搜索浏览器标签" : git ? "搜索 Git 变更文件" : "搜索文件和已打开标签"} onClick={show} className="flex h-6 min-w-0 flex-1 items-center justify-center gap-2 rounded-md border bg-white px-3 dark:bg-white/5">

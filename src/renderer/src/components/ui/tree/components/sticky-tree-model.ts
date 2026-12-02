@@ -18,7 +18,7 @@ export interface StickyTreeEntry { index: number; top: number }
 export function stickyTreeEntries<T>(rows: readonly VirtualTreeRow<T>[], model: ReturnType<typeof stickyTreeModel>, scrollTop: number, viewportHeight: number, rowHeight: number, rowGap = 0): StickyTreeEntry[] {
   if (scrollTop <= 0 || !rows.length || viewportHeight <= 0) return []
   const stride = rowHeight + Math.max(0, rowGap)
-  const limit = Math.min(7, Math.floor(viewportHeight * .4 / stride))
+  const limit = Math.floor(viewportHeight * .4 / stride)
   const entries: StickyTreeEntry[] = []
   let previous = -1
   for (let slot = 0; slot < limit; slot++) {

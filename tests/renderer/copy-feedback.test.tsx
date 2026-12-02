@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { copy } from '@/pages/debug/components/utility-tools-shared'
-import { copyVaultPassword } from '@/pages/browser/components/copy-vault-password'
+import { VaultPasswordCopyButton } from '@/pages/browser/components/vault-password-copy-button'
 import { clearCopyFeedback } from '@/lib/copy-feedback'
 import { toast } from 'sonner'
 
@@ -33,20 +33,16 @@ it('only animates after clipboard success, preserves labels and clears on unmoun
   expect(button.getAttribute('data-title')).toBe('复制 IP')
 })
 
-it('keeps the password visible on failure and hides it only after main confirms copying', async () => {
-  const onCopied = vi.fn()
-  const request = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValueOnce(undefined)
+it('masks the password on a failed copy attempt and only shows error feedback', async () => {
+  const onHide = vi.fn()
+  const request = vi.fn().mockRejectedValue(new Error('denied'))
   window.electronAPI = { vaultRequest: request } as any
-  const button = document.createElement('button')
-  document.body.append(button)
-  await act(async () => { expect(await copyVaultPassword('entry', button, onCopied)).toBe(false) })
-  expect(onCopied).not.toHaveBeenCalled()
+  render(<VaultPasswordCopyButton id="entry" shown busy={false} onHide={onHide} />)
+  const button = screen.getByRole('button', { name: '复制密码' })
+  await act(async () => { fireEvent.click(button) })
+  expect(onHide).toHaveBeenCalledOnce()
   expect(button.dataset.copyFeedback).toBeUndefined()
   expect(toast.error).toHaveBeenCalledWith('复制密码失败')
-  await act(async () => { expect(await copyVaultPassword('entry', button, onCopied)).toBe(true) })
-  expect(onCopied).toHaveBeenCalledOnce()
-  expect(button.dataset.copyFeedback).toBe('true')
-  button.remove()
 })
 
 it('reports clipboard failure without success feedback', async () => {

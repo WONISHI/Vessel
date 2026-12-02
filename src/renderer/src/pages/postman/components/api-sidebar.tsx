@@ -3,6 +3,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { toast } from "@/components/ui/sonner"
 import { RadioGroup } from "@/components/ui/radio-group"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { NameDialog } from "@/pages/postman/components/api-dialog"
 import { ApiRadio } from "@/pages/postman/components/api-controls"
 import { METHOD_COLOR } from "@/pages/postman/lib/model"
@@ -323,7 +324,11 @@ export function ApiSidebar(props: ApiSidebarProps) {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5 text-xs" role={tab === "collections" ? "tree" : undefined} aria-label={tab === "collections" ? "集合" : undefined}>
+      <ScrollArea
+        className="min-h-0 flex-1 text-xs [&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]>div]:p-1.5"
+        role={tab === "collections" ? "tree" : undefined}
+        aria-label={tab === "collections" ? "集合" : undefined}
+      >
         {tab === "collections" && (loading ? <LoadingList label="正在加载集合…" /> : <>
           {collections.length === 0 && orphanRequests.length === 0 && (
             <div className="flex flex-col items-center gap-2 px-4 py-10 text-center text-stone-400">
@@ -419,7 +424,7 @@ export function ApiSidebar(props: ApiSidebarProps) {
             <p className="px-2 pt-2 text-[11px] leading-relaxed text-stone-400">在 URL、参数、请求头和 Body 中使用 {"{{变量名}}"} 引用当前环境的变量；脚本中可用 pm.environment.set 写入。</p>
           </div>
         )}
-      </div>
+      </ScrollArea>
 
       {nameRequest && <NameDialog title={nameRequest.title} label={nameRequest.label} initial={nameRequest.initial} icon={nameRequest.icon} confirmText={nameRequest.confirmText} onClose={() => setNameRequest(null)} onSubmit={nameRequest.submit} />}
       <ConfirmDialog

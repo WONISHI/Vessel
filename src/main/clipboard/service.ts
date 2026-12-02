@@ -46,7 +46,7 @@ export function startClipboardHistory(options: Options = {}) {
   }
 
   const stopDomain = onDataDomainChanged(() => { panel?.destroy(); notify() })
-  const capture = (nativeFiles?: string[]) => {
+  const capture = (nativeFiles?: string[], pasteboardChanged = false) => {
     if (disposed || paused || dataDomainUnavailable()) return
     try {
       const formats = clipboard.availableFormats()
@@ -58,7 +58,7 @@ export function startClipboardHistory(options: Options = {}) {
         if (readingFiles) return
         readingFiles = true
         const finish = (paths: string[]) => {
-          if (!disposed && clipboard.availableFormats().includes(fileFormat) && clipboard.readBuffer(fileFormat).equals(fileData)) capture(paths)
+          if (!disposed && clipboard.availableFormats().includes(fileFormat) && clipboard.readBuffer(fileFormat).equals(fileData)) capture(paths, pasteboardChanged)
         }
         // Electron 39 exposes only the first file URL. Re-read the native list on
         // opening/resuming, without blocking the main event loop or using stale data.
@@ -96,7 +96,9 @@ export function startClipboardHistory(options: Options = {}) {
       if (value.image) hash.update(value.image)
       if (value.fileData) hash.update(value.fileData)
       const next = hash.digest("hex")
-      if (signature === next) return
+      // A native change event can be a fresh copy of the same content. Let
+      // history refresh its timestamp while keeping passive reads deduplicated.
+      if (!pasteboardChanged && signature === next) return
       signature = next
       if (isRemoteDataActive()) {
         void runDataOperation(["clipboard-history.sqlite"], () => history.add(value)).then(id => { if (id) notify() }).catch(error => { signature = ""; console.warn(String(error)) })
@@ -256,7 +258,7 @@ export function startClipboardHistory(options: Options = {}) {
         if (pending.length > 1_000_000) { pending = ""; return }
         const lines = pending.split("\n")
         pending = lines.pop() || ""
-        for (const line of lines) { try { const value = JSON.parse(line); capture(Array.isArray(value.files) ? value.files : undefined) } catch { /* Incomplete notification. */ } }
+        for (const line of lines) { try { const value = JSON.parse(line); capture(Array.isArray(value.files) ? value.files : undefined, true) } catch { /* Incomplete notification. */ } }
       })
       watcher.on("error", (error) => { if (!disposed) console.warn("剪贴板原生监听未启动", error.message); fallback() })
       watcher.on("exit", (code, signal) => { if (!disposed) console.warn("剪贴板原生监听退出", code, signal); fallback() })

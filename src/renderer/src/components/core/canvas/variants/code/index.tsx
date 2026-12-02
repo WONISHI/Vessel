@@ -1,14 +1,16 @@
-import { retainCodeModel } from "@/components/core/canvas/session/code-model"
+import { isProjectModelEdit, retainCodeModel } from "@/components/core/canvas/session/code-model"
 import { documentSession, readDocument, writeDocument } from "@/components/core/canvas/session/document-session"
 import { useMonacoTheme } from "@/features/editor-appearance/use-monaco-theme"
 import { useEditorAppearance } from "@/features/editor-appearance/state"
 import { registerMonacoTheme } from "@/components/core/canvas/variants/code/theme"
-import { registerCodeNavigation, revealCodeDefinition } from "@/components/core/canvas/variants/code/navigation"
+import { registerCodeNavigation } from "@/components/core/canvas/variants/code/navigation"
+import { RenameSymbolDialog } from "@/components/core/canvas/variants/code/rename-symbol-dialog"
+import type { RenameSymbol } from "@/components/core/canvas/variants/code/project-language-providers"
 import { parseLinePosition } from "@/components/core/canvas/variants/code/go-to-line"
 import "@/components/core/canvas/variants/code/index.css"
 import { codeLanguage, ensureCodeModelLanguage } from "@/components/core/canvas/variants/code/language"
 import { monaco } from "@/components/core/canvas/variants/code/monaco"
-import { codeEditors } from "@/components/core/canvas/variants/code/search-bridge"
+import { codeEditors, revealPendingCodeLocation } from "@/components/core/canvas/variants/code/search-bridge"
 import { countDocument } from "@/components/core/canvas/variants/markdown/count-document"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { EditorLoading } from "@/components/ui/editor-loading"
@@ -16,7 +18,10 @@ import { Kbd } from "@/components/ui/kbd"
 import { StatusSlot } from "@/components/workspace/components/layout-main/status-slot"
 import { useExternalContent } from "@/components/workspace/hooks/file-changes"
 import { WorkspaceContext } from "@/components/workspace/types/workspace"
+import { useProjectDiagnosticFile, useProjectDiagnostics } from "@/features/project-diagnostics/context"
+import { isProjectSource } from "@/features/project-diagnostics/store"
 import Editor from "@monaco-editor/react"
+import type { CodeDiagnostic } from "@vessel/type"
 import { matchesShortcut } from "@vessel/utils"
 import { Hash } from "lucide-react"
 import { Fragment, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
@@ -24,6 +29,15 @@ import { Fragment, useContext, useDeferredValue, useEffect, useMemo, useRef, use
 interface BreadcrumbSegment {
   name: string
   path: string
+}
+
+function setTypeScriptMarkers(model: monaco.editor.ITextModel, diagnostics: CodeDiagnostic[]) {
+  monaco.editor.setModelMarkers(model, "vessel-project", diagnostics.map(diagnostic => ({
+    ...diagnostic,
+    code: String(diagnostic.code),
+    source: "TypeScript",
+    severity: diagnostic.severity === "error" ? monaco.MarkerSeverity.Error : diagnostic.severity === "warning" ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Info
+  })))
 }
 
 /** Returns breadcrumb segments. */
@@ -79,6 +93,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
   const [error, setError] = useState("")
   const [status, setStatus] = useState("")
   const [saveError, setSaveError] = useState(false)
+  const [renameSymbol, setRenameSymbol] = useState<RenameSymbol>()
   const releaseModel = useRef<(() => void) | null>(null)
   const navigationSubscription = useRef<{ dispose(): void } | null>(null)
   const focusSubscription = useRef<{ dispose(): void } | null>(null)
@@ -114,8 +129,9 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
   }
   useEffect(reveal, [revealPosition?.lineNumber, revealPosition?.column, highlightKeyword, content])
   const [lineInput, setLineInput] = useState("1")
-  const totalLines = content?.split("\n").length ?? 1
-  const position = parseLinePosition(lineInput, totalLines, (line) => editorRef.current?.getModel()?.getLineMaxColumn(line) ?? 1)
+  const lines = useMemo(() => (content ?? "").split(/\r\n|\r|\n/), [content])
+  const totalLines = lines.length
+  const position = parseLinePosition(lineInput, totalLines, (line) => (lines[line - 1]?.length ?? 0) + 1)
   const line = position?.lineNumber ?? 0,
     column = position?.column ?? 1
   const valid = position !== null
@@ -198,8 +214,18 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
     }
   }, [activeFilePath])
   const [diagnosticError, setDiagnosticError] = useState("")
+  const projectDiagnostics = useProjectDiagnostics()
+  const projectFile = useProjectDiagnosticFile(activeFilePath)
   useEffect(() => {
-    if (content === undefined || !/\.[cm]?[jt]sx?$/i.test(activeFilePath)) return
+    const model = editorRef.current?.getModel()
+    if (model && projectDiagnostics && isProjectSource(activeFilePath)) setTypeScriptMarkers(model, projectFile?.diagnostics ?? [])
+  }, [activeFilePath, projectDiagnostics, projectFile])
+  useEffect(() => {
+    if (content === undefined) return
+    if (projectDiagnostics && isProjectSource(activeFilePath)) {
+      return projectDiagnostics.checkFile(activeFilePath, content, error => setDiagnosticError(error ? `代码检查失败：${error}` : ""))
+    }
+    if (!/\.[cm]?[jt]sx?$/i.test(activeFilePath)) return
     let cancelled = false
     const timer = window.setTimeout(() => {
       void window.electronAPI
@@ -208,17 +234,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
           if (cancelled) return
           setDiagnosticError("")
           const model = monaco.editor.getModel(monaco.Uri.file(activeFilePath))
-          if (model)
-            monaco.editor.setModelMarkers(
-              model,
-              "vessel-project",
-              diagnostics.map((diagnostic) => ({
-                ...diagnostic,
-                code: String(diagnostic.code),
-                source: "TypeScript",
-                severity: diagnostic.severity === "error" ? monaco.MarkerSeverity.Error : diagnostic.severity === "warning" ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Info
-              }))
-            )
+          if (model) setTypeScriptMarkers(model, diagnostics)
         })
         .catch((error) => {
           if (!cancelled) setDiagnosticError(`代码检查失败：${String(error)}`)
@@ -228,7 +244,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [activeFilePath, content])
+  }, [activeFilePath, content, projectDiagnostics])
 
   /** Saves save. */
   const save = (value: string) => {
@@ -321,20 +337,29 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
           onChange={(value) => {
             if (value !== undefined && value !== content) {
               setContent(value)
-              save(value)
+              const model = editorRef.current?.getModel()
+              if (model && isProjectModelEdit(model)) {
+                revision.current++
+                setStatus("已保存")
+                setSaveError(false)
+              } else save(value)
             }
           }}
           onMount={(editor) => {
             const model = editor.getModel()
             if (model) ensureCodeModelLanguage(monaco, model, activeFilePath)
+            if (model && projectDiagnostics && isProjectSource(activeFilePath)) {
+              setTypeScriptMarkers(model, projectDiagnostics.getFile(activeFilePath)?.diagnostics ?? [])
+            }
             editorRef.current = editor
             releaseModel.current = retainCodeModel(editor)
             editor.restoreViewState(documentSession(activeFilePath).code ?? null)
             codeEditors.set(activeFilePath, editor)
             window.dispatchEvent(new Event("vessel:file-menu-refresh"))
             reveal()
-            revealCodeDefinition(activeFilePath, editor)
-            if (workspaceContext) navigationSubscription.current = registerCodeNavigation(editor, workspaceContext)
+            revealPendingCodeLocation(activeFilePath, editor)
+            if (workspaceContext) navigationSubscription.current = registerCodeNavigation(editor, workspaceContext,
+              projectDiagnostics ? { root: effectiveWorkspacePath, showRename: setRenameSymbol } : undefined)
             focusSubscription.current = editor.onDidFocusEditorText(() => codeEditors.set(activeFilePath, editor))
             editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => save(editor.getValue()))
           }}
@@ -421,6 +446,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
           <span>{codeLanguage(activeFilePath) || "plaintext"} · UTF-8</span>
         </footer>
       </StatusSlot>
+      {renameSymbol && <RenameSymbolDialog symbol={renameSymbol} onClose={() => setRenameSymbol(undefined)} />}
     </div>
   )
 }

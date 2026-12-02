@@ -2,6 +2,7 @@ import { toast } from '@/components/ui/sonner'
 import { useState } from 'react'
 import type { WorkspaceData } from '@vessel/type'
 import { enterLocalSession } from '@/router/startup-entry'
+import { readLastProjectPage } from '@/router/route-persistence'
 import { useSearchParams } from 'react-router-dom'
 import { useRouter } from '@vessel/react-router'
 import { EntryShell } from '@/components/entry-shell'
@@ -16,16 +17,18 @@ export default function LoginPage() {
     setEntering(true)
     try {
       // A fresh login page already uses the local domain; do not wait for remote preconnection.
-      const workspace = await window.electronAPI.getAppState<WorkspaceData>('workspace-last')
-        ?? await window.electronAPI.getAppState<WorkspaceData>('welcome:lastWorkspace')
+      const [workspace, projectPage] = await Promise.all([
+        window.electronAPI.getAppState<WorkspaceData>('workspace-last').then(saved => saved ?? window.electronAPI.getAppState<WorkspaceData>('welcome:lastWorkspace')),
+        readLastProjectPage()
+      ])
       enterLocalSession()
-      if (typeof workspace?.path === 'string' && workspace.path.trim()) {
+      const hasWorkspace = typeof workspace?.path === 'string' && !!workspace.path.trim()
+      if (hasWorkspace) {
         localStorage.setItem('app_current_workspace', JSON.stringify(workspace))
-        await router.replace('/editor')
       } else {
         localStorage.removeItem('app_current_workspace')
-        await router.replace('/')
       }
+      await router.replace(projectPage ?? (hasWorkspace ? '/editor' : '/'))
     } catch (error) { toast.error('进入本地工作区失败', { description: String(error) }) }
     finally { setEntering(false) }
   }

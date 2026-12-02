@@ -7,11 +7,14 @@ beforeEach(() => { vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); un
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it("opens from the browser menu and only displays a password after system authentication", async () => {
   let approve!: (value: { password: string }) => void
+  let finishCopy!: () => void
   const authentication = new Promise<{ password: string }>((resolve) => { approve = resolve })
+  const copying = new Promise<void>((resolve) => { finishCopy = resolve })
   const request = vi.fn(async (action: string) => {
     if (action === "status") return { initialized: true, unlocked: true }
     if (action === "catalog") return { items: [{ id: "entry", origin: "https://example.com", username: "alice", updated: 1 }], requiresUnlock: false }
     if (action === "reveal") return authentication
+    if (action === "copy") return copying
   })
   window.electronAPI = { vaultRequest: request, onVaultCandidate: () => () => {} } as any
   const result = render(<PasswordVault />)
@@ -35,13 +38,22 @@ it("opens from the browser menu and only displays a password after system authen
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } })
     await act(async () => { await vi.advanceTimersByTimeAsync(9000) })
-    await act(async () => { fireEvent.click(result.getByRole("button", { name: "复制密码" })) })
+    const copyButton = result.getByRole("button", { name: "复制密码" })
+    fireEvent.click(copyButton)
     expect(result.queryByText("site-secret")).toBeNull()
+    expect(result.getByRole("button", { name: "正在复制密码" })).toBe(copyButton)
+    expect(copyButton.getAttribute("data-copy-feedback")).toBeNull()
+    fireEvent.click(copyButton)
+    expect(request.mock.calls.filter(([action]) => action === "copy")).toHaveLength(1)
+    await act(async () => { finishCopy() })
+    expect(result.getByRole("button", { name: "已复制密码" })).toBe(copyButton)
+    expect(copyButton.getAttribute("data-copy-feedback")).toBe("true")
     expect(request).toHaveBeenCalledWith("copy", { id: "entry" })
     expect(writeText).not.toHaveBeenCalled()
     expect(request.mock.calls.filter(([action]) => action === "reveal")).toHaveLength(2)
     await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
     expect(result.queryByText("site-secret")).toBeNull()
+    expect(copyButton.getAttribute("data-copy-feedback")).toBeNull()
     expect(result.queryByRole("button", { name: "复制密码" })).toBeNull()
     await act(async () => { fireEvent.click(result.getByRole("button", { name: "查看密码" })) })
     expect(request.mock.calls.filter(([action]) => action === "reveal")).toHaveLength(3)
@@ -111,6 +123,9 @@ it("only shows the site key for matching saved origins and authenticates the sel
   await act(async () => { approve({ password: "second-secret" }); await authorization })
   await waitFor(() => expect(result.getByLabelText("本站账号密码").textContent).toBe("second-secret"))
   expect(result.getByRole("button", { name: "复制账号" })).toBeTruthy()
+  await act(async () => { fireEvent.click(result.getByRole("button", { name: "复制密码" })) })
+  expect(result.getByLabelText("本站账号密码").textContent).toBe("••••••••")
+  expect(result.getByRole("button", { name: "已复制密码" }).getAttribute("data-copy-feedback")).toBe("true")
   fireEvent.click(result.getByRole("button", { name: "管理密码" }))
   await waitFor(() => expect(result.getByRole("heading", { name: "账号和密码" })).toBeTruthy())
   expect(result.getByRole("heading", { name: "账号和密码" }).closest('[role="dialog"]')?.className).toContain("slide-in-from-right")

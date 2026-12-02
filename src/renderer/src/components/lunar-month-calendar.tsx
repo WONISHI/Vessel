@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-r
 import "@/pages/todos/todo-calendar.css"
 
 /** Shared month view for the todo page and read-only date popovers. */
-export function LunarMonthCalendar({ selected, month, onSelect, onMonth, getCount }: { selected: string; month: Date; onSelect: (date: string) => void; onMonth: (month: Date) => void; getCount?: (date: string) => number }) {
+export function LunarMonthCalendar({ selected, month, onSelect, onMonth, getCount, compact = false }: { selected: string; month: Date; onSelect: (date: string) => void; onMonth: (month: Date) => void; getCount?: (date: string) => number; compact?: boolean }) {
   const day = fromKey(selected),
     today = dateKey(new Date()),
     days = monthDays(month)
@@ -13,11 +13,11 @@ export function LunarMonthCalendar({ selected, month, onSelect, onMonth, getCoun
   return (
     <section
       aria-label="月份日历"
-      className="overflow-hidden rounded-2xl border border-stone-200 bg-white"
+      className={cn("overflow-hidden bg-white", !compact && "rounded-2xl border border-stone-200")}
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-3 py-3">
+      <header className={cn("flex flex-wrap items-center justify-between gap-2 px-3", compact ? "py-2" : "border-b border-stone-100 py-3")}>
         <div>
-          <h2 className="text-base font-bold">
+          <h2 className={cn("font-bold", compact ? "text-sm" : "text-base")}>
             {month.getFullYear()}年{month.getMonth() + 1}月{Math.min(day.getDate(), new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate())}日
           </h2>
         </div>
@@ -32,7 +32,7 @@ export function LunarMonthCalendar({ selected, month, onSelect, onMonth, getCoun
             <Button
               key={label}
               variant="outline"
-              className={cn("todo-calendar-nav h-7 px-1.5 text-xs hover:bg-green-700 active:bg-green-800 hover:!text-white active:!text-white", !Icon && "bg-green-700 !text-white hover:bg-green-800 hover:!text-white")}
+              className={cn("todo-calendar-nav text-xs hover:bg-green-700 active:bg-green-800 hover:!text-white active:!text-white", compact ? "h-6 px-1" : "h-7 px-1.5", !Icon && "bg-green-700 !text-white hover:bg-green-800 hover:!text-white")}
               data-today={!Icon ? "true" : undefined}
               aria-label={label}
               data-title={label}
@@ -65,7 +65,8 @@ export function LunarMonthCalendar({ selected, month, onSelect, onMonth, getCoun
                 aria-pressed={key === selected}
                 onClick={() => onSelect(key)}
                 className={cn(
-                  "todo-calendar-day relative flex h-12 min-w-0 w-full flex-col items-center justify-center overflow-hidden rounded-md border border-transparent bg-white p-0.5 text-center hover:bg-emerald-50",
+                  "todo-calendar-day relative flex min-w-0 w-full flex-col items-center justify-center overflow-hidden rounded-md border border-transparent bg-white p-0.5 text-center hover:bg-emerald-50",
+                  compact ? "h-10" : "h-12",
                   date.getMonth() !== month.getMonth() && "opacity-40",
                   key === selected && "border-green-600 bg-emerald-50"
                 )}

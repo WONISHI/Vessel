@@ -22,3 +22,30 @@ export function retainCodeModel(instance: editor.IStandaloneCodeEditor) {
 export function disposeUnusedCodeModel(model: editor.ITextModel) {
   if (!model.isDisposed() && !owners.get(model)?.size) model.dispose()
 }
+
+/** Briefly block typing in affected editors while the project batch is committed. */
+export function lockCodeModels(models: editor.ITextModel[], readOnly: editor.EditorOption.readOnly) {
+  const changed = new Map<editor.IStandaloneCodeEditor, editor.ITextModel>()
+  for (const model of models) {
+    for (const instance of owners.get(model) ?? []) {
+      if (instance.getOption(readOnly)) continue
+      instance.updateOptions({ readOnly: true })
+      changed.set(instance, model)
+    }
+  }
+  return () => changed.forEach((model, instance) => {
+    if (owners.get(model)?.has(instance)) instance.updateOptions({ readOnly: false })
+  })
+}
+
+const projectEdits = new WeakSet<editor.ITextModel>()
+export const isProjectModelEdit = (model: editor.ITextModel) => projectEdits.has(model)
+
+export function updateProjectModel(model: editor.ITextModel, content: string) {
+  projectEdits.add(model)
+  try {
+    model.pushStackElement()
+    model.pushEditOperations([], [{ range: model.getFullModelRange(), text: content.replace(/^\uFEFF/, "") }], () => [])
+    model.pushStackElement()
+  } finally { projectEdits.delete(model) }
+}

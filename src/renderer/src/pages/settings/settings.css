@@ -98,6 +98,11 @@
   background: hsl(var(--background)) !important;
   color: hsl(var(--foreground)) !important;
 }
+.vessel-settings button[role="combobox"],
+.settings-select-popup,
+.settings-select-popup [role="option"] {
+  font-size: 0.75rem;
+}
 .vessel-settings :is(input:not([type="file"]):not([type="range"]):not([type="checkbox"]):not([type="radio"]), select, button[role="combobox"]):not(:disabled):is(:focus, :focus-visible, [data-state="open"]) {
   border-color: #16a34a !important;
   outline: none !important;

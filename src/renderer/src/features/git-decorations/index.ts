@@ -7,7 +7,6 @@ const pending = new Map<string, Promise<void>>()
 const listeners = new Set<() => void>()
 let version = 0
 const norm = (path: string) => path.replace(/\\/g, "/").replace(/\/$/, "")
-const rank: Record<GitDecorationCode, number> = { C: 5, D: 4, M: 3, R: 2, A: 1, U: 0 }
 
 /** Reads `git status` once for a workspace; callers refresh only when Git history or the index may have changed. */
 export function refreshGitDecorations(root: string) {
@@ -16,14 +15,20 @@ export function refreshGitDecorations(root: string) {
   if (running) return running
   const task = window.electronAPI.getGitDecorations(root).then((result) => {
     const files = new Map<string, GitDecorationCode>(), folders = new Map<string, GitDecorationCode>()
-    for (const entry of result?.entries ?? []) {
-      files.set(entry.path, entry.code)
+    // Git statuses have equal weight in VS Code. The first descendant in path order supplies the color.
+    const ignoreCase = /Mac|Win/i.test(navigator.platform)
+    const entries = (result?.entries ?? []).map(entry => {
+      const path = norm(entry.path)
+      const order = (ignoreCase ? path.toLowerCase() : path).replaceAll("/", "\0")
+      return { path, code: entry.code, order }
+    })
+    entries.sort((a, b) => a.order < b.order ? -1 : Number(a.order > b.order))
+    for (const { path, code } of entries) {
+      files.set(path, code)
       // Like VS Code, deleted files are not propagated to parent folders.
-      if (entry.code === "D") continue
-      // Include the entry itself (an untracked directory is reported as one entry) and every ancestor up to the root.
-      for (let parent = entry.path; parent.length >= key.length; parent = parent.slice(0, Math.max(0, parent.lastIndexOf("/")))) {
-        const current = folders.get(parent)
-        if (!current || rank[entry.code] > rank[current]) folders.set(parent, entry.code)
+      if (code === "D") continue
+      for (let parent = path.slice(0, path.lastIndexOf("/")); parent.length >= key.length; parent = parent.slice(0, parent.lastIndexOf("/"))) {
+        if (!folders.has(parent)) folders.set(parent, code)
         if (parent.length === key.length) break
       }
     }
@@ -42,12 +47,13 @@ export function refreshGitDecorations(root: string) {
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
 const snapshot = () => version
 
-/** Status of a file, or the strongest status among a folder's changed descendants. */
+/** Status of a file, or the first decoration propagated from a folder's descendants. */
 export function useGitDecoration(root: string | undefined, path: string, folder: boolean): GitDecorationCode | undefined {
   useSyncExternalStore(subscribe, snapshot, snapshot)
   if (!root) return undefined
   const store = stores.get(norm(root))
-  return (folder ? store?.folders : store?.files)?.get(norm(path))
+  const key = norm(path)
+  return (folder ? store?.folders.get(key) : undefined) ?? store?.files.get(key)
 }
 
 export const gitDecorationStyle: Record<GitDecorationCode, { label: string; title: string; text: string }> = {

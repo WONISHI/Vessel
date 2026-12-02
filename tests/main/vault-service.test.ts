@@ -69,15 +69,19 @@ it("protects the vault lifecycle, validates IPC and isolates credentials by orig
     expect(suggestions).toEqual([{ id: entry.id, username: "private-user" }])
     expect(concurrent).toEqual(suggestions)
     expect(await suggest()).toEqual(suggestions)
-    expect(reads).toHaveBeenCalledTimes(1)
+    expect(reads).toHaveBeenCalledTimes(0)
     now += 15001
     expect(await suggest()).toEqual(suggestions)
-    expect(reads).toHaveBeenCalledTimes(2)
-    reads.mockRestore()
+    expect(reads).toHaveBeenCalledTimes(0)
     expect(await mock.guestHandlers.get("vault:suggest")!({ senderFrame: {} })).toEqual([])
     mock.fill.mockClear()
     await mock.guestHandlers.get("vault:use")!({ senderFrame: guestFrame }, entry.id)
     expect(mock.fill).toHaveBeenCalledWith("vault:fill", expect.objectContaining({ password: "private-site-secret" }))
+    expect(reads).toHaveBeenCalledTimes(0)
+    now += 30001
+    expect(await suggest()).toEqual(suggestions)
+    expect(reads).toHaveBeenCalledTimes(1)
+    reads.mockRestore()
     url = "https://other.test/"
     expect(await mock.guestHandlers.get("vault:suggest")!({ senderFrame: guestFrame })).toEqual([])
     url = "https://example.test/login"

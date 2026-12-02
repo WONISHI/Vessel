@@ -5,6 +5,9 @@ import { join, resolve } from 'node:path'
 import { domainConnection, inRemoteMemory, type DataReadOptions, type RemoteDataBackend } from './data-domain'
 import { encodeSyncRow, remoteTableName } from '../sync/database-sync/local-data'
 import { STORAGE_DATABASES } from './storage-browser'
+import type { BrowserBookmark } from '@vessel/type'
+import { isSiteIcon } from '../../shared/site-icon'
+import { TRANSIT_STATE_KEY } from '../../shared/transit-state'
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`
 type Cell = { type: string; value: string | number | null }
 const decode = (row: Record<string, Cell>) => Object.fromEntries(Object.entries(row).map(([key, cell]) => [key,
@@ -35,8 +38,8 @@ export class RemoteDomainData implements RemoteDataBackend {
   private reader?: RemoteDomainData
   private startupGeneration = 0
   private startupStates = new Map<string, { at: number; value: unknown }>()
-  private startupBookmarks?: { at: number; items: { url: string; title: string }[] }
-  private bookmarkRead?: Promise<{ url: string; title: string }[]>
+  private startupBookmarks?: { at: number; items: BrowserBookmark[] }
+  private bookmarkRead?: Promise<BrowserBookmark[]>
   private stateReads = new Map<string, Promise<unknown>>()
   private inserts = new WeakMap<Database.Database, Map<string, Database.Statement>>()
   private snapshots = new Map<string, Snapshot>()
@@ -103,14 +106,14 @@ export class RemoteDomainData implements RemoteDataBackend {
     if (this.closed) throw new Error('远程数据域已关闭，请重新登录')
     return this.reader ??= new RemoteDomainData(this.directory, this.accountId, this.options, this.factory)
   }
-  readBookmarks(): Promise<{ url: string; title: string }[]> {
+  readBookmarks(): Promise<BrowserBookmark[]> {
     if (this.startupBookmarks && Date.now() - this.startupBookmarks.at < 5000) return Promise.resolve(this.startupBookmarks.items)
     if (this.bookmarkRead) return this.bookmarkRead
     const operation = this.readConnection().withClient(async client => {
       const table = quote(remoteTableName('browser-history.sqlite', 'bookmarks'))
       try {
-        const { rows } = await client.query(`SELECT data->'url'->>'value' AS url,data->'title'->>'value' AS title FROM vessel_data.${table} WHERE account_id=$1 ORDER BY row_key`, [this.accountId])
-        return rows as { url: string; title: string }[]
+        const { rows } = await client.query<BrowserBookmark>(`SELECT data->'url'->>'value' AS url,data->'title'->>'value' AS title,data->'favicon'->>'value' AS favicon FROM vessel_data.${table} WHERE account_id=$1 ORDER BY row_key`, [this.accountId])
+        return rows.map(({ url, title, favicon }) => ({ url, title, ...(isSiteIcon(favicon) ? { favicon } : {}) }))
       } catch (error) {
         if ((error as { code?: string }).code === '42P01') return []
         throw error
@@ -123,7 +126,7 @@ export class RemoteDomainData implements RemoteDataBackend {
   /** Start while the vault unlocks, so renderer restoration uses already fetched domain data. */
   async warmStartup() {
     const generation = this.startupGeneration
-    const keys = ['workspace-last', 'welcome:lastWorkspace', 'navigation:last-route']
+    const keys = ['workspace-last', 'welcome:lastWorkspace', 'navigation:last-route', TRANSIT_STATE_KEY]
     const settings = this.readConnection().withClient(async client => {
       const table = quote(remoteTableName('vessel.db', 'app_state'))
       try {
@@ -141,6 +144,9 @@ export class RemoteDomainData implements RemoteDataBackend {
   async writeState(key: string, value: unknown) {
     const valueJson = JSON.stringify(value)
     if (valueJson === undefined) throw new Error('应用状态不能保存 undefined')
+    const local = domainConnection(join(this.directory, 'vessel.db'))
+    const deviceId = local?.prepare("SELECT value FROM app_metadata WHERE key='device.id'").pluck().get()
+    if (typeof deviceId !== 'string') throw new Error('应用状态缺少当前设备 ID')
     return this.schedule(['vessel.db'], async client => {
       const table = quote(remoteTableName('vessel.db', 'app_state'))
       let transaction = false
@@ -148,7 +154,7 @@ export class RemoteDomainData implements RemoteDataBackend {
         await client.query('BEGIN'); transaction = true
         await client.query('SELECT pg_advisory_xact_lock_shared(hashtext($1)),pg_advisory_xact_lock(hashtext($2))', [this.accountId, `${this.accountId}/vessel.db`])
         const now = new Date().toISOString()
-        const data = encodeSyncRow({ key, value_json: valueJson, created_at: now, updated_at: now })
+        const data = encodeSyncRow({ key, value_json: valueJson, device_id: deviceId, created_at: now, updated_at: now })
         await client.query(`WITH existing AS (SELECT row_key,data FROM vessel_data.${table} WHERE account_id=$1 AND data->'key'->>'value'=$2 LIMIT 1), next AS (SELECT COALESCE((SELECT row_key FROM existing),(SELECT COALESCE(MAX(row_key),-1)+1 FROM vessel_data.${table} WHERE account_id=$1)) AS row_key) INSERT INTO vessel_data.${table} AS target(account_id,row_key,data) SELECT $1,row_key,$3::jsonb FROM next ON CONFLICT(account_id,row_key) DO UPDATE SET data=excluded.data || jsonb_build_object('created_at',target.data->'created_at')`, [this.accountId, key, data])
         await client.query('COMMIT'); transaction = false
         this.startupGeneration++
@@ -226,6 +232,8 @@ export class RemoteDomainData implements RemoteDataBackend {
         for (const definition of definitions) db.exec(definition.sql)
         db.pragma(`user_version = ${Number(local.pragma("user_version", { simple: true }))}`)
         const available = definitions.filter(definition => definition.type === 'table')
+        const metadata = name === 'vessel.db' ? local.prepare("SELECT * FROM app_metadata WHERE key='device.id'").get() as Record<string, unknown> | undefined : undefined
+        const deviceId = metadata?.value
         const requested = options?.readTables[name]
         if (options && (!requested || requested.some(table => !available.some(value => value.name === table)))) throw new Error('只读数据表范围无效')
         // Retain already-loaded tables while expanding a fresh partial snapshot.
@@ -252,7 +260,10 @@ export class RemoteDomainData implements RemoteDataBackend {
         }
         for (const [index, { name: table }] of tables.entries()) {
           for (const data of grouped.get(index) ?? []) {
-            this.insert(db, table, decode(data as Record<string, Cell>))
+            const row = decode(data as Record<string, Cell>)
+            // Older direct app-state writes omitted this required SQLite column.
+            if (name === 'vessel.db' && table === 'app_state' && row.device_id == null && typeof deviceId === 'string') row.device_id = deviceId
+            this.insert(db, table, row)
           }
           snapshot.remoteRows.set(table, remoteRows.get(index) ?? new Map())
           snapshot.fingerprints.set(table, JSON.stringify(grouped.get(index) ?? []))
@@ -266,13 +277,11 @@ export class RemoteDomainData implements RemoteDataBackend {
         snapshot.fingerprints.set(SEQUENCES_KEY, JSON.stringify(grouped.get(-1) ?? []))
         // Preserve this running process's device/session identity, without importing local business data.
         if (name === 'vessel.db') {
-          const metadata = local.prepare("SELECT * FROM app_metadata WHERE key='device.id'").get() as Record<string, unknown> | undefined
-          const id = metadata?.value
           if (metadata) this.insert(db, 'app_metadata', metadata, true)
-          if (id) {
-            const device = local.prepare('SELECT * FROM devices WHERE id=?').get(id) as Record<string, unknown> | undefined
+          if (typeof deviceId === 'string') {
+            const device = local.prepare('SELECT * FROM devices WHERE id=?').get(deviceId) as Record<string, unknown> | undefined
             if (device) this.insert(db, 'devices', device, true)
-            for (const session of local.prepare('SELECT * FROM app_sessions WHERE device_id=? AND ended_at IS NULL').all(id) as Record<string, unknown>[]) this.insert(db, 'app_sessions', session, true)
+            for (const session of local.prepare('SELECT * FROM app_sessions WHERE device_id=? AND ended_at IS NULL').all(deviceId) as Record<string, unknown>[]) this.insert(db, 'app_sessions', session, true)
           }
         }
         db.pragma('foreign_keys = ON')

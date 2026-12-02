@@ -98,6 +98,7 @@ function validate(value: AppSettings): AppSettings {
   if (value.catppuccinFlavor !== undefined && !["auto", "latte", "frappe", "macchiato", "mocha"].includes(value.catppuccinFlavor)) throw new Error("图标配色无效")
   if (value.browserDefaultZoom !== undefined && (typeof value.browserDefaultZoom !== "number" || !Number.isFinite(value.browserDefaultZoom) || value.browserDefaultZoom < 0.5 || value.browserDefaultZoom > 2)) throw new Error("浏览器默认缩放应为 50%–200%")
   if (value.browserGroupSameDomain !== undefined && typeof value.browserGroupSameDomain !== "boolean") throw new Error("同域名标签折叠设置无效")
+  if (value.browserGroupBookmarksSameDomain !== undefined && typeof value.browserGroupBookmarksSameDomain !== "boolean") throw new Error("同域名书签自动分组设置无效")
   if (value.resourceTreeStickyScroll !== undefined && typeof value.resourceTreeStickyScroll !== "boolean") throw new Error("项目资源库粘性滚动设置无效")
   if (value.browserDevtoolsFollowWindow !== undefined && typeof value.browserDevtoolsFollowWindow !== "boolean") throw new Error("控制台窗口跟随设置无效")
   for (const flag of [value.fileIconWorkspace, value.fileIconResources, value.fileTypeBadgesEnabled, value.fileTypeBadgesWorkspace, value.fileTypeBadgesResources, value.gitDecorationsEnabled]) if (flag !== undefined && typeof flag !== "boolean") throw new Error("图标应用范围无效")
@@ -156,6 +157,7 @@ function validate(value: AppSettings): AppSettings {
     browserDefaultZoom: value.browserDefaultZoom ?? 1,
     proxyEnabled: value.proxyEnabled === true,
     browserGroupSameDomain: value.browserGroupSameDomain !== false,
+    browserGroupBookmarksSameDomain: value.browserGroupBookmarksSameDomain === true,
     resourceTreeStickyScroll: value.resourceTreeStickyScroll !== false,
     browserDevtoolsFollowWindow: value.browserDevtoolsFollowWindow === true,
     externalScreenshot: value.externalScreenshot !== false,

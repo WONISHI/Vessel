@@ -103,7 +103,7 @@ export function DatabaseSyncSettings({ standaloneLogin = false, onAuthenticated,
       <form onSubmit={event => { event.preventDefault(); connect() }}>
         <div className="settings-card">
           <Row title="数据库类型" description="目前支持 PostgreSQL 数据库">
-            <Select value={config.type} onValueChange={value => { if (value === 'postgresql') setConfig({ ...config, type: value }) }}><SelectTrigger aria-label="数据库类型" className="db-sync-select"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="postgresql">PostgreSQL</SelectItem></SelectContent></Select>
+            <Select value={config.type} onValueChange={value => { if (value === 'postgresql') setConfig({ ...config, type: value }) }}><SelectTrigger aria-label="数据库类型" className="db-sync-select"><SelectValue /></SelectTrigger><SelectContent className="settings-select-popup"><SelectItem value="postgresql">PostgreSQL</SelectItem></SelectContent></Select>
           </Row>
           <Row title="主机地址" description="数据库服务器的域名或 IP 地址"><Input aria-label="主机地址（Host）" required value={config.host} onChange={e => setConfig({ ...config, host: e.target.value })} placeholder="db.example.com" /></Row>
           <Row title="端口" description="PostgreSQL 默认使用 5432"><Input aria-label="端口（Port）" required type="number" min={1} max={65535} value={config.port} onChange={e => setConfig({ ...config, port: Number(e.target.value) })} /></Row>
@@ -111,7 +111,7 @@ export function DatabaseSyncSettings({ standaloneLogin = false, onAuthenticated,
           <Row title="用户名" description="用于连接数据库的角色名称"><Input aria-label="数据库用户名" required autoComplete="off" value={config.username} onChange={e => setConfig({ ...config, username: e.target.value })} /></Row>
           <Row title="密码" description="仅在本次运行中使用，不保存在本机"><Input aria-label="数据库密码" type="password" autoComplete="new-password" value={config.password} onChange={e => setConfig({ ...config, password: e.target.value })} /></Row>
           <Row title="SSL 模式" description="设置数据库连接的加密与证书校验方式">
-            <Select value={config.sslmode} onValueChange={value => { if (value) setConfig({ ...config, sslmode: value as DatabaseSyncConfig['sslmode'] }) }}><SelectTrigger aria-label="SSL 模式" className="db-sync-select"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="require">加密连接</SelectItem><SelectItem value="verify-full">加密并校验证书</SelectItem><SelectItem value="disable">不加密</SelectItem></SelectContent></Select>
+            <Select value={config.sslmode} onValueChange={value => { if (value) setConfig({ ...config, sslmode: value as DatabaseSyncConfig['sslmode'] }) }}><SelectTrigger aria-label="SSL 模式" className="db-sync-select"><SelectValue /></SelectTrigger><SelectContent className="settings-select-popup"><SelectItem value="require">加密连接</SelectItem><SelectItem value="verify-full">加密并校验证书</SelectItem><SelectItem value="disable">不加密</SelectItem></SelectContent></Select>
           </Row>
           <Row title="连接超时" description="等待数据库建立连接的最长时间，单位为秒"><Input aria-label="连接超时（秒）" required type="number" min={1} max={120} value={config.connectTimeout} onChange={e => setConfig({ ...config, connectTimeout: Number(e.target.value) })} /></Row>
         </div>

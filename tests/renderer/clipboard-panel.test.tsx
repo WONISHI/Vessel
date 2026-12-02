@@ -5,13 +5,14 @@ import type { ClipboardHistoryAPI, ClipboardState } from "@vessel/type"
 
 let state: ClipboardState
 let changed: () => void
+let shown: () => void
 const api = {
   state: vi.fn(async () => state), copy: vi.fn(async () => {}), pin: vi.fn(async () => {}), remove: vi.fn(async () => {}),
   paste: vi.fn(async () => {}),
   favorite: vi.fn(async () => {}), annotate: vi.fn(async () => {}), createGroup: vi.fn(async () => {}), removeGroup: vi.fn(async () => {}),
   detail: vi.fn(async () => ({ text: "full clipboard text", files: [] })),
   clear: vi.fn(async () => {}), pause: vi.fn(async () => {}), keepOpen: vi.fn(async () => {}), close: vi.fn(async () => {}),
-  onChange: vi.fn((callback: () => void) => { changed = callback; return () => {} }), onShow: vi.fn(() => () => {})
+  onChange: vi.fn((callback: () => void) => { changed = callback; return () => {} }), onShow: vi.fn((callback: () => void) => { shown = callback; return () => {} })
 } satisfies ClipboardHistoryAPI
 beforeEach(() => {
   vi.useFakeTimers()
@@ -64,6 +65,19 @@ it("refreshes history and provides record pinning, removal and pause controls", 
   fireEvent.click(screen.getByRole("button", { name: "更多操作" }))
   await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "暂停记录复制内容" })) })
   expect(api.pause).toHaveBeenCalledWith(true)
+})
+
+it("returns to the newest records and clears filters when the panel reopens", async () => {
+  render(<ClipboardPanel />)
+  await ready()
+  const viewport = screen.getByRole("listbox", { name: "复制历史" }).closest<HTMLElement>("[data-radix-scroll-area-viewport]")!
+  viewport.scrollTop = 400
+  fireEvent.click(screen.getByRole("button", { name: "图片" }))
+  await ready()
+  act(() => shown())
+  await ready()
+  expect(viewport.scrollTop).toBe(0)
+  expect(api.state).toHaveBeenLastCalledWith({ query: "", kind: undefined, pinnedOnly: false })
 })
 
 it("pastes on a single card click while keeping the explicit copy action copy-only", async () => {

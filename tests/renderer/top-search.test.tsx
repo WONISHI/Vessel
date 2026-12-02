@@ -42,6 +42,7 @@ it('requests the resource project rather than the background workspace', () => {
  window.removeEventListener('vessel:request-workspace-files',listener)
 })
 
+
 it('reclaims native traffic-light spacing in fullscreen and restores it on exit', async () => {
  let changed: ((value: boolean) => void) | undefined
  const off = vi.fn()
@@ -356,25 +357,46 @@ it.each(['/editor', '/resources'])('toggles the existing console and follows ext
 
 it('provides browser toolbar and find actions without a workspace-console action', () => {
  setStatusBarVisible(false)
- const toggle = vi.fn(), search = vi.fn()
+ const toggle = vi.fn(), search = vi.fn(), fullscreen = vi.fn(), quickControls = vi.fn()
  window.addEventListener('vessel-browser-toggle-toolbar', toggle)
  window.addEventListener('vessel-browser-open-find', search)
+ window.addEventListener('vessel-browser-toggle-fullscreen', fullscreen)
+ window.addEventListener('vessel-browser-toggle-quick-controls', quickControls)
  try {
   render(<MemoryRouter initialEntries={['/browser']}><TopSearch /></MemoryRouter>)
   const open = () => fireEvent.keyDown(screen.getByRole('button', { name: '页面工具' }), { key: 'Enter' })
+  const publish = (toolbarCollapsed: boolean, browserFullscreen: boolean) => {
+   act(() => window.dispatchEvent(new CustomEvent('vessel-browser-chrome-state', { detail: { toolbarCollapsed, browserFullscreen } })))
+  }
+  expect(screen.getByLabelText('搜索浏览器标签')).toBeTruthy()
   open()
   expect(screen.queryByRole('menuitem', { name: '打开控制台' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: /^快捷操作/ })).toBeNull()
   fireEvent.click(screen.getByRole('menuitem', { name: '折叠搜索栏' }))
   expect(toggle).toHaveBeenCalledOnce()
-  act(() => window.dispatchEvent(new CustomEvent('vessel-browser-toolbar-state', { detail: true })))
+  publish(true, false)
+  expect(screen.queryByLabelText('搜索浏览器标签')).toBeNull()
   open()
   expect(screen.getByRole('menuitem', { name: '展开搜索栏' })).toBeTruthy()
   fireEvent.click(screen.getByRole('menuitem', { name: '搜索' }))
   expect(search).toHaveBeenCalledOnce()
+  open()
+  fireEvent.click(screen.getByRole('menuitem', { name: '全屏' }))
+  expect(fullscreen).toHaveBeenCalledOnce()
+  publish(false, true)
+  expect(screen.queryByLabelText('搜索浏览器标签')).toBeNull()
+  open()
+  expect(screen.getByRole('menuitem', { name: '退出全屏' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('menuitem', { name: /^快捷操作/ }))
+  expect(quickControls).toHaveBeenCalledOnce()
+  publish(false, false)
+  expect(screen.getByLabelText('搜索浏览器标签')).toBeTruthy()
  } finally {
   cleanup(); setStatusBarVisible(true)
   window.removeEventListener('vessel-browser-toggle-toolbar', toggle)
   window.removeEventListener('vessel-browser-open-find', search)
+  window.removeEventListener('vessel-browser-toggle-fullscreen', fullscreen)
+  window.removeEventListener('vessel-browser-toggle-quick-controls', quickControls)
  }
 })
 

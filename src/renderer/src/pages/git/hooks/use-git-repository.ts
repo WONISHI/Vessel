@@ -6,8 +6,12 @@ import { type GitRemoteOperation } from "@/pages/git/components/operation-loadin
 import { toast } from "@/components/ui/sonner"
 import type { GitCommitDetail, GitCommitItem, GitStatusResult, GitStashEntry } from "@vessel/type"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { cleanGitErrorMessage, findCommitIndexForBranch, getInitialRepoPath, persistGitRepoPath, getSavedGitRepositories, GIT_REPOSITORIES_KEY, type GitRepository } from "@/pages/git/utils"
+import { cacheGitRepoPath, cleanGitErrorMessage, findCommitIndexForBranch, getInitialRepoPath, persistGitRepoPath, getSavedGitRepositories, GIT_CURRENT_REPO_KEY, GIT_REPOSITORIES_KEY, parseGitRepositories, type GitRepository } from "@/pages/git/utils"
 import { transitionPage } from "@/lib/page-transition"
+
+function addRepository(projects: GitRepository[], path: string) {
+  return !path || projects.some(item => item.path === path) ? projects : [...projects, { path, name: path.split(/[\\/]/).filter(Boolean).pop() || path }]
+}
 
 /** 仓库数据状态、刷新逻辑与派生计数 */
 export function useGitRepository() {
@@ -17,21 +21,44 @@ export function useGitRepository() {
   const lastGitSignature = useRef("")
   const [libraryProjects, setLibraryProjects] = useState<GitRepository[]>(getSavedGitRepositories)
   const [repositoriesLoaded, setRepositoriesLoaded] = useState(false)
+  const [deviceRepositoriesLoaded, setDeviceRepositoriesLoaded] = useState<boolean | null>(() => window.electronAPI.localState ? null : false)
+  const selectedExplicitly = useRef(false)
   const setRepoPath = useCallback((path: string) => {
+    selectedExplicitly.current = true
+    persistGitRepoPath(path)
     updateRepoPath(path)
-    if (path) setLibraryProjects(current => current.some(item => item.path === path) ? current : [...current, { path, name: path.split(/[\\/]/).filter(Boolean).pop() || path }])
+    if (path) setLibraryProjects(current => addRepository(current, path))
   }, [])
 
-  // 记住 Git 页选中的仓库，切到其他路由再回来仍显示同一项
   useEffect(() => {
-    persistGitRepoPath(repoPath)
-  }, [repoPath])
+    const store = window.electronAPI.localState
+    if (!store) return
+    let active = true
+    const previous = getInitialRepoPath()
+    void Promise.all([store.get<unknown>(GIT_REPOSITORIES_KEY), store.get<unknown>(GIT_CURRENT_REPO_KEY)]).then(([saved, currentPath]) => {
+      if (!active) return
+      const restoring = !selectedExplicitly.current
+      const selected = restoring ? (typeof currentPath === "string" ? currentPath : previous) : ""
+      setLibraryProjects(current => addRepository([...new Map([...parseGitRepositories(saved), ...current].map(item => [item.path, item])).values()], selected))
+      if (restoring) {
+        updateRepoPath(selected)
+        if (selected && currentPath == null) persistGitRepoPath(selected)
+        else cacheGitRepoPath(selected)
+      }
+      setDeviceRepositoriesLoaded(true)
+    }).catch(error => {
+      if (!active) return
+      console.error("读取本机 Git 仓库记录失败", error)
+      setDeviceRepositoriesLoaded(false)
+    })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     let active = true
     void window.electronAPI.getAppState<GitRepository[]>(GIT_REPOSITORIES_KEY).then(saved => {
       if (!active) return
-      const valid = Array.isArray(saved) ? saved.filter(item => typeof item?.path === "string" && !!item.path && typeof item?.name === "string") : []
+      const valid = parseGitRepositories(saved)
       setLibraryProjects(current => [...new Map([...valid, ...current].map(item => [item.path, item])).values()])
       setRepositoriesLoaded(true)
     }).catch(error => { if (active) toast.error("读取 Git 仓库记录失败", { description: String(error) }) })
@@ -40,9 +67,11 @@ export function useGitRepository() {
 
   useEffect(() => {
     try { localStorage.setItem(GIT_REPOSITORIES_KEY, JSON.stringify(libraryProjects)) } catch { /* Database persistence remains available. */ }
-    if (repositoriesLoaded) void window.electronAPI.setAppState(GIT_REPOSITORIES_KEY, libraryProjects)
+    if (deviceRepositoriesLoaded) void window.electronAPI.localState.set(GIT_REPOSITORIES_KEY, libraryProjects)
+      .catch(error => console.error("保存本机 Git 仓库列表失败", error))
+    if (deviceRepositoriesLoaded !== null && repositoriesLoaded) void window.electronAPI.setAppState(GIT_REPOSITORIES_KEY, libraryProjects)
       .catch(error => toast.error("保存 Git 仓库记录失败", { description: String(error) }))
-  }, [libraryProjects, repositoriesLoaded])
+  }, [libraryProjects, repositoriesLoaded, deviceRepositoriesLoaded])
 
   const [isRepo, setIsRepo] = useState<boolean | null>(null)
   const [activeTab, setActiveTab] = useState<"status" | "history" | "search" | "stash">("status")

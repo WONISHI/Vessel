@@ -30,6 +30,7 @@ export type ShortcutId =
   | "sidebar"
   | "devtools"
   | "refreshBrowser"
+  | "browserQuickControls"
   | "previousTab"
   | "nextTab"
   | "save"
@@ -54,6 +55,7 @@ export type ShortcutId =
 
 export interface KeyInput {
   key: string
+  code?: string
   metaKey?: boolean
   ctrlKey?: boolean
   shiftKey?: boolean

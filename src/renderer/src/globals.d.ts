@@ -135,12 +135,14 @@ interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAP
   saveOffice(name: string, bytes: Uint8Array): Promise<boolean>
 
   onBrowserControl: (callback: (delta?: { dx: number; dy: number }) => void) => () => void
-  onBrowserDevtoolsPreview: (callback: (preview: { id: number; image?: string; token?: number }) => void) => () => void
+  onBrowserDevtoolsPreview: (callback: (preview: { id: number; image?: string; token?: number; occluded?: boolean }) => void) => () => void
   onBrowserDevtoolsClosed: (callback: () => void) => () => void
   onOpenSettings: (callback: () => void) => () => void
   onCommandPalette: (callback: (command?: string) => void) => () => void
   onBrowserToggleDevtools: (callback: (id: number) => void) => () => void
   onBrowserFind: (callback: (id: number) => void) => () => void
+  setBrowserQuickControlsEnabled(enabled: boolean): Promise<void>
+  onBrowserQuickControls(callback: () => void): () => void
   setBrowserDevtools: (id: number | null, bounds?: { x: number; y: number; width: number; height: number }, appearance?: { font: string; size: number; language?: "zh" | "en-US"; detached?: boolean; hidden?: boolean; occluded?: boolean; pageTitle?: string; pageURL?: string; inspect?: { x: number; y: number; property?: string; targetKey?: string }; control?: { x: number; y: number; width: number; height: number; icon: string; color: string; background: string; border: string; shadow: string } }) => Promise<void>
   onNavigationRequest(callback: (request: { id: number; url: string; defaultCurrent: boolean; delayMs: number }) => void): () => void
   onNavigationDismiss(callback: (id: number) => void): () => void
@@ -220,6 +222,9 @@ interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAP
   stopJsonShare: (document?: string) => Promise<void>
   getCodeDefinitions: (request: import("@vessel/type").CodeDefinitionRequest) => Promise<import("@vessel/type").CodeDefinition[]>
   getCodeDiagnostics: (path: string, content: string) => Promise<import("@vessel/type").CodeDiagnostic[]>
+  getProjectDiagnostics: (request: import("@vessel/type").ProjectDiagnosticsRequest) => Promise<import("@vessel/type").ProjectDiagnosticsResult>
+  getProjectLanguage: (request: import("@vessel/type").ProjectLanguageRequest) => Promise<import("@vessel/type").ProjectLanguageResult>
+  applyProjectEdits: (root: string, edits: import("@vessel/type").ProjectEditWrite[]) => Promise<void>
   createWorkspaceEntry: (root: string, parent: string, name: string, kind: "file" | "directory") => Promise<{ name: string; path: string; type: "file" | "directory" }>
   readWorkspaceGraph: (root: string, requestId?: string) => Promise<WorkspaceGraph>
   onWorkspaceGraphProgress: (callback: (value: { root: string; requestId?: string; graph: WorkspaceGraph }) => void) => () => void

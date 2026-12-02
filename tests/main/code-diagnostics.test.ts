@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { diagnoseCode } from "@main/diagnostics/code-diagnostics-worker"
+import { diagnoseProject } from "@main/diagnostics/project-code-diagnostics"
 it("resolves package exports with project NodeNext settings and still reports real errors", async () => {
   const root = await mkdtemp(join(tmpdir(), "vessel-types-"))
   try {
@@ -22,3 +23,28 @@ it("resolves package exports with project NodeNext settings and still reports re
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it("maps Vue script and template errors, scans closed TSX files, and checks in-memory edits", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vessel-project-types-"))
+  try {
+    const app = join(root, "app")
+    await mkdir(app)
+    await writeFile(join(root, "tsconfig.json"), JSON.stringify({ files: [], references: [{ path: "./app/types.json" }] }))
+    await writeFile(join(app, "types.json"), JSON.stringify({ compilerOptions: { strict: true, jsx: "preserve", skipLibCheck: true }, include: ["*.ts", "*.tsx", "*.vue"] }))
+    const vue = join(app, "audit.vue")
+    const tsx = join(app, "closed.tsx")
+    const source = '<script setup lang="ts">\nconst name: string = 1\n</script>\n<template>{{ "example".missing }}</template>\n'
+    await writeFile(vue, source)
+    await writeFile(tsx, 'export const closed: string = 123\n')
+    const scan = diagnoseProject({ root, documents: [] })
+    expect(scan.configurationErrors).toEqual([])
+    expect(scan.files.find(file => file.path === vue)?.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 2322, startLineNumber: 2, startColumn: 7 }),
+      expect.objectContaining({ startLineNumber: 4, message: expect.stringContaining("missing") })
+    ]))
+    expect(scan.files.find(file => file.path === tsx)?.diagnostics).toEqual([expect.objectContaining({ code: 2322 })])
+    const fixed = source.replace('= 1', '= "已修复"').replace('.missing', '.length')
+    expect(diagnoseProject({ root, path: vue, documents: [{ path: vue, content: fixed }] }).files).toEqual([])
+    expect(diagnoseProject({ root, documents: [{ path: vue, content: fixed }] }).files.map(file => file.path)).toEqual([tsx])
+  } finally { await rm(root, { recursive: true, force: true }) }
+}, 20_000)

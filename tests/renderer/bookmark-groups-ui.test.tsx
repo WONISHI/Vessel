@@ -4,14 +4,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { BookmarkBar } from "@/pages/browser/components/bookmark-bar"
 import { BookmarksSheet } from "@/pages/browser/components/bookmark-bar/components/bookmarks-sheet"
 import { BOOKMARK_DRAG } from "@/pages/browser/components/bookmark-bar/components/bookmark-drag"
-import { createGroup, EMPTY_LAYOUT, moveToGroup, normalizeLayout, type BookmarkLayout } from "@/pages/browser/components/bookmark-bar/components/bookmark-layout"
+import { createGroup, createSubgroup, EMPTY_LAYOUT, moveToGroup, normalizeLayout, type BookmarkLayout } from "@/pages/browser/components/bookmark-bar/components/bookmark-layout"
 
 vi.mock("@/features/layout/use-dialog-layout", () => ({ useDialogLayout: () => ({ sheetStyle: {} }) }))
 vi.mock("@/components/ui/scroll-area", () => ({ ScrollArea: ({ children }: PropsWithChildren) => <div>{children}</div> }))
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000)
-  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} })
-  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} })
+  vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); disconnect = vi.fn() })
+  vi.stubGlobal("IntersectionObserver", class { observe = vi.fn(); disconnect = vi.fn() })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
@@ -59,16 +59,30 @@ it("creates a group from the bar's new-group button", () => {
   expect(apply(onChange, start).groups.map((group) => group.name)).toEqual(["学习"])
 })
 
-it("lists groups in the all-bookmarks sheet, accepts drops into them and keeps bookmarks when a group is deleted", () => {
+it("starts collapsed in the all-bookmarks sheet and moves a dragged bookmark into the group exactly once", () => {
   const onChange = vi.fn()
-  render(<BookmarksSheet open onOpenChange={vi.fn()} items={items} layout={grouped} onLayoutChange={onChange} onNavigate={vi.fn()} />)
-  const section = screen.getByRole("button", { name: "折叠分组 工作" }).closest("section")!
-  expect(within(section).getByRole("button", { name: "打开书签 B" })).toBeTruthy()
-  expect(screen.getAllByRole("button", { name: /^打开书签/ })).toHaveLength(3)
-  fireEvent.drop(section, { dataTransfer: transfer(urls[2]) })
-  expect(apply(onChange, grouped).groups[0].urls).toEqual([urls[1], urls[2]])
+  const bar = (layout: BookmarkLayout) => <BookmarkBar items={items} layout={layout} onLayoutChange={onChange} onNavigate={vi.fn()} />
+  const view = render(bar(grouped))
+  fireEvent.click(screen.getByRole("button", { name: "全部书签" }))
+  const folder = screen.getByRole("button", { name: "展开分组 工作" })
+  const section = folder.closest("section")!
+  expect(folder.getAttribute("aria-expanded")).toBe("false")
+  expect(within(section).queryByRole("button", { name: "打开书签 B" })).toBeNull()
+  const data = transfer(urls[2])
+  fireEvent.dragStart(screen.getByRole("button", { name: "打开书签 C" }), { dataTransfer: data })
+  expect(data.setData).toHaveBeenCalledWith(BOOKMARK_DRAG, urls[2])
+  fireEvent.dragOver(folder, { dataTransfer: data })
+  fireEvent.drop(folder, { dataTransfer: data })
+  expect(onChange).toHaveBeenCalledTimes(1)
+  const moved = apply(onChange, grouped)
+  expect(moved.groups[0].urls).toEqual([urls[1], urls[2]])
+  view.rerender(bar(moved))
+  expect(within(section).getByRole("button", { name: "打开书签 C" })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "关闭全部书签" }))
+  fireEvent.click(screen.getByRole("button", { name: "全部书签" }))
+  expect(screen.getByRole("button", { name: "展开分组 工作" })).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "删除分组 工作" }))
-  const result = apply(onChange, grouped)
+  const result = apply(onChange, moved)
   expect(result.groups).toEqual([])
   expect(result.bar).toContain(`b:${urls[1]}`)
 })
@@ -76,7 +90,7 @@ it("lists groups in the all-bookmarks sheet, accepts drops into them and keeps b
 it("searches across groups and shows them flat", () => {
   render(<BookmarksSheet open onOpenChange={vi.fn()} items={items} layout={grouped} onLayoutChange={vi.fn()} onNavigate={vi.fn()} />)
   fireEvent.change(screen.getByLabelText("搜索书签"), { target: { value: "b.test" } })
-  expect(screen.queryByRole("button", { name: "折叠分组 工作" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "展开分组 工作" })).toBeNull()
   expect(screen.getAllByRole("button", { name: /^打开书签/ })).toHaveLength(1)
 })
 
@@ -100,8 +114,54 @@ it("drops a dragged group on empty bar space to put it last", () => {
 
 it("makes a group section in the sheet draggable", () => {
   render(<BookmarksSheet open onOpenChange={vi.fn()} items={items} layout={grouped} onLayoutChange={vi.fn()} onNavigate={vi.fn()} />)
-  const header = screen.getByRole("button", { name: "折叠分组 工作" }).parentElement!
+  const header = screen.getByRole("button", { name: "展开分组 工作" }).parentElement!
   const data = groupTransfer("")
   fireEvent.dragStart(header, { dataTransfer: data })
   expect(data.setData).toHaveBeenCalledWith("application/x-vessel-bookmark-group", "g1")
+})
+
+it("creates a nested folder in the sheet and drops a bookmark only into that folder", () => {
+  const onChange = vi.fn()
+  const sheet = (layout: BookmarkLayout) => <BookmarksSheet open onOpenChange={vi.fn()} items={items} layout={layout} onLayoutChange={onChange} onNavigate={vi.fn()} />
+  const view = render(sheet(grouped))
+  fireEvent.click(screen.getByRole("button", { name: "在 工作 中新建子分组" }))
+  fireEvent.change(screen.getByLabelText("分组名称"), { target: { value: "项目资料" } })
+  fireEvent.click(screen.getByRole("button", { name: "创建" }))
+  const created = apply(onChange, grouped)
+  expect(created.groups[1]).toMatchObject({ name: "项目资料", parentId: "g1", urls: [] })
+  expect(created.bar).not.toContain(`g:${created.groups[1].id}`)
+  view.rerender(sheet(created))
+  const root = screen.getByRole("button", { name: "折叠分组 工作" }).closest("section")!
+  const child = within(root).getByRole("button", { name: "展开分组 项目资料" })
+  onChange.mockClear()
+  fireEvent.dragOver(child, { dataTransfer: transfer(urls[0]) })
+  fireEvent.drop(child, { dataTransfer: transfer(urls[0]) })
+  const moved = apply(onChange, created)
+  expect(onChange).toHaveBeenCalledOnce()
+  expect(moved.groups.map((group) => group.urls)).toEqual([[urls[1]], [urls[0]]])
+  view.rerender(sheet(moved))
+  expect(within(child.closest("section")!).getByRole("button", { name: "打开书签 A" })).toBeTruthy()
+})
+
+it("shows nested folders inside the bar popup with the parent counting descendant bookmarks", () => {
+  const layout = moveToGroup(createSubgroup(grouped, "g1", "项目资料", "child"), urls[0], "child")
+  render(<BookmarkBar items={items} layout={layout} onNavigate={vi.fn()} />)
+  const parent = screen.getByRole("button", { name: /工作\s*2/ })
+  expect(screen.queryByText("项目资料")).toBeNull()
+  fireEvent.click(parent)
+  expect(screen.getByText("项目资料").closest("summary")).toBeTruthy()
+})
+
+it("passes the bookmark bar site color to portalled sheets and group dialogs", () => {
+  const props = { items, layout: start, onLayoutChange: vi.fn(), onNavigate: vi.fn(), siteColor: "#38658b" }
+  const view = render(<BookmarkBar {...props} />)
+  fireEvent.click(screen.getByRole("button", { name: "全部书签" }))
+  const sheet = screen.getByRole("dialog")
+  expect(sheet.style.getPropertyValue("--browser-site-color")).toBe("#38658b")
+  fireEvent.click(within(sheet).getByRole("button", { name: "新建分组" }))
+  const dialog = screen.getByRole("dialog", { name: "新建分组" })
+  expect(dialog.style.getPropertyValue("--browser-site-color")).toBe("#38658b")
+  view.rerender(<BookmarkBar {...props} siteColor="#a34672" />)
+  expect(sheet.style.getPropertyValue("--browser-site-color")).toBe("#a34672")
+  expect(dialog.style.getPropertyValue("--browser-site-color")).toBe("#a34672")
 })

@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 const harness = vi.hoisted(() => ({ provider: undefined as any, opener: undefined as any, models: new Map(), open: vi.fn(), dispose: vi.fn(), read: vi.fn(), errors: vi.fn(), definitions: vi.fn() }))
 vi.mock('@/components/core/canvas/variants/code/monaco', () => ({ monaco: {
   Uri: { file: (path: string) => ({ fsPath: path, scheme: 'file' }) },
-  Range: class { constructor(public startLineNumber: number, public startColumn: number, public endLineNumber: number, public endColumn: number) {} },
+  Range: class { static fromPositions(a: any, b: any) { return new this(a.lineNumber, a.column, b.lineNumber, b.column) } constructor(public startLineNumber: number, public startColumn: number, public endLineNumber: number, public endColumn: number) {} },
   languages: { registerDefinitionProvider: (_: string, provider: any) => { harness.provider = provider; return { dispose: harness.dispose } } },
   editor: {
     registerEditorOpener: (opener: any) => { harness.opener = opener; return { dispose: harness.dispose } },
@@ -14,7 +14,8 @@ vi.mock('@/components/core/canvas/variants/code/monaco', () => ({ monaco: {
 vi.mock('@/components/core/canvas/session/document-session', () => ({ readDocument: harness.read }))
 vi.mock('@/components/core/canvas/session/code-model', () => ({ disposeUnusedCodeModel: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { error: harness.errors } }))
-import { registerCodeNavigation, revealCodeDefinition } from '@/components/core/canvas/variants/code/navigation'
+import { registerCodeNavigation } from '@/components/core/canvas/variants/code/navigation'
+import { revealPendingCodeLocation } from '@/components/core/canvas/variants/code/search-bridge'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -34,7 +35,7 @@ it('opens the real workspace tab and restores the definition cursor after mounti
   expect(harness.opener.openCodeEditor(editor, { scheme: 'file', fsPath: '/project/Child.vue' }, { startLineNumber: 8, startColumn: 3 })).toBe(true)
   expect(harness.open).toHaveBeenCalledWith({ path: '/project/Child.vue', name: 'Child.vue', type: 'file' })
   const destination = { setPosition: vi.fn(), revealPositionInCenter: vi.fn(), focus: vi.fn() } as any
-  revealCodeDefinition('/project/Child.vue', destination)
+  revealPendingCodeLocation('/project/Child.vue', destination)
   expect(destination.setPosition).toHaveBeenCalledWith({ lineNumber: 8, column: 3 })
   expect(destination.focus).toHaveBeenCalledOnce()
   subscription.dispose(); vi.runAllTimers(); vi.useRealTimers()
@@ -53,4 +54,17 @@ it('ignores other editors and cancels stale definition results after unmounting'
   expect(await request).toEqual([])
   expect(harness.read).not.toHaveBeenCalled()
   vi.runAllTimers(); vi.useRealTimers()
+})
+
+it('provides a full import link and source preview while jumping to the exact target position', async () => {
+  const model = { uri: { fsPath: '/project/App.vue' }, getLanguageId: () => 'html', getVersionId: () => 1, getOffsetAt: () => 12, getValue: () => "import Child from './Child.vue'", getPositionAt: (offset: number) => ({ lineNumber: 1, column: offset + 1 }) }
+  const editor = { getModel: () => model } as any
+  harness.models.set('/project/Child.vue', { getLineCount: () => 20, getLineMaxColumn: () => 10 })
+  harness.definitions.mockResolvedValue([{ path: '/project/Child.vue', lineNumber: 1, column: 1, endLineNumber: 1, endColumn: 1, originSpan: { start: 18, length: 13 } }])
+  const subscription = registerCodeNavigation(editor, { openWorkspaceFile: harness.open } as any)
+  const [link] = await harness.provider.provideDefinition(model, {}, { isCancellationRequested: false })
+  expect(link.originSelectionRange).toMatchObject({ startColumn: 19, endColumn: 32 })
+  expect(link.range.endLineNumber).toBe(20)
+  expect(link.targetSelectionRange).toMatchObject({ startLineNumber: 1, endLineNumber: 1, startColumn: 1, endColumn: 1 })
+  subscription.dispose(); vi.runAllTimers(); vi.useRealTimers()
 })

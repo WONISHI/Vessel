@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react"
+import { readSelectedResourceProject, selectResourceProject } from "./current-project"
 export type LibraryProject = { name: string; path: string }
 type LibraryMeta = { count?: number; pins?: LibraryProject[]; lastPinned?: LibraryProject; recent?: LibraryProject[] }
 const key = "resource-library-meta"
@@ -54,17 +55,14 @@ export function useLibraryMeta() {
 
 /** Re-enter the current project; use the last pin only when no selection exists. */
 export function selectLastPinned() {
-  try {
-    const current = JSON.parse(localStorage.getItem("resource_current_project") || "null")
-    if (typeof current?.path === "string" && current.path && typeof current.name === "string" && current.name) {
-      // Also refresh a kept-alive route after a project was selected in its preview.
-      window.dispatchEvent(new Event("vessel:resource-changed"))
-      return true
-    }
-  } catch { /* An invalid selection can fall back to the last pinned project. */ }
+  if (readSelectedResourceProject()) {
+    // Also refresh a kept-alive route after a project was selected in its preview.
+    window.dispatchEvent(new Event("vessel:resource-changed"))
+    return true
+  }
   const project = readLibraryMeta().lastPinned
   if (!project) return false
-  localStorage.setItem("resource_current_project", JSON.stringify({ ...project, files: [] }))
+  selectResourceProject(project)
   window.dispatchEvent(new Event("vessel:resource-changed"))
   return true
 }

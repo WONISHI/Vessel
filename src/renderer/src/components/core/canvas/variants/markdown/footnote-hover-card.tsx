@@ -1,11 +1,10 @@
 import { Trash2 } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from "react"
+import { useEffect, useRef, useState, type RefObject } from "react"
 import { parseFootnotes } from "@vessel/obsidian"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { Portal } from "@radix-ui/react-hover-card"
-
-const PreviewBody = lazy(() => import("./section-preview/components/preview-body").then((module) => ({ default: module.PreviewBody })))
+import { PreviewBody } from "./section-preview/components/preview-body"
 
 type Note = { id: string; title: string; number: number; content: string; rect: DOMRect }
 export function FootnoteHoverCard({ host, source, onDelete, workspacePath = "", documentPath = "" }: { workspacePath?: string; documentPath?: string; host: RefObject<HTMLDivElement | null>; source: () => string; onDelete?: (id: string) => void }) {
@@ -125,9 +124,7 @@ export function FootnoteHoverCard({ host, source, onDelete, workspacePath = "", 
               <span className="truncate text-xs font-medium" title={note?.title}>{note?.title}</span>
             </div>
             {note && (
-              <Suspense fallback={<p className="text-xs text-muted-foreground">正在加载…</p>}>
-                <PreviewBody key={note.id} source={note.content} workspacePath={workspacePath} documentPath={documentPath} />
-              </Suspense>
+              <PreviewBody key={note.id} source={note.content} workspacePath={workspacePath} documentPath={documentPath} />
             )}
           </HoverCardContent>
         </Portal>

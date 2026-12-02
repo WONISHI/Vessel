@@ -17,6 +17,8 @@ Vessel's build adapter changes only host integration:
   Original screenshot tool hotkeys remain available alongside Vessel's entry
   shortcut. Closing/restarting the capture module never exits Vessel.
 - Expose capture/settings/pin entry points to Vessel.
+- Capture the initial macOS desktop frame through Vessel's main process before
+  showing the eSearch overlay, and keep the overlay on the selected display.
 - Initialize the capture toolbar at 32px (including a one-time migration of the
   original 48px size); later user changes in the original settings are retained.
 - Bridge Electron 44's ClipboardItem API to Vessel Electron 39's native clipboard.

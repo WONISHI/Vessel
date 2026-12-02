@@ -20,6 +20,7 @@ it("loads exact source and saves edits to the selected file", async () => {
   window.electronAPI = { readContent: vi.fn().mockResolvedValue("const x = 1\n"), saveContent: save } as unknown as Window["electronAPI"]
   render(<CodeCanvas activeFilePath="/repo/a.ts" />)
   const input = await screen.findByRole("textbox")
+  expect(input.style.fontSize).toBe("12px")
   expect(save).not.toHaveBeenCalled()
   fireEvent.change(input, { target: { value: "const x = 2\n" } })
   await waitFor(() => expect(save).toHaveBeenCalledWith("/repo/a.ts", "const x = 2\n"))

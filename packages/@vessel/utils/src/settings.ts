@@ -1,6 +1,8 @@
 import type { AppSettings } from "@vessel/type"
 import { defaultDirectoryTreeSettings } from "./directory-tree"
 
+export const defaultEditorFontSize = 12
+
 export const defaultSettings: AppSettings = {
   directoryTree: structuredClone(defaultDirectoryTreeSettings),
   fileTypeBadgesEnabled: false,
@@ -14,6 +16,7 @@ export const defaultSettings: AppSettings = {
   browserDefaultZoom: 1,
   proxyEnabled: false,
   browserGroupSameDomain: true,
+  browserGroupBookmarksSameDomain: false,
   resourceTreeStickyScroll: true,
   browserDevtoolsFollowWindow: false,
   externalScreenshot: true,
@@ -34,7 +37,7 @@ export const defaultSettings: AppSettings = {
   markdownBackground: "default",
   editorTheme: "system",
   editorFont: "Menlo",
-  editorFontSize: 14,
+  editorFontSize: defaultEditorFontSize,
   accent: "#16a34a",
   backup: {
     syncExcludeRules: "{folder:.vessel,.vscode,node-modules,.git,.obsidian,file:.DS_Store}",

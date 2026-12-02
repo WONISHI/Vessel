@@ -14,7 +14,7 @@ it("migrates, validates and persists editor typography independently from interf
     const handlers = new Map<string, (...args: any[]) => any>()
     registerSettings({ ipc: { handle: (name: string, handler: (...args: any[]) => any) => handlers.set(name, handler) }, once: vi.fn(), send: vi.fn() } as any)
     const current = handlers.get("settings:get")!()
-    expect(current).toMatchObject({ editorFont: "Menlo", editorFontSize: 14, editorTheme: "system" })
+    expect(current).toMatchObject({ editorFont: "Menlo", editorFontSize: 12, editorTheme: "system" })
     const save = (patch: object) => handlers.get("settings:save")!(null, { ...current, ...patch })
     for (const editorFontSize of [9, 33, 12.5, NaN]) await expect(save({ editorFontSize })).rejects.toThrow("编辑器字体大小")
     await expect(save({ editorFont: "invalid" })).rejects.toThrow("编辑器字体无效")

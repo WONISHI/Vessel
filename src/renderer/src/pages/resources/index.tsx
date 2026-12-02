@@ -9,13 +9,7 @@ import WorkspacePage from "@/components/workspace/index"
 import type { WorkspaceData } from "@vessel/type"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { readLibraryMeta, rememberLibraryProject } from "./library-state"
-
-function readSelectedProject(): (WorkspaceData & { initialFile?: string }) | null {
-  try {
-    const value = JSON.parse(localStorage.getItem('resource_current_project') || 'null')
-    return typeof value?.path === 'string' && value.path && typeof value.name === 'string' && value.name ? { ...value, files: Array.isArray(value.files) ? value.files : [] } : null
-  } catch { return null }
-}
+import { readSelectedResourceProject, restoreSelectedResourceProject, selectResourceProject } from "./current-project"
 
 function EmptyResourceLibrary({ onAdded }: { onAdded: (project: { name: string; path: string }) => void }) {
   const navigate = useNavigate()
@@ -26,22 +20,27 @@ function EmptyResourceLibrary({ onAdded }: { onAdded: (project: { name: string; 
 
 /** Renders the resource route component. */
 export function ResourceRoute() {
-  const [project, setProject] = useState(readSelectedProject)
-  const [restoring, setRestoring] = useState(() => !readSelectedProject())
+  const [project, setProject] = useState(readSelectedResourceProject)
+  const [restoring, setRestoring] = useState(() => !readSelectedResourceProject())
   const currentPath = useRef(project?.path)
   useLayoutEffect(() => { currentPath.current = project?.path }, [project?.path])
   useEffect(() => {
     if (!restoring) return
     let disposed = false
-    void window.electronAPI.getAppState<Array<{ name: string; path: string }>>('project-library').then(saved => {
+    void restoreSelectedResourceProject().then(async restored => {
       if (disposed || currentPath.current) return
+      if (restored) { setProject(restored); return }
+      const [saved, last] = await Promise.all([
+        window.electronAPI.getAppState<Array<{ name: string; path: string }>>('project-library'),
+        window.electronAPI.getAppState<{ path: string }>('resources-last').catch(() => null)
+      ])
+      if (disposed || currentPath.current) return
+      const current = readSelectedResourceProject()
+      if (current) { setProject(current); return }
       const projects = Array.isArray(saved) ? saved.filter(item => typeof item?.name === 'string' && item.name && typeof item.path === 'string' && item.path) : []
-      const selected = projects.find(item => item.path === readLibraryMeta().lastPinned?.path) ?? projects[0]
-      if (selected) {
-        const next = { name: selected.name, path: selected.path, files: [] }
-        localStorage.setItem('resource_current_project', JSON.stringify(next))
-        setProject(next)
-      }
+      const selected = projects.find(item => item.path === last?.path)
+        ?? projects.find(item => item.path === readLibraryMeta().lastPinned?.path) ?? projects[0]
+      if (selected) setProject(selectResourceProject(selected))
     }).catch(error => { if (!disposed) console.error('读取项目资源库失败', error) }).finally(() => { if (!disposed) setRestoring(false) })
     return () => { disposed = true }
   }, [restoring])
@@ -51,7 +50,7 @@ export function ResourceRoute() {
   useEffect(() => {
     /** Refreshes the current state. */
     const update = () => {
-      const next = readSelectedProject()
+      const next = readSelectedResourceProject()
       if (next) { rememberLibraryProject(next); rememberOpenedResourceProject(next) }
       if (next?.path === currentPath.current) setProject(next)
       else void transitionPage(() => setProject(next), "resources", { contentReady: true }).catch(error => console.error("项目切换动效失败", error))

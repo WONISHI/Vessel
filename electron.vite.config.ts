@@ -2,7 +2,7 @@ import { guestScriptPlugin } from "./src/shared/guest-script-plugin"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "electron-vite"
 import { execFileSync } from "node:child_process"
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs"
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { createRequire } from "node:module"
 import { resolve } from "path"
@@ -213,16 +213,28 @@ function workspaceGraphAssets() {
   } }
 }
 
+/** Ship the browser distribution on the LAN server's own origin, including Monaco workers and fonts. */
+function jsonShareMonacoAssets() {
+  return { name: "vessel-json-share-monaco", generateBundle(this: { emitFile: (asset: { type: "asset"; fileName: string; source: Buffer }) => void }) {
+    const source = resolveFromRoot(createRequire(import.meta.url).resolve("monaco-editor/package.json"), "../min/vs")
+    for (const file of readdirSync(source, { recursive: true })) {
+      if (typeof file !== "string" || file.endsWith(".map")) continue
+      const path = resolve(source, file)
+      if (statSync(path).isFile()) this.emitFile({ type: "asset", fileName: `json-share/vs/${file.replace(/\\/g, "/")}`, source: readFileSync(path) })
+    }
+  } }
+}
+
 export default defineConfig({
   main: {
     plugins: [{ name: 'vessel-complete-esearch', configResolved() {
       execFileSync(process.execPath, [resolveFromRoot('scripts/prepare-esearch-full.mjs')], { cwd: projectRoot, stdio: 'inherit' })
       execFileSync(process.execPath, [resolveFromRoot('scripts/prepare-esearch-full-assets.cjs'), '--ensure'], { cwd: projectRoot, stdio: 'inherit' })
-    } }, workspaceGraphAssets(), macPasswordAuthentication()],
+    } }, workspaceGraphAssets(), macPasswordAuthentication(), jsonShareMonacoAssets()],
     root: projectRoot,
     // Workspace 包导出 TS 源码，必须编译进产物，不能留给 Electron require。
     build: {
-      rollupOptions: { input: { index: resolveFromRoot("src/main/index.ts"), "code-diagnostics-worker": resolveFromRoot("src/main/diagnostics/code-diagnostics-worker.ts"), "workspace-graph-worker": resolveFromRoot("src/main/workspace/graph-worker.ts") } },
+      rollupOptions: { input: { index: resolveFromRoot("src/main/index.ts"), "code-diagnostics-worker": resolveFromRoot("src/main/diagnostics/code-diagnostics-worker.ts"), "workspace-graph-worker": resolveFromRoot("src/main/workspace/graph-worker.ts"), "json-share/client": resolveFromRoot("src/renderer/src/pages/debug/json/share-client.ts") } },
       externalizeDeps: { exclude: ["@vessel/obsidian", "@vessel/utils", "@vessel/react-router", "@vessel/sync", "@vessel/type"] }
     },
     resolve: {

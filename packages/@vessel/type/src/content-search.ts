@@ -1,6 +1,8 @@
 export interface ContentSearchOptions {
   root: string
   query: string
+  /** Files and directories within root; empty means the entire root. */
+  paths?: string[]
   caseSensitive?: boolean
   wholeWord?: boolean
   regex?: boolean

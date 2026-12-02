@@ -3,6 +3,7 @@ import { ProjectPreview } from "@/components/workspace/components/layout-aside/p
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { rememberLibraryProject, updateLibraryMeta } from "@/pages/resources/library-state"
+import { selectResourceProject } from "@/pages/resources/current-project"
 import { FolderPlus } from "lucide-react"
 import { useEffect, useState } from "react"
 
@@ -38,7 +39,7 @@ export function ProjectLibrary({ pinned, onPin, onProjectAdded }: { pinned: bool
       const projects = Array.isArray(saved) ? saved : []
       const next = projects.some((item) => item.path === project.path) ? projects : [...projects, { name: project.name, path: project.path }]
       await window.electronAPI.setAppState("project-library", next)
-      localStorage.setItem("resource_current_project", JSON.stringify({ name: project.name, path: project.path, files: [] }))
+      selectResourceProject(project)
       rememberLibraryProject(project)
       projectCache.projects = next
       updateLibraryMeta({ count: next.length })

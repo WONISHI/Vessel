@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-const mock = vi.hoisted(() => ({ windows: [] as any[], handlers: new Map<string, (...args: any[]) => any>(), userData: '/tmp/vessel-esearch-host-test', paths: vi.fn(), quit: vi.fn(), unregister: vi.fn(), write: vi.fn(), clipboardText: 'fixture text' }))
+const mock = vi.hoisted(() => ({ windows: [] as any[], handlers: new Map<string, (...args: any[]) => any>(), userData: '/tmp/vessel-esearch-host-test', paths: vi.fn(), quit: vi.fn(), unregister: vi.fn(), write: vi.fn(), clipboardText: 'fixture text', getSources: vi.fn() }))
 vi.mock('electron', () => {
   class Window {
     closed = false
@@ -12,6 +12,7 @@ vi.mock('electron', () => {
     static fromWebContents(contents: any) { return contents.owner }
   }
   return { BrowserWindow: Window, WebContentsView: Window,
+    desktopCapturer: { getSources: mock.getSources },
     app: { getPath: () => mock.userData, setPath: mock.paths, quit: mock.quit },
     session: { fromPartition: (partition: string) => ({ partition }) },
     ipcMain: { on: (channel: string, listener: any) => mock.handlers.set(channel, listener), handle: (channel: string, listener: any) => mock.handlers.set(channel, listener) },
@@ -20,7 +21,20 @@ vi.mock('electron', () => {
     nativeImage: {}
   }
 })
-import { app, BrowserWindow, ipcMain, globalShortcut, clipboard, ClipboardItem, sendToESearchRenderer, configureCaptureToolbar } from '../../packages/@vessel/esearch-full/electron-host'
+import { app, BrowserWindow, ipcMain, globalShortcut, clipboard, ClipboardItem, sendToESearchRenderer, configureCaptureToolbar, captureDesktopFrame } from '../../packages/@vessel/esearch-full/electron-host'
+
+it('captures the selected display in physical pixels even when desktop sources are out of order', async () => {
+  const png = Buffer.from('selected desktop')
+  const resize = vi.fn(() => ({ toPNG: () => png }))
+  mock.getSources.mockResolvedValue([
+    { display_id: '1', thumbnail: { toPNG: () => Buffer.from('incorrect display') } },
+    { display_id: '2', thumbnail: { isEmpty: () => false, getSize: () => ({ width: 2878, height: 1798 }), resize } }
+  ])
+  const display = { id: 2, bounds: { x: -1440, y: 100, width: 1440, height: 900 }, scaleFactor: 2 } as Electron.Display
+  expect(await captureDesktopFrame(display)).toBe(png)
+  expect(mock.getSources).toHaveBeenCalledWith({ types: ['screen'], thumbnailSize: { width: 2880, height: 1800 } })
+  expect(resize).toHaveBeenCalledWith({ width: 2880, height: 1800, quality: 'best' })
+})
 it('shrinks the original toolbar once and preserves subsequent custom sizes', () => {
   const data = new Map<string, unknown>([['工具栏.按钮大小', 48]])
   const store = { get: (key: string) => data.get(key), set: (key: string, value: unknown) => { data.set(key, value) } }

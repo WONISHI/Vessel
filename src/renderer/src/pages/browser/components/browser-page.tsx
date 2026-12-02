@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react"
-import { effectiveSiteColor } from "@/pages/browser/favicon-color"
+import { siteAccentStyle } from "@/pages/browser/favicon-color"
 import { BrowserContextMenu } from "./browser-page/browser-context-menu"
 import { browserTabAction } from "@/pages/browser/tab-state"
 import { NavigationNotice } from "@/pages/browser/components/browser-page/navigation-notice"
@@ -22,6 +22,7 @@ import { SplitTabPicker } from "@/pages/browser/components/browser-page/split-ta
 import { BrowserHome } from "@/pages/browser/components/browser-page/browser-home"
 import { BrowserFrozenPage } from "@/pages/browser/components/browser-page/browser-frozen-page"
 import { BrowserStatusLeft } from "@/pages/browser/components/browser-page/browser-status-left"
+import { BrowserQuickControls } from "@/pages/browser/components/browser-page/browser-quick-controls"
 
 /** Renders the browser page component. */
 export function BrowserPage({ visible = true }: { visible?: boolean }) {
@@ -34,6 +35,7 @@ export function BrowserPage({ visible = true }: { visible?: boolean }) {
   const paneStyle = sideStyle(activeSide)
   const matePaneStyle = sideStyle(activeSide === 0 ? 1 : 0)
   const pickerTab = split && splitPair ? tabs.find((item) => item.id === splitPair.right && item.picker) : undefined
+  const hideToolbar = toolbarCollapsed || b.browserFullscreen
 
   return (
     <Layout
@@ -46,13 +48,15 @@ export function BrowserPage({ visible = true }: { visible?: boolean }) {
         />
       }
     >
-      <main className="vessel-browser flex min-w-0 flex-1 flex-col overflow-hidden font-sans" style={{ "--browser-site-color": effectiveSiteColor(tab.faviconColor) } as CSSProperties}>
-        <BrowserTabs b={b} />
-        <div className="browser-toolbar-collapse relative shrink-0" data-collapsed={toolbarCollapsed} aria-hidden={toolbarCollapsed} inert={toolbarCollapsed}>
+      <main className="vessel-browser flex min-w-0 flex-1 flex-col overflow-hidden font-sans" style={siteAccentStyle(tab.faviconColor)}>
+        {!b.browserFullscreen && <BrowserTabs b={b} />}
+        <div className="browser-toolbar-collapse relative shrink-0" data-collapsed={hideToolbar} aria-hidden={hideToolbar} inert={hideToolbar}>
           <div className="browser-toolbar-collapse-inner">
             <BrowserToolbar b={b} visible={visible} />
             {b.bookmarksVisible && <BookmarkBar
               items={bookmarks}
+              discoverIcons={!b.incognito}
+              onIconResolved={b.rememberBookmarkIcon}
               onNavigate={navigate}
               onOpenNewTab={(url) => browserTabAction("new", undefined, url)}
               onRemove={removeBookmark}
@@ -60,7 +64,7 @@ export function BrowserPage({ visible = true }: { visible?: boolean }) {
               onImport={importBookmarks}
               layout={bookmarkLayout}
               onLayoutChange={editBookmarkLayout}
-              siteColor={effectiveSiteColor(tab.faviconColor)}
+              siteColor={tab.faviconColor}
             />}
           </div>
         </div>
@@ -211,6 +215,7 @@ export function BrowserPage({ visible = true }: { visible?: boolean }) {
             </button>
           }
         />
+        {b.quickControlsEnabled && b.quickControlsOpen && <BrowserQuickControls key={tab.id} b={b} />}
       </main>
     </Layout>
   )

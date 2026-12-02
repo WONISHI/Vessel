@@ -1,29 +1,32 @@
+import { declaredSiteIcons, pageBrandIcon } from "./site-icon-candidates"
+
 /** Runs in the page world so page handlers and history calls are observable. */
 export const pageObserverScript = `(() => {
   if (window.__vesselPageObserver) return;
   window.__vesselPageObserver = true;
   const bridge = window.vesselPageBridge;
   if (!bridge) return;
-  let lastIcon = '';
-  const reportIcon = () => {
-    const links = [...document.querySelectorAll('link[rel][href]')];
-    const icon = links.find(link => link.rel.toLowerCase().split(/\\s+/).includes('icon'))
-      || links.find(link => link.rel.toLowerCase().includes('apple-touch-icon'));
-    const href = icon?.href;
-    if (href && href !== lastIcon) {
-      lastIcon = href;
-      bridge.report('favicon', href);
-    }
+  let lastIcons = '';
+  const reportIcons = () => {
+    if (!/^https?:$/.test(location.protocol)) return;
+    const icons = document.head ? (${declaredSiteIcons.toString()})(document.head, document.baseURI, query => window.matchMedia?.(query).matches ?? true) : [];
+    const brand = (${pageBrandIcon.toString()})();
+    const signature = JSON.stringify([icons, brand]);
+    if (signature === lastIcons) return;
+    lastIcons = signature;
+    bridge.report('favicon', { icons, brand });
   };
-  reportIcon();
-  if (document.head) {
-    let scheduled = false;
-    new MutationObserver(() => {
-      if (scheduled) return;
-      scheduled = true;
-      queueMicrotask(() => { scheduled = false; reportIcon(); });
-    }).observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'rel'] });
-  }
+  reportIcons();
+  window.addEventListener('load', reportIcons, { once: true });
+  let scheduled = false;
+  const observer = new MutationObserver(() => {
+    if (scheduled) return;
+    scheduled = true;
+    queueMicrotask(() => { scheduled = false; reportIcons(); });
+  });
+  if (document.head) observer.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'rel', 'media', 'content'] });
+  const header = document.querySelector('header, nav, [role="banner"]');
+  if (header) observer.observe(header, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'srcset', 'href'] });
   const editable = () => {
     let element = document.activeElement;
     while (element && element.shadowRoot && element.shadowRoot.activeElement) element = element.shadowRoot.activeElement;
