@@ -8,6 +8,7 @@
 .todo-calendar {
   container-type: inline-size;
 }
+.todo-calendar-month-viewport { overflow:hidden; transition:height 240ms ease; }
 @container (max-width: 700px) {
   .todo-calendar-layout {
     grid-template-columns: minmax(0, 386px);
@@ -52,4 +53,4 @@ html.dark .todo-calendar-nav:not([data-today="true"]):hover {
 }
 html.dark .todo-calendar-nav[data-today="true"]:hover { background: #15803d !important; border-color: #22c55e !important; }
 html.dark .todo-calendar-day:focus-visible { outline: 2px solid #4ade80; outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .todo-calendar-day, .todo-calendar-nav { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .todo-calendar-day, .todo-calendar-nav, .todo-calendar-month-viewport { transition: none; } }

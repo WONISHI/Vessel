@@ -125,7 +125,9 @@ function watchWindowShortcuts(window: BrowserWindow) {
   const { webContents } = window
   webContents.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown") return
-    if ((input.code === "F5" || input.key === "F5") && !input.control && !input.meta && !input.alt && !input.shift) {
+    const refresh = (input.code === "F5" || input.key === "F5") && !input.control && !input.meta && !input.alt && !input.shift
+    const commandRefresh = input.code === "KeyR" && (input.control || input.meta) && !input.alt && !input.shift
+    if (refresh || commandRefresh) {
       event.preventDefault()
       if (!input.isAutoRepeat) void webContents.executeJavaScript(`window.dispatchEvent(new Event("vessel-browser-refresh"))`).catch((error) => console.error("浏览器刷新失败", error))
       return
@@ -135,7 +137,7 @@ function watchWindowShortcuts(window: BrowserWindow) {
       if (input.code === "KeyI" && ((input.alt && input.meta) || (input.control && input.shift))) event.preventDefault()
     } else if (input.code === "F12" && !input.isAutoRepeat) {
       void webContents
-        .executeJavaScript(`!!document.querySelector("[data-vessel-browser-page]:not([hidden])")`)
+        .executeJavaScript(`!!document.querySelector('[data-activity-surface="browser"][data-activity-focused="true"] [data-vessel-browser-page]:not([hidden])')`)
         .catch(() => false)
         .then((browserVisible) => {
           if (browserVisible || webContents.isDestroyed()) return

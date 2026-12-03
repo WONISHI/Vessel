@@ -1,6 +1,17 @@
 import { expect, it, vi } from 'vitest'
 import { browserPopupOverlapsPane, popupOverlapsPane, watchBrowserPopupOverlap } from '@/pages/browser/popup-overlap'
 const pane={left:960,right:1400,top:160,bottom:900,width:440,height:740}
+it('ignores the browser docking frame while preserving occlusion from another floating activity', () => {
+ const sheet = document.createElement('div')
+ sheet.setAttribute('role', 'dialog'); sheet.dataset.state = 'open'; sheet.dataset.activityDock = 'browser'
+ sheet.getBoundingClientRect = () => ({ ...pane } as DOMRect)
+ document.body.append(sheet)
+ try {
+  expect(browserPopupOverlapsPane(pane)).toBe(false)
+  sheet.dataset.activityDock = 'git'
+  expect(browserPopupOverlapsPane(pane)).toBe(true)
+ } finally { sheet.remove() }
+})
 it('keeps right-docked DevTools visible when the left activity menu opens',()=>{
  expect(popupOverlapsPane({left:52,right:280,top:300,bottom:480,width:228,height:180},pane)).toBe(false)
 })

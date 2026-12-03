@@ -1,7 +1,7 @@
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { GitCommitContextMenu } from "./git-commit-context-menu"
 import { GitSearchDate } from "./git-search-date"
-import { calendarDateKey } from "@vessel/utils"
+import { getGitViewState, useGitViewState } from "../view-state"
 import { useEffect, useRef, useState } from "react"
 import type { GitCommitDetail, GitCommitItem } from "@vessel/type"
 import type { GitSearchOptions } from "@vessel/type/git"
@@ -19,15 +19,17 @@ import { cleanGitErrorMessage } from "../utils"
 const fields = { message: "提交信息", sha: "提交 SHA", branch: "分支", file: "文件变更", author: "用户" } as const
 
 export function GitSearchPanel({ g }: { g: GitPageModel }) {
-  const [query, setQuery] = useState("")
-  const [field, setField] = useState<GitSearchOptions["field"]>("message")
-  const [from, setFrom] = useState("1980-01-01")
-  const [to, setTo] = useState(() => calendarDateKey(new Date()))
+  const [search, setSearch] = useGitViewState(g.repoPath, "search")
+  const { query, field, from, to, selected } = search
+  const setQuery = (query: string) => setSearch(previous => ({ ...previous, query, selected: undefined, loaded: 100 }))
+  const setField = (field: GitSearchOptions["field"]) => setSearch(previous => ({ ...previous, field, selected: undefined, loaded: 100 }))
+  const setFrom = (from: string) => setSearch(previous => ({ ...previous, from, selected: undefined, loaded: 100 }))
+  const setTo = (to: string) => setSearch(previous => ({ ...previous, to, selected: undefined, loaded: 100 }))
+  const setSelected = (selected: string | undefined) => setSearch(previous => previous.selected === selected ? previous : { ...previous, selected })
   const [commits, setCommits] = useState<GitCommitItem[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
-  const [selected, setSelected] = useState<string>()
   const [detail, setDetail] = useState<GitCommitDetail | null>(null)
   const [diff, setDiff] = useState("")
   const generation = useRef(0)
@@ -39,7 +41,6 @@ export function GitSearchPanel({ g }: { g: GitPageModel }) {
     const version = ++generation.current
     busy.current = false
     setCommits([])
-    setSelected(undefined)
     setDetail(null)
     setDiff("")
     setError("")
@@ -48,11 +49,20 @@ export function GitSearchPanel({ g }: { g: GitPageModel }) {
     if (!query.trim()) return
     const timer = setTimeout(() => {
       busy.current = true
-      void window.electronAPI.git.searchCommits(g.repoPath, { ...filters, limit: 100 }).then((result) => {
+      const restoreCount = getGitViewState(g.repoPath).search.loaded
+      void window.electronAPI.git.searchCommits(g.repoPath, { ...filters, limit: 100 }).then(async (result) => {
         if (version !== generation.current) return
-        setCommits(result.commits)
+        let commits = result.commits
+        while (result.hasMore && commits.length < restoreCount) {
+          result = await window.electronAPI.git.searchCommits(g.repoPath, { ...filters, limit: 100, skip: commits.length })
+          if (version !== generation.current) return
+          const next = result.commits.filter(commit => !commits.some(existing => existing.hash === commit.hash))
+          if (!next.length) break
+          commits = [...commits, ...next]
+        }
+        setCommits(commits)
         setHasMore(result.hasMore)
-        setSelected(result.commits[0]?.hash)
+        setSearch(previous => ({ ...previous, loaded: Math.max(100, commits.length), selected: commits.some(commit => commit.hash === previous.selected) ? previous.selected : commits[0]?.hash }))
       }).catch((reason) => { if (version === generation.current) setError(cleanGitErrorMessage(reason)) })
         .finally(() => { if (version === generation.current) { setLoading(false); busy.current = false } })
     }, 250)
@@ -80,7 +90,9 @@ export function GitSearchPanel({ g }: { g: GitPageModel }) {
     try {
       const result = await window.electronAPI.git.searchCommits(g.repoPath, { ...filters, skip: commits.length, limit: 100 })
       if (version !== generation.current) return
-      setCommits((previous) => [...previous, ...result.commits.filter((item) => !previous.some((existing) => existing.hash === item.hash))])
+      const next = [...commits, ...result.commits.filter((item) => !commits.some((existing) => existing.hash === item.hash))]
+      setCommits(next)
+      setSearch(previous => ({ ...previous, loaded: Math.max(100, next.length) }))
       setHasMore(result.hasMore)
       setError("")
     } catch (reason) { if (version === generation.current) setError(cleanGitErrorMessage(reason)) }
@@ -98,7 +110,7 @@ export function GitSearchPanel({ g }: { g: GitPageModel }) {
           {query && <button type="button" aria-label="清空搜索" onClick={() => setQuery("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400"><X className="size-3.5" /></button>}
         </div>
         <span className="text-stone-500">搜索：</span>
-        <Select value={field} onValueChange={(value) => setField(value as GitSearchOptions["field"])}>
+        <Select value={field} onValueChange={(value) => { if (value) setField(value as GitSearchOptions["field"]) }}>
           <SelectTrigger aria-label="Git 搜索类型" className="h-8 w-32 text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>{Object.entries(fields).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
         </Select>

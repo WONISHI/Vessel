@@ -7,6 +7,11 @@
 .network-info-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; font-size:13px; }
 .network-info-grid label,.network-metrics label { display:block; margin-bottom:8px; color:var(--dev-muted); font-size:12px; }
 .network-wide { grid-column:1/-1; }
+.network-address-list { display:flex; flex-direction:column; gap:8px; }
+.network-address-row { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; min-width:0; }
+.network-interface-name { flex-shrink:0; padding:2px 6px; border-radius:4px; background:var(--dev-soft); color:var(--dev-muted); font-size:11px; }
+.network-unavailable { color:var(--dev-muted); }
+.network-address-note { margin-top:4px; color:var(--dev-muted); font-size:11px; overflow-wrap:anywhere; }
 .network-value { display:inline-flex; max-width:100%; align-items:center; gap:8px; }
 .network-value code { overflow-wrap:anywhere; font-size:13px; }
 .network-value button { display:grid; flex-shrink:0; place-items:center; padding:5px; cursor:pointer; color:var(--dev-muted); border-radius:6px; }
@@ -24,6 +29,7 @@
 .network-interface>div { display:flex; flex-direction:column; gap:5px; }
 .network-interface>div span { color:var(--dev-muted); font-size:11px; }
 @media(max-width:760px) { .network-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .network-content { padding:12px; } }
+@media(max-width:520px) { .network-info-grid { grid-template-columns:minmax(0,1fr); } }
 @media(prefers-reduced-motion:reduce) { .network-pulse { animation:none; } }
 
 @keyframes network-test-pulse { 50% { opacity:.35; } }

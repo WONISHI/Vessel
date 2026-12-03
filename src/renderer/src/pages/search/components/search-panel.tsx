@@ -3,11 +3,14 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Highlight } from "@/pages/search/components/highlight"
 import { initialRoot } from "@/pages/search/components/index-shared"
 import { useLiveSearchResults } from "@/pages/search/use-live-search-results"
+import { groupSearchResults } from "@/pages/search/group-search-results"
+import { clearEditorSearchHighlights, setEditorSearchHighlights } from "@/pages/search/editor-search-highlights"
+import { replaceSearchResults } from "@/pages/search/replace-search-results"
 import { FileThemeIcon } from "@/features/file-icons"
 import { getFilePresentation } from "@/components/workspace/components/layout-aside/layout-workspace-sidebar/utils"
 import type { ContentMatch, ContentSearchResult } from "@vessel/type"
-import { ChevronDown, File, FolderOpen, LoaderCircle, Search, X } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { ChevronDown, Ellipsis, File, FolderOpen, ListX, LoaderCircle, RefreshCw, ReplaceAll, Search, X } from "lucide-react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 
 /** Renders the search panel component. */
 export function SearchPanel({
@@ -39,6 +42,13 @@ export function SearchPanel({
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const [query, setQuery] = useState("")
+  const [replacement, setReplacement] = useState("")
+  const [showFilters, setShowFilters] = useState(false)
+  const filtersId = useId()
+  const [replacing, setReplacing] = useState(false)
+  const [replacementMessage, setReplacementMessage] = useState("")
+  const [refresh, setRefresh] = useState(0)
+  const [cleared, setCleared] = useState<ContentSearchResult>()
   const [scope, setScope] = useState("")
   const [include, setInclude] = useState("")
   const [exclude, setExclude] = useState("")
@@ -56,11 +66,12 @@ export function SearchPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const sequence = useRef(0)
+  const cancelSearch = useRef<(() => void) | undefined>(undefined)
 
   useEffect(() => {
     const request = ++sequence.current
     window.electronAPI.cancelContentSearch()
-    setDismissed(undefined)
+    setDismissed(previous => previous?.base === searchKey ? previous : undefined)
     setResult({ matches: [], truncated: false })
     setError("")
     if (!root || !query) {
@@ -91,23 +102,59 @@ export function SearchPanel({
           if (sequence.current === request) setBusy(false)
         })
     }, 250)
-    return () => {
+    let disposed = false
+    const dispose = () => {
+      if (disposed) return
+      disposed = true
       ++sequence.current
       clearTimeout(timer)
       off?.()
       window.electronAPI.cancelContentSearch()
     }
-  }, [root, query, scope, include, exclude, caseSensitive, wholeWord, regex, includeIgnored])
+    cancelSearch.current = dispose
+    return () => {
+      dispose()
+      if (cancelSearch.current === dispose) cancelSearch.current = undefined
+    }
+  }, [root, query, scope, include, exclude, caseSensitive, wholeWord, regex, includeIgnored, refresh, searchKey])
 
-  const groups = useMemo(() => {
-    const map = new Map<string, ContentMatch[]>()
-    result.matches.forEach((match) => {
-      const list = map.get(match.path) ?? []
-      list.push(match)
-      map.set(match.path, list)
-    })
-    return [...map.entries()]
-  }, [result])
+  const groups = useMemo(() => groupSearchResults(result.matches), [result])
+  const clearResults = () => {
+    cancelSearch.current?.()
+    const empty = { matches: [], truncated: false }
+    setResult(empty)
+    setDismissed(undefined)
+    setCollapsed(new Set())
+    setBusy(false)
+    setError("")
+    setReplacementMessage("")
+    setCleared(empty)
+  }
+  const refreshResults = () => {
+    setDismissed(undefined)
+    setReplacementMessage("")
+    setRefresh(value => value + 1)
+  }
+  const replaceAll = async () => {
+    if (busy || replacing || !query || !groups.length) return
+    setReplacing(true)
+    setReplacementMessage("")
+    setError("")
+    try {
+      await replaceSearchResults(root, groups, replacement, query, regex, caseSensitive)
+      setReplacementMessage(`已替换 ${result.matches.length} 处匹配 · ${groups.length} 个文件`)
+      setRefresh(value => value + 1)
+    } catch (reason) { setError(String(reason)) }
+    finally { setReplacing(false) }
+  }
+  const highlightOwner = useRef(Symbol("workspace-search"))
+  useEffect(() => {
+    const owner = highlightOwner.current
+    return () => clearEditorSearchHighlights(owner)
+  }, [])
+  useEffect(() => {
+    setEditorSearchHighlights(highlightOwner.current, { query, regex, caseSensitive, wholeWord, paths: new Set(groups.map(([path]) => path)), selected })
+  }, [groups, query, regex, caseSensitive, wholeWord, selected])
 
   const rows = useMemo(() => {
     type Row = { kind: "file"; key: string; path: string; matches: ContentMatch[] } | { kind: "match"; key: string; match: ContentMatch }
@@ -127,6 +174,7 @@ export function SearchPanel({
           {allowChangeFolder && (
             <button
               aria-label="选择搜索文件夹"
+              disabled={replacing}
               data-title={root || "选择搜索文件夹"}
               className="rounded p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-900"
               onClick={() => {
@@ -136,10 +184,16 @@ export function SearchPanel({
               }}
             ><FolderOpen size={14} /></button>
           )}
-          {busy && <LoaderCircle className="size-3.5 animate-spin text-green-600" />}
+          <button type="button" aria-label="刷新搜索" data-title="刷新搜索" disabled={replacing || !root || !query} onClick={refreshResults} className="rounded p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-900 disabled:opacity-40 disabled:cursor-not-allowed">
+            <RefreshCw size={14} className={busy ? "animate-spin text-green-600" : undefined} />
+          </button>
+          <button type="button" aria-label="清除搜索结果" data-title="清除搜索结果" disabled={replacing || (!busy && !searchResult.matches.length && !error)} onClick={clearResults} className="rounded p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-900 disabled:opacity-40 disabled:cursor-not-allowed">
+            <ListX size={14} />
+          </button>
           {onClose && (
             <button
               aria-label="关闭搜索"
+              disabled={replacing}
               data-title="关闭搜索并返回文件列表"
               onClick={onClose}
               className="rounded p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-900"
@@ -154,18 +208,11 @@ export function SearchPanel({
         <input
           autoFocus
           aria-label="搜索文件内容"
+          disabled={replacing}
           placeholder="搜索文件内容…"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-        {query && (
-          <button
-            aria-label="清空搜索"
-            onClick={() => setQuery("")}
-          >
-            <X size={13} />
-          </button>
-        )}
         {(
           [
             ["Aa", "区分大小写", caseSensitive, setCaseSensitive],
@@ -175,6 +222,7 @@ export function SearchPanel({
         ).map(([label, title, active, change]) => (
           <button
             key={title}
+            disabled={replacing}
             data-title={title}
             aria-label={title}
             aria-pressed={active}
@@ -185,42 +233,56 @@ export function SearchPanel({
           </button>
         ))}
       </div>
+      <div className="search-input-row search-replace-row">
+        <input aria-label="替换内容" placeholder="替换内容…" value={replacement} disabled={replacing} onChange={event => { setReplacement(event.target.value); setReplacementMessage("") }} />
+        <button type="button" aria-label="全部替换" data-title="全部替换" disabled={busy || replacing || !query || !groups.length} onClick={() => void replaceAll()}>
+          {replacing ? <LoaderCircle size={15} className="animate-spin" /> : <ReplaceAll size={15} />}
+        </button>
+        <button type="button" aria-label="更多搜索选项" data-title={showFilters ? "收起搜索选项" : "更多搜索选项"} aria-expanded={showFilters} aria-controls={filtersId} className={showFilters ? "selected" : ""} onClick={() => setShowFilters(value => !value)}><Ellipsis size={15} /></button>
+      </div>
       <div className="mx-3 mb-2 space-y-2">
-        <input
-          className="search-filter"
-          aria-label="搜索范围"
-          placeholder="搜索范围，如 src/pages, README.md"
-          value={scope}
-          onChange={(event) => setScope(event.target.value)}
-        />
-        <input
-          className="search-filter"
-          aria-label="包含文件"
-          placeholder="包含文件，如 *.ts, *.md"
-          value={include}
-          onChange={(event) => setInclude(event.target.value)}
-        />
-        <input
-          className="search-filter"
-          aria-label="排除文件"
-          placeholder="排除文件，如 **/node_modules/**"
-          value={exclude}
-          onChange={(event) => setExclude(event.target.value)}
-        />
+        {showFilters && <div id={filtersId} className="space-y-2">
+          <input
+            className="search-filter"
+            aria-label="搜索范围"
+            disabled={replacing}
+            placeholder="搜索范围，如 src/pages, README.md"
+            value={scope}
+            onChange={(event) => setScope(event.target.value)}
+          />
+          <input
+            className="search-filter"
+            aria-label="包含文件"
+            disabled={replacing}
+            placeholder="包含文件，如 *.ts, *.md"
+            value={include}
+            onChange={(event) => setInclude(event.target.value)}
+          />
+          <input
+            className="search-filter"
+            aria-label="排除文件"
+            disabled={replacing}
+            placeholder="排除文件，如 **/node_modules/**"
+            value={exclude}
+            onChange={(event) => setExclude(event.target.value)}
+          />
+        </div>}
         <label className="flex items-center gap-2 text-[11px] text-stone-500">
           <input
             type="checkbox"
+            disabled={replacing}
             checked={includeIgnored}
             onChange={(event) => setIncludeIgnored(event.target.checked)}
           />
           包含被忽略文件
         </label>
       </div>
+      {replacementMessage && <p role="status" className="px-3 pb-2 text-[11px] text-green-600">{replacementMessage}</p>}
       <div
         role="status"
         className="px-3 pb-2 text-[11px] text-stone-400"
       >
-        {`${result.matches.length} 处匹配 · ${groups.length} 个文件${busy ? " · 搜索中…" : ""}`}
+        {`${result.matches.length} 处匹配 · ${groups.length} 个文件${replacing ? " · 替换中…" : busy ? " · 搜索中…" : ""}`}
         {result.truncated && "（结果已截断，请缩小范围）"}
       </div>
       {error && (
@@ -244,7 +306,7 @@ export function SearchPanel({
                 if (next.has(row.path)) next.delete(row.path)
                 else next.add(row.path)
                 return next
-              })} className="search-file-heading flex h-[30px] min-w-0 max-w-full w-full items-center gap-1.5 rounded-md pl-1.5 pr-8 text-left text-xs hover:bg-[#f0efed]">
+              })} className="search-file-heading flex h-[30px] min-w-0 max-w-full w-full items-center gap-1.5 rounded-md px-1.5 text-left text-xs transition-[padding] duration-150 motion-reduce:transition-none group-hover/search-file:pr-8 group-focus-within/search-file:pr-8 hover:bg-[#f0efed]">
                 <ChevronDown className={`size-3 shrink-0 text-stone-400 ${collapsed.has(row.path) ? "-rotate-90" : ""}`} />
                 <FileThemeIcon name={row.path} className="size-3.5 shrink-0 object-contain" fallback={<File data-tree-icon="file" className={`size-3.5 shrink-0 ${getFilePresentation(row.path).color}`} />} />
                 <span className="flex min-w-0 flex-1 items-baseline gap-2" data-title={row.matches[0].relativePath} data-title-side="right">
@@ -255,8 +317,9 @@ export function SearchPanel({
               </button>
               <button
                 type="button"
+                disabled={replacing}
                 aria-label={`从搜索结果中移除 ${row.matches[0].relativePath}`}
-                className="absolute right-1 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-stone-500 opacity-0 hover:bg-stone-200 focus-visible:outline focus-visible:outline-2 group-hover/search-file:opacity-100 group-focus-within/search-file:opacity-100"
+                className="pointer-events-none absolute right-1 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-stone-500 opacity-0 hover:bg-stone-200 focus-visible:outline focus-visible:outline-2 group-hover/search-file:pointer-events-auto group-hover/search-file:opacity-100 group-focus-within/search-file:pointer-events-auto group-focus-within/search-file:opacity-100"
                 onClick={() => setDismissed(previous => {
                   const paths = new Set(previous?.base === searchKey ? previous.paths : [])
                   paths.add(row.path)
@@ -271,7 +334,7 @@ export function SearchPanel({
               </button>
             )}
           />
-          {!busy && query && root && !groups.length && !error && <p className="p-3 text-xs text-stone-400">没有匹配的文本内容</p>}
+          {!busy && query && root && !groups.length && !error && <p className="p-3 text-xs text-stone-400">{cleared === searchResult ? "搜索结果已清除" : "没有匹配的文本内容"}</p>}
         </div>
       </ScrollArea>
     </aside>

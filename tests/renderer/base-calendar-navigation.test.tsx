@@ -1,10 +1,12 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { mockCalendarBrowser } from "./calendar-browser-mocks"
 import { BaseBreadcrumb } from "@/components/core/canvas/variants/base/components/base-breadcrumb"
 import { ObsidianPropertyValue } from "@/components/obsidian-property-value"
 import { StatusBar } from "@/components/ui/status-bar"
 import { parseCalendarDate } from "@vessel/utils"
 
+beforeEach(mockCalendarBrowser)
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -57,7 +59,7 @@ it("opens the same calendar from the status clock and rejects invalid property d
   expect(parseCalendarDate("2026-04-11T09:32:00Z")?.getDate()).toBe(11)
   render(<StatusBar />)
   fireEvent.click(screen.getByRole("button", { name: "查看日历" }))
-  expect(screen.getByText("仅供查看，不修改原始日期")).toBeTruthy()
+  expect(screen.getByLabelText("只读日历")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "今天" }))
   expect(screen.getByLabelText("只读日历")).toBeTruthy()
 })

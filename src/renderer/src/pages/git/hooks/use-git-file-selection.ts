@@ -2,6 +2,7 @@ import { matchesGitFilePath } from "../file-filter"
 import type { GitFileStatus } from "@vessel/type"
 import { useEffect } from "react"
 import type { GitRepositoryState } from "@/pages/git/hooks/use-git-repository"
+import { useActivityShortcutGuard } from "@/features/activity-dock/context"
 
 /** DOM order reflects tree sorting, filtering and collapsed folders. */
 function visibleFiles(event: React.MouseEvent | React.KeyboardEvent, fallback: GitFileStatus[]) {
@@ -14,6 +15,7 @@ function visibleFiles(event: React.MouseEvent | React.KeyboardEvent, fallback: G
 
 /** 文件列表多选交互与快捷键全选 */
 export function useGitFileSelection(repo: GitRepositoryState, query: string | { staged: string; unstaged: string; conflicts?: string } = "") {
+  const ownsShortcuts = useActivityShortcutGuard()
   const { activeTab, status, setSelectedFile, selectedStagedPaths, setSelectedStagedPaths, selectedUnstagedPaths, setSelectedUnstagedPaths, lastStagedClickedIndex, setLastStagedClickedIndex, lastUnstagedClickedIndex, setLastUnstagedClickedIndex, activeFileSection, setActiveFileSection, selectedConflictPaths, setSelectedConflictPaths, lastConflictClickedIndex, setLastConflictClickedIndex } = repo
 
   const stagedQuery = typeof query === "string" ? query : query.staged
@@ -189,6 +191,7 @@ export function useGitFileSelection(repo: GitRepositoryState, query: string | { 
   useEffect(() => {
     /** Handles key down events. */
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!ownsShortcuts()) return
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "a") return
       const target = e.target as HTMLElement | null
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target?.isContentEditable) {
@@ -228,7 +231,7 @@ export function useGitFileSelection(repo: GitRepositoryState, query: string | { 
 
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [stagedQuery, unstagedQuery, conflictQuery, activeTab, activeFileSection, status])
+  }, [stagedQuery, unstagedQuery, conflictQuery, activeTab, activeFileSection, status, ownsShortcuts])
 
   return { handleStagedItemKeyDown, handleUnstagedItemKeyDown, handleConflictItemClick, handleConflictChecked, handleConflictContextMenu, handleStagedItemClick, handleStagedContextMenu, handleUnstagedItemClick, handleUnstagedContextMenu }
 }

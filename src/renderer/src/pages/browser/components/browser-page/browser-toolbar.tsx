@@ -14,6 +14,7 @@ import { BrowserMore } from "@/pages/browser/components/tools"
 import { createElementPickerScript } from "@/pages/browser/element-picker"
 import { withGuest } from "@/pages/browser/guest-lifecycle"
 import { browserURL } from "@/pages/browser/url"
+import { browserTabAction } from "@/pages/browser/tab-state"
 import { Bug, Home, Info, LoaderCircle, LockKeyhole, Pin, Search, Sparkles, SquareDashedMousePointer } from "lucide-react"
 import { BrowserNavigationButtons } from "./browser-navigation-buttons"
 import "@vscode/codicons/dist/codicon.css"
@@ -191,7 +192,7 @@ export function BrowserToolbar({ b, visible = true }: { b: BrowserPageModel; vis
                 zoomFactor={tab.zoom}
                 zoom={zoom}
                 onFind={() => setFindOpen(true)}
-                onNavigate={navigate}
+                onNavigate={(url) => browserTabAction("new", undefined, url)}
                 guest={() => views.current.get(tab.id)}
                 deviceMode={deviceMode}
                 onDevice={() => {

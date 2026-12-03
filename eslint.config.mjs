@@ -7,7 +7,7 @@ import eslintPluginReactRefresh from "eslint-plugin-react-refresh"
 
 export default defineConfig(
   {
-    ignores: ["**/node_modules", "**/dist", "**/out", "packages/@vessel/esearch-full/upstream/**"]
+    ignores: ["**/node_modules", "**/dist", "**/out", "packages/@vessel/esearch-full/upstream/**", "packages/@vessel/git-graph/upstream/**"]
   },
   tseslint.configs.recommended,
   eslintPluginReact.configs.flat.recommended,

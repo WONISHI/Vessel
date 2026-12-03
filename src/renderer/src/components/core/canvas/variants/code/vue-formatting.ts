@@ -21,7 +21,9 @@ export function registerVueFormatting(monaco: Monaco) {
       const version = model.getVersionId()
       const source = model.getValue()
       try {
-        const text = await formatVue(source, options)
+        const text = model.uri?.scheme === "file"
+          ? await window.electronAPI.formatVueFile(model.uri.fsPath, source, options)
+          : await formatVue(source, options)
         if (token.isCancellationRequested || model.isDisposed() || model.getVersionId() !== version || text === source) return []
         return [{ range: model.getFullModelRange(), text }]
       } catch (error) {

@@ -4,10 +4,14 @@ import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom"
 import LayoutAside from "@/components/workspace/components/layout-aside"
 import LayoutActivityBar from "@/components/layout/activity-bar"
 import { WorkspaceRouteCache } from "@/components/workspace-route-cache"
+import { createMemoryHistory, createRouter } from "@vessel/react-router"
+import { RouterProvider } from "@vessel/react-router/components"
 
-vi.mock("@vessel/react-router", async () => {
+vi.mock("@vessel/react-router", async importOriginal => {
+  const original = await importOriginal<typeof import("@vessel/react-router")>()
+  const { useContext } = await import("react")
   const { useNavigate } = await import("react-router-dom")
-  return { useRouter: () => ({ push: useNavigate() }) }
+  return { ...original, useRouter: () => { const navigate = useNavigate(); return useContext(original.AppRouterContext) ?? { push: navigate } } }
 })
 vi.mock("@/components/ui/sidebar", () => ({
   useSidebar: () => ({ open: true, setOpen: vi.fn(), setOpenMobile: vi.fn(), isMobile: false, width: 280, setWidth: vi.fn() }),
@@ -35,44 +39,21 @@ it("restores the cached workspace rail and sidebar after Git renders a different
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe = vi.fn()
+      unobserve = vi.fn()
+      disconnect = vi.fn()
     }
   )
   Object.defineProperty(window, "electronAPI", { configurable: true, value: { getSettings: vi.fn(async () => ({ backup: {} })), getBackupStatus: vi.fn(async () => ({})) } })
-  render(
-    <MemoryRouter initialEntries={["/editor/file"]}>
-      <Routes>
-        <Route element={<WorkspaceRouteCache />}>
-          <Route
-            path="/editor/*"
-            element={
-              <LayoutAside>
-                <span>工作区文档</span>
-              </LayoutAside>
-            }
-          />
-          <Route
-            path="/git"
-            element={
-              <>
-                <LayoutActivityBar
-                  activity="git"
-                  onActivityChange={() => {}}
-                />
-                <span>Git 页面</span>
-              </>
-            }
-          />
-        </Route>
-      </Routes>
-    </MemoryRouter>
-  )
+  const router = createRouter({ history: createMemoryHistory(["/editor/file"]), routes: [{ component: WorkspaceRouteCache, children: [
+    { path: "/editor", component: () => <LayoutAside><span>工作区文档</span></LayoutAside>, children: [{ path: "file", component: () => null }] },
+    { path: "/git", component: () => <><LayoutActivityBar activity="git" onActivityChange={() => {}} /><span>Git 页面</span></> }
+  ] }] })
+  render(<RouterProvider router={router} />)
   fireEvent.click(await screen.findByRole("button", { name: "Git" }))
   expect(await screen.findByText("Git 页面")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "工作区" }))
-  await waitFor(() => expect(screen.queryByText("Git 页面")).toBeNull())
+  await waitFor(() => expect((screen.getByText("Git 页面").closest("[data-activity-surface]") as HTMLElement).style.display).toBe("none"))
   expect(screen.getByRole("button", { name: "工作区" }).getAttribute("aria-pressed")).toBe("true")
   expect(screen.getByRole("button", { name: "Git" }).getAttribute("aria-pressed")).toBe("false")
   expect(screen.getByTestId("cached-sidebar").textContent).toBe("files")

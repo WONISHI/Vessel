@@ -125,7 +125,7 @@ html.dark .vessel-vditor tr:nth-child(2n) {
 
 /* Workspace chrome: scoped dark separators and selected-tab contrast. */
 html.dark [data-workspace-tab="true"][data-active="true"],
-html.dark [data-workspace-tab="true"][data-active="true"] :is(button, span, svg) {
+html.dark [data-workspace-tab="true"][data-active="true"] :is(button, span, svg):not([data-git-status]) {
   color: var(--vs-text-inverse) !important;
 }
 html.dark [data-workspace-tab="true"][data-active="true"] {

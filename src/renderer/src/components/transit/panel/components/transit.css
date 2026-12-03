@@ -8,6 +8,22 @@
 }
 /* Keep the preview layout independent of utility styles loaded by other pages. */
 .transit-sheet { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.transit-resize-handle { z-index: 30; -webkit-app-region: no-drag; }
+.transit-resize-handle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: var(--transit-faint);
+  pointer-events: none;
+  transition: background-color 150ms ease;
+}
+.transit-resize-handle[aria-orientation="horizontal"]::after { width: 44px; height: 4px; }
+.transit-resize-handle[aria-orientation="vertical"]::after { width: 4px; height: 44px; }
+.transit-resize-handle:is(:hover, :focus-visible, :active)::after { background: var(--transit-green); }
+.transit-resize-handle:focus-visible { outline: 2px solid var(--transit-green); outline-offset: -2px; }
 html.dark :is(.transit-sheet, .transit-dock-menu) {
   --transit-bg: #23272d; --transit-soft: #20242a; --transit-status: #20242a;
   --transit-border: #30353c; --transit-strong-border: #444c56; --transit-hover: #ffffff0f;

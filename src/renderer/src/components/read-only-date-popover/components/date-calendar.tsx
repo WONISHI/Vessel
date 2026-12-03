@@ -21,7 +21,6 @@ export function DateCalendar({ date, onSelect, min, max }: { date: Date; onSelec
 
   if (!onSelect) return <div className="vessel-date-calendar" aria-label="只读日历">
     <LunarMonthCalendar compact selected={calendarDateKey(selected)} month={month} onSelect={(key) => selectDate(fromKey(key))} onMonth={setMonth} />
-    <p className="px-3 py-2 text-[10px] text-stone-400">仅供查看，不修改原始日期</p>
   </div>
 
   return (

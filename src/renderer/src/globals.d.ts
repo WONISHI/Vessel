@@ -228,6 +228,8 @@ interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAP
   getProjectDiagnostics: (request: import("@vessel/type").ProjectDiagnosticsRequest) => Promise<import("@vessel/type").ProjectDiagnosticsResult>
   getProjectLanguage: (request: import("@vessel/type").ProjectLanguageRequest) => Promise<import("@vessel/type").ProjectLanguageResult>
   applyProjectEdits: (root: string, edits: import("@vessel/type").ProjectEditWrite[]) => Promise<void>
+  formatVueFile: (path: string, source: string, options: { tabSize: number; insertSpaces: boolean }) => Promise<string>
+  replaceSearchContent: (root: string, edits: import("@vessel/type").ProjectEditWrite[]) => Promise<void>
   createWorkspaceEntry: (root: string, parent: string, name: string, kind: "file" | "directory") => Promise<{ name: string; path: string; type: "file" | "directory" }>
   readWorkspaceGraph: (root: string, requestId?: string) => Promise<WorkspaceGraph>
   onWorkspaceGraphProgress: (callback: (value: { root: string; requestId?: string; graph: WorkspaceGraph }) => void) => () => void

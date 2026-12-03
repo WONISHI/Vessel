@@ -1,8 +1,8 @@
-import { GitAuthDialog } from "./components/git-auth-dialog"
 import { useState } from "react"
 import { GitDiffSheet } from "./components/git-diff-sheet"
 import { GitStashDetails } from "@/pages/git/components/git-stash-details"
 import { GitSearchPanel } from "@/pages/git/components/git-search-panel"
+import { GitFileHistoryPanel } from "@/pages/git/components/git-file-history-panel"
 import { GitOperationLoading } from "@/pages/git/components/operation-loading"
 import type { AsideActivity } from "@/components/layout/activity-bar/activity"
 import LayoutActivityBar from "@/components/layout/activity-bar/index"
@@ -22,7 +22,6 @@ import { GitStagedFiles } from "@/pages/git/components/git-staged-files"
 import { GitUnstagedFiles } from "@/pages/git/components/git-unstaged-files"
 import { GitCommitBar } from "@/pages/git/components/git-commit-bar"
 import { GitHistoryList } from "@/pages/git/components/git-history-list"
-import { GitCommitFiles } from "@/pages/git/components/git-commit-files"
 import { GitDialogs } from "@/pages/git/components/git-dialogs"
 import { GitStatusBar } from "@/pages/git/components/git-status-bar"
 
@@ -64,7 +63,6 @@ export default function SourceTreePage() {
 
   return (
     <>
-    <GitAuthDialog />
     <Layout
       aside={
         <LayoutActivityBar
@@ -127,6 +125,8 @@ export default function SourceTreePage() {
                   </>
                 )}
               </div>
+            ) : activeTab === "file-history" ? (
+              <GitFileHistoryPanel key={g.repoPath} g={g} />
             ) : activeTab === "search" ? (
               <GitSearchPanel key={g.repoPath} g={g} />
             ) : activeTab === "stash" ? (
@@ -206,68 +206,7 @@ export default function SourceTreePage() {
                 </ResizablePanel>}
               </ResizablePanelGroup>
             ) : (
-              /* 视图 2: 提交历史 (Git Graph) 视图 */
-              <ResizablePanelGroup
-                orientation="vertical"
-                className="flex-1 min-h-0 h-full w-full"
-              >
-                {/* 1号: 提交拓扑图与提交列表 (带 ScrollArea 滚动条) */}
-                <ResizablePanel
-                  id="git-history-graph"
-                  defaultSize="65%"
-                  minSize="20%"
-                  maxSize="100%"
-                  className="flex min-h-0 flex-col"
-                >
-                  {/* 历史视图顶部工具条 (分支范围切换与统计) */}
-                  <GitHistoryList g={g} />
-                </ResizablePanel>
-
-                {/* 3号: 拖拽调节上下高度的分割栏 */}
-                <ResizableHandle aria-label="调整提交历史与详情高度" />
-
-                {/* 选定 Commit 详情面板 */}
-                <ResizablePanel
-                  id="git-history-detail"
-                  defaultSize="35%"
-                  minSize="0%"
-                  maxSize="80%"
-                  className="flex min-h-0 flex-col bg-white"
-                >
-                  <ResizablePanelGroup
-                    orientation="horizontal"
-                    className="flex-1 min-h-0 h-full w-full"
-                  >
-                    {/* 左侧：提交详情与修改文件列表 */}
-                    <ResizablePanel
-                      id="git-history-commit-files"
-                      defaultSize="35%"
-                      minSize="20%"
-                      maxSize="70%"
-                      className="flex min-h-0 min-w-0 flex-col bg-white"
-                    >
-                      <GitCommitFiles g={g} />
-                    </ResizablePanel>
-
-                    {/* 4号: 支持水平拖拽调整宽度的 ResizableHandle */}
-                    <ResizableHandle aria-label="调整提交文件列表与差异对比宽度" />
-
-                    {/* 右侧：提交 Diff 渲染 */}
-                    <ResizablePanel
-                      id="git-history-commit-diff"
-                      defaultSize="65%"
-                      minSize="25%"
-                      maxSize="80%"
-                      className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-white"
-                    >
-                      <DiffViewer
-                        diffText={diffText}
-                        filePath="Commit 差异对比"
-                      />
-                    </ResizablePanel>
-                  </ResizablePanelGroup>
-                </ResizablePanel>
-              </ResizablePanelGroup>
+              <GitHistoryList g={g} />
             )}
           </ResizablePanel>
         </ResizablePanelGroup>

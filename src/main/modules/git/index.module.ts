@@ -7,25 +7,53 @@ import type { GitRepositorySettings } from "@vessel/type/git"
 import { BaseModule } from "@main/modules/base/index"
 import { gitService } from "@main/modules/git/git-service"
 import { withGitAuthentication } from "./authentication"
-import { BrowserWindow, app, dialog, ipcMain } from "electron"
+import { BrowserWindow, app, clipboard, dialog, ipcMain, shell } from "electron"
+import { OriginalGraphService } from "./original-graph"
+import type { OriginalGraphRequest } from "../../../shared/original-git-graph"
+import { randomUUID } from "node:crypto"
 import { cloneRepository, listRemoteBranches } from "./clone"
 import { join } from "node:path"
 import { checkStashContent } from "./stash-content-check"
 import { getLineBlame } from "./line-blame"
+import { getFileHistory } from "./file-history"
 
 export class GitModule extends BaseModule {
   private channels: string[] = []
+  private originalGraph?: OriginalGraphService
+  private graphSubscriptions = new Map<string, { owner: number; stop: () => void }>()
 
   /** Handles activate events. */
   protected onActivate(): void {
+    const graph = this.originalGraph = new OriginalGraphService(join(app.getPath("userData"), "git-graph-state.json"))
     gitService.configureStashRestoreHistory(join(app.getPath("userData"), "git-stash-restores.json"))
     const handlers: Record<string, (_event: Electron.IpcMainInvokeEvent, ...args: any[]) => Promise<any>> = {
+      "git:graph-subscribe": async (event, root: string) => {
+        const id = randomUUID()
+        const stopWatching = graph.watch(root, () => { if (!event.sender.isDestroyed()) event.sender.send("git:graph-changed", root) })
+        const stop = () => { stopWatching(); this.graphSubscriptions.delete(id); event.sender.removeListener("destroyed", stop) }
+        event.sender.once("destroyed", stop)
+        this.graphSubscriptions.set(id, { owner: event.sender.id, stop })
+        return id
+      },
+      "git:graph-unsubscribe": async (event, id: string) => { const entry = this.graphSubscriptions.get(id); if (entry?.owner === event.sender.id) entry.stop() },
+      "git:graph-bootstrap": (_event, root: string) => graph.bootstrap(root),
+      "git:graph-request": (event, root: string, message: OriginalGraphRequest) => graph.request(root, message, {
+        copy: async text => { clipboard.writeText(text) },
+        openExternal: url => shell.openExternal(url),
+        chooseArchive: async (_root, ref) => {
+          const options = { title: "导出 Git 归档", defaultPath: join(root, `${ref.replace(/[^a-zA-Z0-9._-]/g, "_")}.zip`), filters: [{ name: "ZIP / TAR", extensions: ["zip", "tar"] }] }
+          const window = BrowserWindow.fromWebContents(event.sender)
+          const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options)
+          return result.canceled ? null : result.filePath ?? null
+        }
+      }),
       /** Performs the "git:is repo" operation. */
       "git:repository-settings": (_e, cwd: string) => getRepositorySettings(cwd),
       "git:save-repository-settings": (_e, cwd: string, settings: GitRepositorySettings) => saveRepositorySettings(cwd, settings),
       "git:is-repo": (_e, cwd: string) => gitService.isRepo(cwd),
       "git:decorations": (_e, cwd: string) => getGitDecorations(cwd),
       "git:line-blame": (_e, root: string, file: string, line: number, content: string) => getLineBlame(root, file, line, content),
+      "git:file-history": (_e, root: string, file: string, limit?: number, skip?: number) => getFileHistory(root, file, limit, skip),
 
       "git:ls-remote": (_e, url: string) => listRemoteBranches(url),
       "git:clone": (_e, url: string, parent: string, branch?: string) => cloneRepository(url, parent, branch),
@@ -144,7 +172,7 @@ export class GitModule extends BaseModule {
     }
 
     for (const [channel, handler] of Object.entries(handlers)) {
-      const remote = new Set(["git:ls-remote", "git:clone", "git:fetch", "git:pull", "git:push", "git:push-selection", "git:push-tag", "git:delete-remote-tag"])
+      const remote = new Set(["git:graph-request", "git:ls-remote", "git:clone", "git:fetch", "git:pull", "git:push", "git:push-selection", "git:push-tag", "git:delete-remote-tag"])
       ipcMain.handle(channel, remote.has(channel) ? (event, ...args) => withGitAuthentication(event.sender, () => handler(event, ...args), !(channel === "git:fetch" && (args[2] as GitFetchOptions | undefined)?.background)) : handler)
       this.channels.push(channel)
     }
@@ -152,6 +180,8 @@ export class GitModule extends BaseModule {
 
   /** Handles dispose events. */
   protected onDispose(): void {
+    this.graphSubscriptions.forEach(entry => entry.stop())
+    this.originalGraph?.dispose()
     for (const channel of this.channels) {
       ipcMain.removeHandler(channel)
     }

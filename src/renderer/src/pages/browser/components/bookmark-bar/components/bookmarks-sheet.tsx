@@ -95,7 +95,7 @@ export function BookmarksSheet({ open, onOpenChange, items, layout, onLayoutChan
 
   const row = (item: Item, groupId?: string) => (
             <div key={`${groupId ?? "-"}:${item.url}`} draggable={canDragBookmarks} onDragStart={(event) => startBookmarkDrag(event, item.url)} onDragEnd={() => setDropGroup(null)} className="group mx-1.5 flex items-center gap-1 rounded-md pr-1 transition-colors hover:bg-stone-100 focus-within:bg-stone-100 dark:hover:bg-white/10 dark:focus-within:bg-white/10">
-              <button type="button" aria-label={`打开书签 ${item.title}`} onClick={() => { onNavigate(item.url); changeOpen(false) }} className={`flex min-w-0 flex-1 select-none items-center gap-2.5 px-2 py-1.5 text-left ${canDragBookmarks ? "cursor-grab" : ""}`}>
+              <button type="button" aria-label={`打开书签 ${item.title}`} onClick={() => { (onOpenNewTab ?? onNavigate)(item.url); changeOpen(false) }} className={`flex min-w-0 flex-1 select-none items-center gap-2.5 px-2 py-1.5 text-left ${canDragBookmarks ? "cursor-grab" : ""}`}>
                 <span className="grid size-6 shrink-0 place-items-center rounded-md bg-stone-100 dark:bg-white/10"><BookmarkIcon url={item.url} favicon={item.favicon} discover={discoverIcons} onResolved={onIconResolved} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-medium text-stone-800 dark:text-stone-100">{item.title}</span>

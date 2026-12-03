@@ -8,20 +8,20 @@ const absolute = (path: unknown): path is string => typeof path === "string" && 
 const sourceFile = /\.(?:vue|[cm]?[jt]sx?)$/i
 const hash = /^[0-9a-f]{64}$/
 const ignored = /(?:^|[\\/])(?:node_modules|\.git)(?:[\\/]|$)/
-const inside = (root: string, path: string) => {
+const inside = (root: string, path: string, search = false) => {
   const offset = relative(root, path)
-  return !!offset && !isAbsolute(offset) && offset !== ".." && !offset.startsWith(`..${sep}`) && !ignored.test(offset)
+  return !!offset && !isAbsolute(offset) && offset !== ".." && !offset.startsWith(`..${sep}`) && !(search ? /(?:^|[\\/])\.git(?:[\\/]|$)/ : ignored).test(offset)
 }
 
 /** Stage every file before writing any. Refuse stale targets and roll back a failed batch. */
-export async function writeProjectEdits(root: unknown, value: unknown): Promise<void> {
+export async function writeProjectEdits(root: unknown, value: unknown, search = false): Promise<void> {
   const edits = value as ProjectEditWrite[]
-  if (!absolute(root) || !Array.isArray(edits) || !edits.length || edits.length > 1000 || edits.some(edit => !edit ||
-    !absolute(edit.path) || !sourceFile.test(edit.path) || typeof edit.content !== "string" || edit.content.includes("\0") ||
+  if (!absolute(root) || !Array.isArray(edits) || !edits.length || (!search && edits.length > 1000) || edits.some(edit => !edit ||
+    !absolute(edit.path) || (!search && !sourceFile.test(edit.path)) || typeof edit.content !== "string" || edit.content.includes("\0") ||
     typeof edit.beforeHash !== "string" || !hash.test(edit.beforeHash) || typeof edit.diskHash !== "string" || !hash.test(edit.diskHash))) {
     throw new Error("项目编辑范围或内容无效")
   }
-  if (edits.reduce((size, edit) => size + edit.content.length * 2, 0) > 24 * 1024 ** 2) throw new Error("项目编辑内容过多")
+  if (!search && edits.reduce((size, edit) => size + edit.content.length * 2, 0) > 24 * 1024 ** 2) throw new Error("项目编辑内容过多")
   const rootPath = resolve(root)
   const realRoot = await realpath(rootPath)
   if (!(await stat(realRoot)).isDirectory()) throw new Error("请选择项目文件夹")
@@ -33,12 +33,13 @@ export async function writeProjectEdits(root: unknown, value: unknown): Promise<
   try {
     for (const edit of edits) {
       const original = resolve(edit.path)
-      if (!inside(rootPath, original)) throw new Error("项目编辑只能修改当前项目内的源码")
+      if (!inside(rootPath, original, search)) throw new Error("项目编辑只能修改当前项目内的文件")
       const path = await realpath(original)
       const info = await stat(path)
-      if (!inside(realRoot, path) || !sourceFile.test(path) || !info.isFile() || files.has(path)) throw new Error("项目编辑包含无效或重复的目标文件")
+      if (!inside(realRoot, path, search) || (!search && !sourceFile.test(path)) || !info.isFile() || files.has(path)) throw new Error("项目编辑包含无效或重复的目标文件")
       files.add(path)
       const old = await readFile(path)
+      if (search && (old.includes(0) || !Buffer.from(old.toString("utf8")).equals(old))) throw new Error(`只能替换 UTF-8 文本文件：${edit.path}`)
       const oldHash = hashSource(old)
       if (oldHash !== edit.beforeHash && oldHash !== edit.diskHash) throw new Error(`文件已变化，请重新生成修改：${edit.path}`)
       const folder = await mkdtemp(join(dirname(path), ".vessel-refactor-"))

@@ -5,6 +5,7 @@ import { useEditorAppearance } from "@/features/editor-appearance/state"
 import { registerMonacoTheme } from "@/components/core/canvas/variants/code/theme"
 import { registerCodeNavigation } from "@/components/core/canvas/variants/code/navigation"
 import { registerLineBlame } from "./line-blame"
+import { registerEditorSearchHighlights } from "@/pages/search/editor-search-highlights"
 import { RenameSymbolDialog } from "@/components/core/canvas/variants/code/rename-symbol-dialog"
 import type { RenameSymbol } from "@/components/core/canvas/variants/code/project-language-providers"
 import { parseLinePosition } from "@/components/core/canvas/variants/code/go-to-line"
@@ -99,6 +100,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
   const navigationSubscription = useRef<{ dispose(): void } | null>(null)
   const focusSubscription = useRef<{ dispose(): void } | null>(null)
   const blameSubscription = useRef<{ dispose(): void } | null>(null)
+  const searchSubscription = useRef<{ dispose(): void } | null>(null)
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -176,8 +178,18 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
       const editor = editorRef.current
       if (editor) editor.setScrollTop((event as CustomEvent<boolean>).detail ? 0 : editor.getScrollHeight(), monaco.editor.ScrollType.Smooth)
     }
+    const find = () => {
+      const editor = editorRef.current
+      if (!editor) return
+      editor.focus()
+      void editor.getAction("actions.find")?.run()
+    }
     container.addEventListener("vessel:scroll-boundary", scroll)
-    return () => container.removeEventListener("vessel:scroll-boundary", scroll)
+    container.addEventListener("vessel:find-in-editor", find)
+    return () => {
+      container.removeEventListener("vessel:scroll-boundary", scroll)
+      container.removeEventListener("vessel:find-in-editor", find)
+    }
   }, [content === undefined])
   useExternalContent(activeFilePath, content, (value) => {
     setContent(value)
@@ -210,6 +222,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
       navigationSubscription.current?.dispose()
       focusSubscription.current?.dispose()
       blameSubscription.current?.dispose()
+      searchSubscription.current?.dispose()
       releaseModel.current?.()
       mounted.current = false
       if (codeEditors.get(activeFilePath) === editorRef.current) codeEditors.delete(activeFilePath)
@@ -356,6 +369,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
             }
             editorRef.current = editor
             blameSubscription.current = registerLineBlame(editor, effectiveWorkspacePath)
+            searchSubscription.current = registerEditorSearchHighlights(editor, activeFilePath)
             releaseModel.current = retainCodeModel(editor)
             editor.restoreViewState(documentSession(activeFilePath).code ?? null)
             codeEditors.set(activeFilePath, editor)

@@ -2,12 +2,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ShortcutSettings } from "@/pages/settings/components/shortcuts/components/shortcut-settings"
 import { CommandPalette } from "@/components/command-palette"
+import { closeActivityDock, dockActivity, getActivityDockState } from "@/features/activity-dock/state"
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock("@vessel/react-router", () => ({ useRouter: () => navigation }))
 
 describe("CommandPalette theme toggle", () => {
   beforeEach(() => {
+    navigation.push.mockReset()
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
     window.HTMLElement.prototype.scrollIntoView = vi.fn()
     document.documentElement.classList.remove("dark")
@@ -29,6 +31,7 @@ describe("CommandPalette theme toggle", () => {
 
   afterEach(() => {
     cleanup()
+    for (const dock of getActivityDockState().docks) closeActivityDock(dock.id)
     document.documentElement.classList.remove("dark")
     vi.restoreAllMocks()
   })
@@ -40,6 +43,47 @@ describe("CommandPalette theme toggle", () => {
     fireEvent.click(await screen.findByText("打开调试页面"))
     expect(navigation.push).toHaveBeenCalledWith("/debug")
     expect(screen.queryByPlaceholderText("输入命令或链接…")).toBeNull()
+  })
+
+  it.each([
+    ["浏览器全屏", "vessel-browser-toggle-fullscreen"],
+    ["折叠浏览器搜索栏", "vessel-browser-toggle-toolbar"],
+    ["浏览器快捷操作", "vessel-browser-open-quick-controls"],
+  ])("opens the browser and waits until it is ready for %s", async (label, eventName) => {
+    const action = vi.fn()
+    window.addEventListener(eventName, action)
+    try {
+      render(<CommandPalette />)
+      fireEvent.keyDown(window, { key: "p", ctrlKey: true })
+      fireEvent.click(await screen.findByText(label))
+      expect(navigation.push).toHaveBeenCalledWith("/browser")
+      expect(action).not.toHaveBeenCalled()
+      expect(screen.queryByPlaceholderText("输入命令或链接…")).toBeNull()
+      act(() => window.dispatchEvent(new CustomEvent("vessel-browser-chrome-state", { detail: { browserFullscreen: false, toolbarCollapsed: false } })))
+      await waitFor(() => expect(action).toHaveBeenCalledOnce())
+      act(() => window.dispatchEvent(new CustomEvent("vessel-browser-chrome-state", { detail: { browserFullscreen: true, toolbarCollapsed: true } })))
+      expect(action).toHaveBeenCalledOnce()
+    } finally { window.removeEventListener(eventName, action) }
+  })
+
+  it("uses the docked browser and reflects its current chrome state", async () => {
+    dockActivity("browser", "right")
+    const provide = () => window.dispatchEvent(new CustomEvent("vessel-browser-chrome-state", { detail: { browserFullscreen: true, toolbarCollapsed: true } }))
+    window.addEventListener("vessel-browser-request-chrome-state", provide)
+    const action = vi.fn()
+    window.addEventListener("vessel-browser-toggle-fullscreen", action)
+    try {
+      render(<CommandPalette />)
+      fireEvent.keyDown(window, { key: "p", ctrlKey: true })
+      expect(await screen.findByText("展开浏览器搜索栏")).toBeTruthy()
+      fireEvent.click(screen.getByText("退出浏览器全屏"))
+      await waitFor(() => expect(action).toHaveBeenCalledOnce())
+      expect(navigation.push).not.toHaveBeenCalled()
+      expect(getActivityDockState().focused).toBe("browser")
+    } finally {
+      window.removeEventListener("vessel-browser-request-chrome-state", provide)
+      window.removeEventListener("vessel-browser-toggle-fullscreen", action)
+    }
   })
 
   it("relaunches the application from the command menu and closes the menu", async () => {

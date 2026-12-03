@@ -88,6 +88,16 @@ export interface GitCommitDetail {
   files: { path: string; status: string; additions: number; deletions: number }[]
 }
 
+export interface GitFileHistoryCommit extends GitCommitItem {
+  /** File path at this commit, relative to the selected repository. */
+  path: string
+  oldPath?: string
+  /** Null for binary changes, whose line counts Git cannot calculate. */
+  additions: number | null
+  deletions: number | null
+}
+export interface GitFileHistoryResult { commits: GitFileHistoryCommit[]; hasMore: boolean }
+
 export interface GitDiffResult {
   diff: string
   oldContent?: string

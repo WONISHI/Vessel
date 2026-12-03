@@ -60,13 +60,27 @@ export default function NetworkTool() {
     void window.electronAPI.networkTest.cancel(id).catch(reason => toast.error(String(reason)))
   }
   const copyValue = (value?: string) => <span className="network-value"><code>{value || '—'}</code>{value && <button type="button" aria-label={`复制 ${value}`} onClick={(event) => void copy(value, event.currentTarget)}><Copy size={14} /></button>}</span>
+  const publicAddress = (family: 4 | 6) => {
+    const address = family === 4 ? info?.publicIPv4 : info?.publicIPv6
+    const reason = family === 4 ? info?.publicIPv4Error : info?.publicIPv6Error
+    return refreshing ? <p>正在查询…</p> : address ? copyValue(address) : <><p className="network-unavailable">未获取到地址</p>{reason && <p className="network-address-note">{reason}</p>}</>
+  }
+  const localAddresses = (family: 'IPv4' | 'IPv6') => {
+    const addresses = info?.interfaces.filter(item => item.family === family) ?? []
+    return addresses.length ? <div className="network-address-list">{addresses.map(item => <div className="network-address-row" key={`${item.name}-${item.address}`}><span className="network-interface-name">{item.name}</span>{copyValue(item.address)}</div>)}</div> : <p className="network-unavailable">{info ? '未检测到地址' : '正在读取…'}</p>
+  }
   return <div className="dev-tool-page network-test">
     <header className="tool-page-header"><div className="flex min-w-0 flex-1 items-center gap-3"><span className="tool-page-brand"><Wifi /></span><div className="tool-page-heading"><h1>网络测试</h1><p>查看网络出口、连接质量与上传下载速度</p></div></div><Button variant="outline" size="sm" disabled={refreshing} onClick={() => void refresh()}><RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />{refreshing ? '查询中…' : '刷新 IP'}</Button></header>
     <ScrollArea className="min-h-0 flex-1"><div className="network-content">
       <section className="network-card"><div className="network-heading"><h2><Globe size={17} />网络信息</h2><Button size="sm" variant="ghost" disabled={!info} onClick={(event) => void copy(JSON.stringify(info, null, 2), event.currentTarget)}><Copy size={14} />复制全部</Button></div>
-        <div className="network-info-grid"><div><label>公网 IP</label>{refreshing ? <p>正在查询…</p> : copyValue(info?.publicIP)}</div><div><label>主机名</label>{copyValue(info?.hostname)}</div><div><label>出口地区 / 测试节点</label><p>{[info?.country, info?.datacenter].filter(Boolean).join(' / ') || '—'}</p></div><div><label>连接协议</label><p>{[info?.protocol, info?.tls].filter(Boolean).join(' · ') || '—'}</p></div><div className="network-wide"><label>DNS 服务器</label>{info?.dns.length ? info.dns.map(address => <div key={address}>{copyValue(address)}</div>) : <p>—</p>}</div></div>
-        {info?.publicError && <p role="alert" className="network-error">公网 IP 查询失败：{info.publicError}。本机网络信息仍可查看，可点击“刷新 IP”重试。</p>}
-        <p className="network-note">公网 IP 和测速使用 Vessel 浏览器的网络设置，开启代理后可能显示代理出口。DNS 和网卡信息来自本机。</p>
+        <div className="network-info-grid">
+          <div><label>公网 IPv4</label>{publicAddress(4)}</div><div><label>公网 IPv6</label>{publicAddress(6)}</div>
+          <div><label>本机 IPv4 / 局域网</label>{localAddresses('IPv4')}</div><div><label>本机 IPv6</label>{localAddresses('IPv6')}</div>
+          <div><label>主机名</label>{copyValue(info?.hostname)}</div><div><label>DNS 服务器</label>{info?.dns.length ? info.dns.map(address => <div key={address}>{copyValue(address)}</div>) : <p>—</p>}</div>
+          <div><label>出口地区 / 测试节点</label><p>{[info?.country, info?.datacenter].filter(Boolean).join(' / ') || '—'}</p></div><div><label>连接协议</label><p>{[info?.protocol, info?.tls].filter(Boolean).join(' · ') || '—'}</p></div>
+        </div>
+        {info?.publicError && <p role="alert" className="network-error">测试节点出口信息查询失败：{info.publicError}。可点击“刷新 IP”重试。</p>}
+        <p className="network-note">公网 IP 通过 ipify 查询，测试节点与协议来自 Cloudflare；均使用 Vessel 浏览器的网络设置，开启代理后可能显示代理出口。本机地址和 DNS 来自系统，包含局域网、虚拟网卡及 IPv6 链路本地地址。未获取到公网 IPv6 时，当前线路或代理可能不支持 IPv6，也可能是查询服务暂时不可用。</p>
       </section>
       <section className="network-card"><div className="network-heading"><h2><Gauge size={17} />网络质量与网速</h2>{busy && <Button size="sm" variant="outline" onClick={cancel}><Square size={13} />取消测试</Button>}</div>
         <form className="network-target" onSubmit={event => { event.preventDefault(); void run('latency') }}><Input aria-label="延迟测试地址" value={target} onChange={event => setTarget(event.target.value)} placeholder="输入域名或 HTTP/HTTPS 地址" disabled={busy} /><Button type="submit" variant="outline" disabled={busy || !target.trim()}>测试延迟</Button><Button type="button" disabled={busy} onClick={() => void run('speed')}>开始测速</Button></form>

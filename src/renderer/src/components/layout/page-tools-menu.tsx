@@ -2,7 +2,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { gitGraphTabPath } from "../../../../shared/git-graph-tab"
 import { useOpenedResourceProjects } from "@/pages/resources/opened-projects"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { Check, CircleQuestionMark, History, ExternalLink, FolderOpen, GitBranch, Maximize, Minimize, PanelLeftClose, PanelLeftOpen, PanelTopClose, PanelTopOpen, RefreshCcw, Search, SquareTerminal } from "lucide-react"
+import { Check, CircleQuestionMark, History, ExternalLink, FolderOpen, GitBranch, Blocks, Maximize, Minimize, PanelLeftClose, PanelLeftOpen, PanelTopClose, PanelTopOpen, RefreshCcw, Search, SquareTerminal } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { useWorkspaceSync } from "./use-workspace-sync"
@@ -16,6 +16,7 @@ import { toast } from "@/components/ui/sonner"
 import { useProjectSwitchConfirmation } from "@/pages/resources/use-project-switch-confirmation"
 import type { FilePickerRequest, FilePickerWorkspace } from "@/components/workspace-file-picker/types"
 import { ApiHelpDialog } from "@/pages/postman/components/api-help-dialog"
+import { cn } from "@/lib/utils"
 import "@vscode/codicons/dist/codicon.css"
 
 export function PageToolsMenu({ browser }: { browser: boolean }) {
@@ -39,6 +40,7 @@ export function PageToolsMenu({ browser }: { browser: boolean }) {
   const workspace = /^\/editor(\/|$)/.test(pathname)
   const apiClient = /^\/api-client(\/|$)/.test(pathname)
   const sync = useWorkspaceSync(workspace)
+  const syncFailed = Boolean(sync.error) && !sync.running
   const openedProjects = useOpenedResourceProjects()
   const [opening, setOpening] = useState(false)
   const [editorRoot, setEditorRoot] = useState<string>()
@@ -117,13 +119,18 @@ export function PageToolsMenu({ browser }: { browser: boolean }) {
         <DropdownMenuItem className={itemClass} onSelect={() => window.dispatchEvent(new Event("vessel:toggle-workspace-console"))}><SquareTerminal />{consoleOpen ? "关闭控制台" : "打开控制台"}</DropdownMenuItem>
         {(workspace || resources) && <DropdownMenuItem className={itemClass} onSelect={() => sidebarAction.current?.(!sidebarOpen)}>{sidebarOpen ? <PanelLeftClose /> : <PanelLeftOpen />}{sidebarOpen ? "关闭侧边栏" : "打开侧边栏"}</DropdownMenuItem>}
         {(workspace || resources) && <DropdownMenuItem className={itemClass} disabled={!editorRoot || openingEditor} onSelect={() => { void openInEditor() }}><ExternalLink />{openingEditor ? "正在打开…" : "在编辑器中打开"}</DropdownMenuItem>}
-        {(workspace || resources) && <DropdownMenuItem className={itemClass} disabled={!editorRoot} onSelect={() => {
+        {(workspace || resources) && <DropdownMenuSub>
+          <DropdownMenuSubTrigger className={itemClass}><Blocks />扩展</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="vessel-activity-tools-popup z-[511] w-44 rounded-xl p-1">
+          <DropdownMenuItem className={itemClass} disabled={!editorRoot} onSelect={() => {
           const provide: FilePickerRequest = Object.assign((value: FilePickerWorkspace) => {
             if (value.root === editorRoot) value.openFile({ path: gitGraphTabPath(value.root), name: "Git Graph", type: "file" })
           }, { scope: resources ? "resources" as const : "workspace" as const })
           window.dispatchEvent(new CustomEvent("vessel:request-workspace-files", { detail: provide }))
-        }}><GitBranch />Git Graph</DropdownMenuItem>}
-        {workspace && <DropdownMenuItem className={itemClass} disabled={!sync.enabled || sync.running} onSelect={() => { void sync.sync() }}><RefreshCcw className={sync.running ? "animate-spin" : ""} />{sync.running ? "正在同步…" : "同步"}</DropdownMenuItem>}
+        }}><GitBranch />Git Graph</DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>}
+        {workspace && <DropdownMenuItem className={cn(itemClass, syncFailed && "text-red-600 dark:text-red-400 data-[highlighted]:!bg-red-50 data-[highlighted]:!text-red-600 dark:data-[highlighted]:!bg-red-950 dark:data-[highlighted]:!text-red-400")} data-title={syncFailed ? `${sync.error}；点击再次同步` : undefined} disabled={!sync.enabled || sync.running} onSelect={() => { void sync.sync() }}><RefreshCcw className={sync.running ? "animate-spin" : ""} />{sync.running ? "正在同步…" : syncFailed ? "同步失败" : "同步"}</DropdownMenuItem>}
         {resources && <DropdownMenuSub>
           <DropdownMenuSubTrigger className={itemClass} disabled={opening}><FolderOpen />切换项目</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="vessel-activity-tools-popup z-[511] w-60 rounded-xl p-1">

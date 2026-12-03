@@ -5,6 +5,8 @@ import { selectLastPinned } from "@/pages/resources/library-state"
 import { Grid2X2, Settings } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
+import { activityDragProps } from "@/features/activity-dock/drag"
+import { focusDockedActivity, useActivityDocks } from "@/features/activity-dock/state"
 
 /** Navigation remains available when the activity rail is hidden. */
 export function ActivityMenu() {
@@ -12,6 +14,8 @@ export function ActivityMenu() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [flags, setFlags] = useState({ search: false, attachments: false })
+  const [open, setOpen] = useState(false)
+  const { focused } = useActivityDocks()
   useEffect(() => {
     let alive = true
     let revision = 0
@@ -34,7 +38,7 @@ export function ActivityMenu() {
     return id === "postman" ? "/api-client" : `/${id}`
   }
   const itemClass = "gap-2 rounded-md text-xs data-[highlighted]:!bg-green-600 data-[highlighted]:!text-white [&>svg]:size-4"
-  return <DropdownMenu modal={false}>
+  return <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
     <DropdownMenuTrigger asChild><button type="button" aria-label="活动栏菜单" data-title="活动栏菜单" onPointerDown={() => { pointerInteraction.current = true }} onKeyDown={() => { pointerInteraction.current = false }} className="flex size-6 items-center justify-center rounded text-stone-500 outline-none focus-visible:ring-2 focus-visible:ring-green-600 hover:bg-stone-200 dark:text-stone-400 dark:hover:bg-white/10"><Grid2X2 className="size-4" /></button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" sideOffset={8} className="vessel-activity-tools-popup z-[510] w-48 rounded-xl p-1"
       onPointerDownCapture={() => { pointerInteraction.current = true }}
@@ -43,11 +47,11 @@ export function ActivityMenu() {
       <ScrollArea className="max-h-[min(420px,var(--radix-dropdown-menu-content-available-height))] [&_[data-radix-scroll-area-viewport]]:max-h-[min(420px,var(--radix-dropdown-menu-content-available-height))] [&_[data-radix-scroll-area-viewport]>div]:!block">
       {items.map(({ id, label, icon: Icon }) => {
         const path = route(id)
-        const active = id === "files" ? pathname.startsWith("/editor") : pathname === path || pathname.startsWith(`${path}/`)
-        return <DropdownMenuItem key={id} aria-current={active ? "page" : undefined} className={`${itemClass} ${active ? "bg-emerald-50 text-green-600 dark:bg-emerald-500/10" : ""}`} onSelect={() => { if (id === "resources") selectLastPinned(); void navigate(path) }}><Icon />{label}</DropdownMenuItem>
+        const active = focused ? focused === id : id === "files" ? pathname.startsWith("/editor") : pathname === path || pathname.startsWith(`${path}/`)
+        return <DropdownMenuItem key={id} {...activityDragProps(id, () => setOpen(false))} aria-current={active ? "page" : undefined} className={`${itemClass} cursor-grab ${active ? "bg-emerald-50 text-green-600 dark:bg-emerald-500/10" : ""}`} onSelect={() => { if (focusDockedActivity(id)) return; if (id === "resources") selectLastPinned(); void navigate(path) }}><Icon />{label}</DropdownMenuItem>
       })}
       <DropdownMenuSeparator />
-      <DropdownMenuItem className={itemClass} onSelect={() => void navigate("/settings")}><Settings />设置</DropdownMenuItem>
+      <DropdownMenuItem {...activityDragProps("settings", () => setOpen(false))} className={itemClass} onSelect={() => { if (!focusDockedActivity("settings")) void navigate("/settings") }}><Settings />设置</DropdownMenuItem>
       </ScrollArea>
     </DropdownMenuContent>
   </DropdownMenu>

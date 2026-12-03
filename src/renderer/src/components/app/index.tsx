@@ -21,10 +21,36 @@ import { useLocation } from "react-router-dom"
 import DevTool from "@/components/core/devtool/index"
 import { WorkspaceRouteCache } from "@/components/workspace-route-cache/index"
 import { pageTransitionKey, rememberPageContent } from "@/lib/page-transition"
+import { ActivityDockLayout } from "@/features/activity-dock/layout"
+import { GitAuthDialog } from "@/pages/git/components/git-auth-dialog"
+import { persistGitRepoPath } from "@/pages/git/utils"
+import { updateGitViewState } from "@/pages/git/view-state"
 
 /** Renders the app component. */
 function App() {
   const router = useRouter()
+  useEffect(() => {
+    const openFile = (event: Event) => {
+      const { root, path } = (event as CustomEvent<{ root: string; path: string }>).detail
+      void (async () => {
+        const project = { name: root.split(/[\\/]/).filter(Boolean).pop() || root, path: root }
+        const projects = (await window.electronAPI.getAppState<Array<typeof project>>("project-library")) ?? []
+        if (!projects.some(item => item.path === root)) await window.electronAPI.setAppState("project-library", [...projects, project])
+        selectResourceProject(project, path)
+        window.dispatchEvent(new Event("vessel:resource-changed"))
+        await router.push("/resources")
+      })().catch(error => toast.error(String(error)))
+    }
+    const openScm = (event: Event) => {
+      const { root } = (event as CustomEvent<{ root: string }>).detail
+      persistGitRepoPath(root); updateGitViewState(root, { activeTab: "status" })
+      window.dispatchEvent(new CustomEvent("vessel:git-repository-selected", { detail: root }))
+      void router.push("/git")
+    }
+    window.addEventListener("vessel:open-git-file", openFile)
+    window.addEventListener("vessel:open-git-scm", openScm)
+    return () => { window.removeEventListener("vessel:open-git-file", openFile); window.removeEventListener("vessel:open-git-scm", openScm) }
+  }, [router])
   useEffect(() => { if (consumeDatabaseSyncSuccess()) toast.success('同步成功') }, [])
   useEffect(() => window.electronAPI.databaseSync?.onSourceChanged?.(reloadDataDomainRenderer), [])
   useEffect(() => window.electronAPI.onOpenSettings?.(() => void router.push("/settings")), [router])
@@ -178,11 +204,14 @@ function App() {
       <DevTool />
       <CommandPalette />
       <NativeFileMenu />
+      <GitAuthDialog />
 
-      <BrowserKeepAlive />
       <BrowserSaveNotifications />
-      <OfficeKeepAlive />
-      <WorkspaceRouteCache />
+      <ActivityDockLayout>
+        <BrowserKeepAlive />
+        <OfficeKeepAlive />
+        <WorkspaceRouteCache />
+      </ActivityDockLayout>
       <TransitPanel />
     </>
   )

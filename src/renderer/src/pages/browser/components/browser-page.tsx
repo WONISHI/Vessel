@@ -221,7 +221,7 @@ export function BrowserPage({ visible = true }: { visible?: boolean }) {
             </button>
           }
         />
-        {b.quickControlsEnabled && b.quickControlsOpen && <BrowserQuickControls key={tab.id} b={b} />}
+        {b.quickControlsOpen && <BrowserQuickControls key={tab.id} b={b} />}
       </main>
     </Layout>
   )

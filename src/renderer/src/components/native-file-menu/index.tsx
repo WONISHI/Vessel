@@ -6,6 +6,7 @@ import { useRouter } from "@vessel/react-router"
 import { useLocation } from "react-router-dom"
 import { useEffect } from "react"
 import { toast } from "sonner"
+import { getActivityDockState } from "@/features/activity-dock/state"
 
 type RecentEntry = FileMenuState["recent"][number]
 const recentKey = "native-file-menu-recent"
@@ -13,8 +14,9 @@ const filename = (path: string) => path.split(/[\\/]/).pop() || path
 
 function workspace(): FilePickerWorkspace | null {
   const route = window.location.hash.slice(1).split("?")[0]
-  if (!/^\/(editor|resources)(\/|$)/.test(route)) return null
-  const scope = route.startsWith("/resources") ? "resources" : "workspace"
+  const focused = getActivityDockState().focused
+  if (focused ? focused !== "files" && focused !== "resources" : !/^\/(editor|resources)(\/|$)/.test(route)) return null
+  const scope = focused ? focused === "resources" ? "resources" : "workspace" : route.startsWith("/resources") ? "resources" : "workspace"
   let result: FilePickerWorkspace | null = null
   window.dispatchEvent(new CustomEvent("vessel:request-workspace-files", { detail: (value: FilePickerWorkspace) => { if ((value.scope ?? "workspace") === scope) result = value } }))
   return result
@@ -32,7 +34,9 @@ export function NativeFileMenu() {
     let recentWorkspaces: RecentEntry[] = []
     const current = () => {
       const context = workspace()
-      const path = /\/(editor|resources)\/file$/.test(location.pathname) ? context?.activePath || "" : ""
+      const state = getActivityDockState()
+      const dockedWorkspace = state.docks.some(dock => dock.id === state.focused && (dock.id === "files" || dock.id === "resources"))
+      const path = dockedWorkspace || /\/(editor|resources)\/file$/.test(location.pathname) ? context?.activePath || "" : ""
       const markdown = markdownDocuments.get(path)
       const code = codeEditors.get(path)
       return { context, path, markdown, code }

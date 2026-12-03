@@ -19,7 +19,7 @@ export function editProjectText({ before, changes, utf8Bom }: ProjectFileEdit) {
 const inProgress = new Set<string>()
 
 /** Save closed files through the same batch, then update any live Monaco models. */
-export async function applyProjectEdits(root: string, edits: ProjectFileEdit[]) {
+export async function applyProjectEdits(root: string, edits: ProjectFileEdit[], write = window.electronAPI.applyProjectEdits) {
   if (inProgress.has(root)) throw new Error("正在应用另一项项目修改")
   const files = edits.map(edit => {
     const model = monaco.editor.getModel(monaco.Uri.file(edit.path))
@@ -32,7 +32,7 @@ export async function applyProjectEdits(root: string, edits: ProjectFileEdit[]) 
   const unlock = lockCodeModels(files.flatMap(file => file.model ? [file.model] : []), monaco.editor.EditorOption.readOnly)
   inProgress.add(root)
   try {
-    await window.electronAPI.applyProjectEdits(root, files.map(({ edit, content }) => ({ path: edit.path, content, beforeHash: edit.beforeHash, diskHash: edit.diskHash })))
+    await write(root, files.map(({ edit, content }) => ({ path: edit.path, content, beforeHash: edit.beforeHash, diskHash: edit.diskHash })))
     for (const { edit, model, version, draft, content } of files) {
       const session = documentSession(edit.path)
       if (!session.pending && session.draft === draft) { session.draft = undefined; session.error = undefined }

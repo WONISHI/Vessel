@@ -315,9 +315,9 @@ export class GitService {
 
   /** Returns log. */
   async getLog(cwd: string, maxCount = 100, skip = 0, allBranches = false): Promise<GitCommitItem[]> {
-    // 格式: hash|parents|author|email|timestamp|message|refs
-    const format = "%H|%P|%an|%ae|%at|%s|%D"
-    const args = ["log", "--topo-order"]
+    // Match Git Graph's default date order. NUL fields preserve pipes in subjects/authors.
+    const format = "%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00%D"
+    const args = ["-c", "log.showSignature=false", "log", "--date-order", "-z"]
     if (allBranches) {
       args.push(...HISTORY_REVISIONS)
     }
@@ -329,11 +329,9 @@ export class GitService {
     if (res.exitCode !== 0) return []
 
     const items: GitCommitItem[] = []
-    const lines = res.stdout.split("\n")
-    for (const line of lines) {
-      if (!line) continue
-      const parts = line.split("|")
-      if (parts.length < 6) continue
+    const fields = res.stdout.split("\0")
+    for (let offset = 0; offset + 6 < fields.length; offset += 7) {
+      const parts = fields.slice(offset, offset + 7)
 
       const hash = parts[0]
       const parents = parts[1] ? parts[1].split(" ") : []
@@ -428,7 +426,7 @@ export class GitService {
   async getDiff(cwd: string, filePath: string, staged = false, commitHash?: string): Promise<GitDiffResult> {
     let args: string[]
     if (commitHash) {
-      args = ["show", ...COMMIT_DIFF_OPTIONS, commitHash, "--", filePath]
+      args = ["show", ...COMMIT_DIFF_OPTIONS, commitHash, "--", `:(literal)${filePath}`]
     } else if (staged) {
       args = ["diff", "--cached", "--", filePath]
     } else {

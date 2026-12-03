@@ -190,8 +190,9 @@ export function TransitPanel() {
             aria-orientation={vertical ? "horizontal" : "vertical"}
             aria-valuemin={vertical ? 180 : 320}
             aria-valuenow={vertical ? height : width}
-            className={`vessel-panel-separator absolute touch-none ${full ? "hidden" : vertical ? `inset-x-0 h-1 cursor-row-resize ${dock === "top" ? "bottom-0" : "top-0"}` : `inset-y-0 w-1 cursor-col-resize ${dock === "right" ? "left-0" : "right-0"}`}`}
+            className={`vessel-panel-separator transit-resize-handle absolute touch-none ${full ? "hidden" : vertical ? `inset-x-0 h-2 cursor-row-resize ${dock === "top" ? "bottom-0" : "top-0"}` : `inset-y-0 w-2 cursor-col-resize ${dock === "right" ? "left-0" : "right-0"}`}`}
             onPointerDown={(event) => {
+              if (event.button !== 0) return
               event.preventDefault()
               event.currentTarget.setPointerCapture(event.pointerId)
               gesture.current = { x: event.clientX, y: event.clientY, left: position.x, top: position.y, width, height, resize: true }

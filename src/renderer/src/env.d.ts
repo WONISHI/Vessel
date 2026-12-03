@@ -5,3 +5,10 @@ declare module "*?guest-script" {
   const script: string
   export default script
 }
+
+declare module "virtual:vessel-original-git-graph" {
+  export const script: string
+  export const css: string
+  export const licenses: string
+  export const schema: Record<string, { type: string | string[]; default?: unknown; enum?: unknown[]; description?: string; markdownDescription?: string; deprecationMessage?: string }>
+}

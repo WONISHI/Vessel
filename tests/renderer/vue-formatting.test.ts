@@ -29,3 +29,17 @@ it("registers the native Vue formatter and drops edits superseded by typing or c
   token.isCancellationRequested = true
   expect(await cancelled).toEqual([])
 })
+
+it("passes the current file path and unsaved content to the project-aware formatter", async () => {
+  const register = vi.fn()
+  registerVueFormatting({ languages: { registerDocumentFormattingEditProvider: register } } as any)
+  const format = vi.fn().mockResolvedValue('<template><div /></template>\n')
+  vi.stubGlobal("electronAPI", { formatVueFile: format })
+  try {
+    const range = { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 24 }
+    const model = { uri: { scheme: "file", fsPath: "/project/src/App.vue" }, getVersionId: () => 1, getValue: () => "<template><div/></template>", getFullModelRange: () => range, isDisposed: () => false }
+    const options = { tabSize: 2, insertSpaces: true }
+    expect(await register.mock.calls[0][1].provideDocumentFormattingEdits(model, options, { isCancellationRequested: false })).toEqual([{ range, text: '<template><div /></template>\n' }])
+    expect(format).toHaveBeenCalledWith(model.uri.fsPath, model.getValue(), options)
+  } finally { vi.unstubAllGlobals() }
+})

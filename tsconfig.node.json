@@ -9,7 +9,8 @@
     "packages/@vessel/type/src/**/*",
     "packages/@vessel/utils/src/**/*",
     "packages/@vessel/obsidian/src/**/*",
-    "packages/@vessel/workspace/src/**/*"
+    "packages/@vessel/workspace/src/**/*",
+    "packages/@vessel/git-graph/upstream/src/**/*"
   ],
   "compilerOptions": {
     "composite": true,

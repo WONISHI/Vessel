@@ -2,7 +2,7 @@ import { GitStashHistoryButton } from "./git-stash-history"
 import { useMemo, useState } from "react"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { Archive, ArchiveRestore, Copy, ArrowDown, ArrowUp, CloudCheck, Clock, FileText, Plus, Search, Trash2 } from "lucide-react"
+import { Archive, ArchiveRestore, Copy, ArrowDown, ArrowUp, CloudCheck, Clock, FileText, FileClock, Plus, Search, Trash2 } from "lucide-react"
 import type { GitPageModel } from "@/pages/git/hooks/use-git-page"
 import { GitBranchTree } from "@/pages/git/components/git-branch-tree"
 
@@ -180,6 +180,10 @@ export function GitSidebarNav({ g }: { g: GitPageModel }) {
                       {branchCommitTotal}
                     </span>
                   </div>
+                </button>
+                <button type="button" onClick={() => setActiveTab("file-history")} data-git-selected={activeTab === "file-history"}
+                  className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 transition-colors ${activeTab === "file-history" ? "bg-stone-200/80 font-medium text-stone-900" : "text-stone-600 hover:bg-stone-100"}`}>
+                  <FileClock className="size-3.5 text-stone-500" />查看文件历史
                 </button>
                 <button type="button" onClick={() => setActiveTab("search")} data-git-selected={activeTab === "search"}
                   className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 transition-colors ${activeTab === "search" ? "bg-stone-200/80 font-medium text-stone-900" : "text-stone-600 hover:bg-stone-100"}`}>

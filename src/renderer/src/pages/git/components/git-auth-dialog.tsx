@@ -13,6 +13,7 @@ export function GitAuthDialog() {
   const pending = useRef(new Set<string>())
   useEffect(() => {
     const api = window.electronAPI.git
+    if (!api) return
     const off = api.onAuthRequest?.(request => {
       pending.current.add(request.id)
       setRequests(current => [...current.filter(item => item.id !== request.id), request])

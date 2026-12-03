@@ -7,7 +7,7 @@ import * as React from "react"
 
 /** Renders the dialog content component. */
 export const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Content>, React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { overlayClassName?: string; showCloseButton?: boolean }>(
-  ({ className, children, overlayClassName, showCloseButton = true, ...props }, ref) => (
+  ({ className, children, overlayClassName, showCloseButton = true, onInteractOutside, ...props }, ref) => (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
@@ -17,6 +17,11 @@ export const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrim
           className
         )}
         {...props}
+        onInteractOutside={(event) => {
+          onInteractOutside?.(event)
+          // Also protect non-modal dialogs with a custom backdrop (e.g. activity-aware confirmations).
+          event.preventDefault()
+        }}
       >
         {children}
         {showCloseButton && (

@@ -30,22 +30,44 @@ async function consume(response: Response, max: number, onBytes?: (bytes: number
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock() }
   return bytes
 }
+async function readIPResponse(response: Response) {
+  if (!response.body) throw new Error('IP 查询未返回数据')
+  const chunks: Uint8Array[] = []
+  const reader = response.body.getReader()
+  let bytes = 0
+  try {
+    while (true) { const item = await reader.read(); if (item.done) break; bytes += item.value.length; if (bytes > 16384) throw new Error('IP 查询响应过大'); chunks.push(item.value) }
+  } finally { await reader.cancel().catch(() => {}); reader.releaseLock() }
+  return Buffer.concat(chunks).toString()
+}
 export async function readNetworkInfo(fetcher: Fetcher, signal: AbortSignal, localOnly = false): Promise<NetworkInfo> {
   const info: NetworkInfo = { hostname: hostname(), dns: getServers(), interfaces: Object.entries(networkInterfaces()).flatMap(([name, entries]) => (entries || []).filter(entry => !entry.internal).map(entry => ({ name, address: entry.address, family: entry.family, netmask: entry.netmask, cidr: entry.cidr }))) }
   if (localOnly) return info
-  try {
-    const response = await request(fetcher, SERVER + '/cdn-cgi/trace', signal)
-    // Trace is small; cap the streamed response rather than buffering unbounded data.
-    const chunks: Uint8Array[] = []
-    const reader = response.body!.getReader()
-    let bytes = 0
-    try {
-      while (true) { const item = await reader.read(); if (item.done) break; bytes += item.value.length; if (bytes > 16384) throw new Error('IP 查询响应过大'); chunks.push(item.value) }
-    } finally { await reader.cancel().catch(() => {}); reader.releaseLock() }
-    const fields = Object.fromEntries(Buffer.concat(chunks).toString().split('\n').map(line => { const i = line.indexOf('='); return [line.slice(0, i), line.slice(i + 1)] }))
-    if (!isIP(fields.ip)) throw new Error('IP 查询未返回有效地址')
-    Object.assign(info, { publicIP: fields.ip, country: fields.loc, datacenter: fields.colo, protocol: fields.http, tls: fields.tls })
-  } catch (error) { info.publicError = error instanceof Error ? error.message : '公网 IP 查询失败' }
+  const readPublicIP = async (family: 4 | 6) => {
+    // Separate family-only endpoints; proxies can still return the wrong family.
+    const address = (await readIPResponse(await request(fetcher, family === 4 ? 'https://api.ipify.org' : 'https://api6.ipify.org', signal))).trim()
+    if (isIP(address) !== family) throw new Error(`查询未返回有效的 IPv${family} 地址`)
+    return address
+  }
+  const [trace, ipv4, ipv6] = await Promise.allSettled([
+    (async () => {
+      const text = await readIPResponse(await request(fetcher, SERVER + '/cdn-cgi/trace', signal))
+      const fields = Object.fromEntries(text.split('\n').filter(line => line.includes('=')).map(line => { const i = line.indexOf('='); return [line.slice(0, i), line.slice(i + 1).trim()] }))
+      if (!isIP(fields.ip)) throw new Error('IP 查询未返回有效地址')
+      return { publicIP: fields.ip, country: fields.loc, datacenter: fields.colo, protocol: fields.http, tls: fields.tls }
+    })(),
+    readPublicIP(4),
+    readPublicIP(6)
+  ])
+  const message = (error: unknown) => error instanceof Error ? error.message : '公网 IP 查询失败'
+  if (trace.status === 'fulfilled') Object.assign(info, trace.value)
+  else info.publicError = message(trace.reason)
+  if (ipv4.status === 'fulfilled') info.publicIPv4 = ipv4.value
+  else if (isIP(info.publicIP || '') === 4) info.publicIPv4 = info.publicIP
+  else info.publicIPv4Error = message(ipv4.reason)
+  if (ipv6.status === 'fulfilled') info.publicIPv6 = ipv6.value
+  else if (isIP(info.publicIP || '') === 6) info.publicIPv6 = info.publicIP
+  else info.publicIPv6Error = message(ipv6.reason)
   return info
 }
 export async function runNetworkTest(fetcher: Fetcher, id: string, kind: 'latency' | 'speed', target: string | undefined, signal: AbortSignal, progress: (value: NetworkProgress) => void, now = () => performance.now()): Promise<NetworkTestResult> {

@@ -1,61 +1,29 @@
 import { WorkspaceVisible } from "@/components/workspace/components/layout-main/document-cache"
-import { useContext, useRef, useState, type ReactNode } from "react"
-import { UNSAFE_LocationContext, useLocation, useOutlet } from "react-router-dom"
+import { ActivitySurface } from "@/features/activity-dock/surface"
+import { ActivityRouteView } from "@/features/activity-dock/route-view"
+import { activityFromPath, focusDockedActivity, useActivityDocks, type ActivityId } from "@/features/activity-dock/state"
+import { useState } from "react"
+import { useLocation, useOutlet } from "react-router-dom"
 
-type CacheEntry = {
-  key: string
-  path: string
-  outlet: ReactNode
-  context: React.ContextType<typeof UNSAFE_LocationContext>
-}
-
-/** Keep visited workspaces mounted so tree selection, tabs, and scroll survive other routes. */
+/** Each activity has one route tree, on the main page or docked in a sheet. */
 export function WorkspaceRouteCache() {
   const location = useLocation()
-  const context = useContext(UNSAFE_LocationContext)
   const outlet = useOutlet()
-  const active = ["/editor", "/resources"].find((path) => location.pathname === path || location.pathname.startsWith(path + "/"))
-  const [entries, setEntries] = useState<Record<string, CacheEntry>>({})
-  const previousActive = useRef(active)
-  const pathKey = location.pathname + location.search
-
-  if (active) {
-    const existing = entries[active]
-    const staying = previousActive.current === active
-    // First visit, in-workspace navigation, or re-entering at a different URL: take the live outlet.
-    // Re-entering the same URL must keep the mounted outlet so selection/UI state is not remounted.
-    if (!existing || (staying && existing.key !== location.key) || (!staying && existing.path !== pathKey)) {
-      setEntries((previous) => ({ ...previous, [active]: { key: location.key, path: pathKey, outlet, context } }))
-    } else if (!staying && existing.key !== location.key) {
-      setEntries((previous) => ({
-        ...previous,
-        [active]: { ...previous[active], key: location.key, context }
-      }))
-    }
-  }
-  previousActive.current = active
-
-  return (
-    <>
-      {["/editor", "/resources"].map((path) => {
-        const entry = entries[path]
-        const show = active === path
-        const node = entry?.outlet ?? (show ? outlet : null)
-        return (
-          <div
-            key={path}
-            hidden={!show}
-            style={{ display: show ? "contents" : "none" }}
-          >
-            {node && (
-              <UNSAFE_LocationContext.Provider value={show ? context : entry?.context}>
-                <WorkspaceVisible.Provider value={show}>{node}</WorkspaceVisible.Provider>
-              </UNSAFE_LocationContext.Provider>
-            )}
-          </div>
-        )
-      })}
-      {!active && outlet}
-    </>
-  )
+  const current = activityFromPath(location.pathname)
+  const { docks } = useActivityDocks()
+  const activeDocks = location.pathname.startsWith("/login") ? [] : docks
+  const [visited, setVisited] = useState<ActivityId[]>([])
+  const visibleIds = [...activeDocks.map(dock => dock.id), ...(current ? [current] : [])].filter(id => id !== "browser" && id !== "office")
+  if (visibleIds.some(id => !visited.includes(id))) setVisited([...new Set([...visited, ...visibleIds])])
+  return <>
+    {visited.map(id => {
+      const docked = activeDocks.some(dock => dock.id === id)
+      const visible = current === id
+      return <ActivitySurface key={id} id={id} visible={visible}>
+        <WorkspaceVisible.Provider value={visible || docked}><ActivityRouteView id={id} docked={docked} visible={visible} /></WorkspaceVisible.Provider>
+      </ActivitySurface>
+    })}
+    {current && activeDocks.some(dock => dock.id === current) && <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 text-xs text-muted-foreground"><p>当前功能已在面板中打开</p><button className="rounded border px-3 py-1.5" onClick={() => focusDockedActivity(current)}>聚焦面板</button></div>}
+    {!current && outlet}
+  </>
 }

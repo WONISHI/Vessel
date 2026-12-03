@@ -106,7 +106,7 @@ export function BookmarkBar({ items, layout: given, onLayoutChange, onNavigate, 
         onDragEnd={clearHints}
         onDragOver={group || hidden ? undefined : (event) => { if (accept(event) || acceptGroup(event)) { event.preventDefault(); setDropBefore(token); setDropGroup(null) } }}
         onDrop={group || hidden ? undefined : (event) => dropOnBar(event, token)}
-        onClick={() => { onNavigate(item.url); setOpen(false); setOpenGroup(null) }}
+        onClick={() => { (onOpenNewTab ?? onNavigate)(item.url); setOpen(false); setOpenGroup(null) }}
         className={`browser-bookmark-button flex shrink-0 items-center gap-1.5 rounded px-1.5 py-1 text-xs transition-colors duration-150 hover:bg-stone-100 dark:hover:bg-white/10 ${group ? "w-full max-w-none" : "max-w-40"} ${dropBefore === token ? "shadow-[inset_2px_0_0_var(--browser-site-color,#16a34a)]" : ""}`}
       >
         {hidden ? <span className="size-3.5 shrink-0" /> : <BookmarkIcon url={item.url} favicon={item.favicon} discover={discoverIcons} onResolved={onIconResolved} />}

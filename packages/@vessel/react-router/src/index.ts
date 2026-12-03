@@ -1,4 +1,4 @@
-export { RouterController, createRouter } from "#vessel-react-router/router"
+export { AppRouterContext, RouterController, createRouter } from "#vessel-react-router/router"
 
 export { useRoute, useRouter } from "#vessel-react-router/hooks"
 

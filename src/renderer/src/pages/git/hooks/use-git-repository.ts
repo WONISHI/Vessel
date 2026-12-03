@@ -8,6 +8,7 @@ import type { GitCommitDetail, GitCommitItem, GitStatusResult, GitStashEntry } f
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { cacheGitRepoPath, cleanGitErrorMessage, findCommitIndexForBranch, getInitialRepoPath, persistGitRepoPath, getSavedGitRepositories, GIT_CURRENT_REPO_KEY, GIT_REPOSITORIES_KEY, parseGitRepositories, type GitRepository } from "@/pages/git/utils"
 import { transitionPage } from "@/lib/page-transition"
+import { useGitViewState } from "../view-state"
 
 function addRepository(projects: GitRepository[], path: string) {
   return !path || projects.some(item => item.path === path) ? projects : [...projects, { path, name: path.split(/[\\/]/).filter(Boolean).pop() || path }]
@@ -29,6 +30,11 @@ export function useGitRepository() {
     updateRepoPath(path)
     if (path) setLibraryProjects(current => addRepository(current, path))
   }, [])
+  useEffect(() => {
+    const select = (event: Event) => setRepoPath((event as CustomEvent<string>).detail)
+    window.addEventListener("vessel:git-repository-selected", select)
+    return () => window.removeEventListener("vessel:git-repository-selected", select)
+  }, [setRepoPath])
 
   useEffect(() => {
     const store = window.electronAPI.localState
@@ -74,7 +80,7 @@ export function useGitRepository() {
   }, [libraryProjects, repositoriesLoaded, deviceRepositoriesLoaded])
 
   const [isRepo, setIsRepo] = useState<boolean | null>(null)
-  const [activeTab, setActiveTab] = useState<"status" | "history" | "search" | "stash">("status")
+  const [activeTab, setActiveTab] = useGitViewState(repoPath, "activeTab")
   const [loading, setLoading] = useState(false)
   const [remoteOperation, setRemoteOperation] = useState<GitRemoteOperation | null>(null)
   const remotePending = useRef(false)
@@ -93,7 +99,7 @@ export function useGitRepository() {
   const historyVersion = useRef(0)
   const historyPending = useRef<number | null>(null)
   const [historyFailed, setHistoryFailed] = useState(false)
-  const [selectedCommitIndex, setSelectedCommitIndex] = useState(0)
+  const [selectedCommitIndex, setSelectedCommitIndex] = useGitViewState(repoPath, "selectedCommitIndex")
   /** Nonzero bump asks the history list to scroll the selected tip into view. */
   const [historyFocusNonce, setHistoryFocusNonce] = useState(0)
   /** Branch leaf click waits for history (and optional scope refresh) before selecting tip. */
@@ -101,7 +107,7 @@ export function useGitRepository() {
   const branchTipLoadAttemptsRef = useRef(0)
   const [branchTipRequestId, setBranchTipRequestId] = useState(0)
   const [commitDetail, setCommitDetail] = useState<GitCommitDetail | null>(null)
-  const [historyScope, setHistoryScope] = useState<"all" | "current">("all")
+  const [historyScope, setHistoryScope] = useGitViewState(repoPath, "historyScope")
 
   // Repository-scoped selection survives route unmounts and stays isolated when switching repositories.
   const selection = useGitSelectionState(repoPath)
@@ -265,6 +271,8 @@ export function useGitRepository() {
     const off = window.electronAPI.onFilesChanged((root) => {
       if (root === repoPath) schedule()
     })
+    const graphUpdated = (event: Event) => { if ((event as CustomEvent<string>).detail === repoPath) schedule() }
+    window.addEventListener("vessel:git-repository-updated", graphUpdated)
     void window.electronAPI.watchStart(repoPath).then((id) => {
       if (disposed) void window.electronAPI.watchStop(id).catch(console.error)
       else {
@@ -278,6 +286,7 @@ export function useGitRepository() {
       clearTimeout(timer)
       off()
       window.removeEventListener("focus", schedule)
+      window.removeEventListener("vessel:git-repository-updated", graphUpdated)
       if (watchId) void window.electronAPI.watchStop(watchId).catch(console.error)
       historyVersion.current++
     }
@@ -305,21 +314,32 @@ export function useGitRepository() {
     if (!repoPath || activeTab !== "history" || commits.length === 0) return
     const commit = commits[selectedCommitIndex]
     if (!commit) return
+    let cancelled = false
     window.electronAPI.git
       .getCommitDetail(repoPath, commit.hash)
       .then((detail) => {
+        if (cancelled) return
         setCommitDetail(detail)
         if (detail.files.length > 0) {
           window.electronAPI.git
             .getDiff(repoPath, detail.files[0].path, false, commit.hash)
-            .then((res) => setDiffText(res.diff))
-            .catch(() => setDiffText(""))
+            .then((res) => { if (!cancelled) setDiffText(res.diff) })
+            .catch(() => { if (!cancelled) setDiffText("") })
         } else {
           setDiffText("")
         }
       })
-      .catch(() => setCommitDetail(null))
+      .catch(() => { if (!cancelled) setCommitDetail(null) })
+    return () => { cancelled = true }
   }, [repoPath, activeTab, selectedCommitIndex, commits])
+
+  // A restored selection may be beyond the initial 150-row history page.
+  useEffect(() => {
+    if (activeTab !== "history" || loading || historyLoading || historyFailed || !commits.length || selectedCommitIndex < commits.length || commits.length >= commitTotal) return
+    let cancelled = false
+    queueMicrotask(() => { if (!cancelled) void loadMoreHistory() })
+    return () => { cancelled = true }
+  }, [activeTab, loading, historyLoading, historyFailed, commits.length, commitTotal, selectedCommitIndex])
 
   /** Selects a branch tip in the history graph (sidebar leaf click; not checkout). */
   const navigateToBranchTip = useCallback(

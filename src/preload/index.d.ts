@@ -217,6 +217,8 @@ export interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, Databas
   getProjectDiagnostics: typeof import("@preload/apis/files.api").filesAPI.getProjectDiagnostics
   getProjectLanguage: typeof import("@preload/apis/files.api").filesAPI.getProjectLanguage
   applyProjectEdits: typeof import("@preload/apis/files.api").filesAPI.applyProjectEdits
+  formatVueFile: typeof import("@preload/apis/files.api").filesAPI.formatVueFile
+  replaceSearchContent: typeof import("@preload/apis/files.api").filesAPI.replaceSearchContent
   queryBase: typeof import("@preload/apis/files.api").filesAPI.queryBase
   readContent: (path: string) => Promise<string>
 

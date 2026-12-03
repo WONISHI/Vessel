@@ -8,9 +8,11 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TopSearch } from '@/components/layout/top-search'
 import { publishBrowserTabs } from '@/pages/browser/tab-state'
+import { mockCalendarBrowser } from './calendar-browser-mocks'
 vi.mock('@/components/layout/feature-page-overlay', () => ({ FeaturePageOverlay: ({ feature, tool, onToolChange }: any) => feature ? <div role="dialog" aria-label={feature === 'todos' ? '待办' : '开发工具'}><span>{tool}</span><button onClick={() => onToolChange('color')}>切换颜色工具</button></div> : null }))
 vi.mock('@/components/workspace-file-picker', () => ({ WorkspaceFilePicker: ({ workspace }: any) => <div>{workspace?.root || 'empty'}</div> }))
 beforeEach(() => {
+ mockCalendarBrowser()
  publishGitStatusView(true)
  vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
 })

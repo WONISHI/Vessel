@@ -6,13 +6,17 @@ import { X } from "lucide-react"
 import * as React from "react"
 
 /** Renders the sheet content component. */
-export const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Content>, SheetContentProps>(({ side = "right", showOverlay = true, showCloseButton = true, className, children, style, ...props }, ref) => (
+export const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Content>, SheetContentProps>(({ side = "right", showOverlay = true, showCloseButton = true, className, children, style, onInteractOutside, ...props }, ref) => (
   <SheetPortal>
     {showOverlay && <SheetOverlay />}
     <SheetPrimitive.Content
       ref={ref}
       className={cn(sheetVariants({ side }), className)}
       {...props}
+      onInteractOutside={(event) => {
+        onInteractOutside?.(event)
+        if (showOverlay) event.preventDefault()
+      }}
       style={{ ...style, WebkitAppRegion: "no-drag" } as React.CSSProperties}
     >
       {children}

@@ -5,6 +5,8 @@ import { WorkspaceVisible } from "./document-cache"
 import { canOpenInDefaultBrowser } from "../../../../../../shared/browser-preview"
 import { addTransitFile } from "@/components/transit/state"
 import { FileThemeIcon } from "@/features/file-icons"
+import { useShowGitDecorations } from "@/features/file-icons/state"
+import { gitDecorationStyle, useGitDecoration } from "@/features/git-decorations"
 import { getFilePresentation } from "@/components/workspace/components/layout-aside/layout-workspace-sidebar/utils"
 import { BackupStatus } from "@/components/backup-status"
 import CanvasContent from "@/components/core/canvas/index"
@@ -32,6 +34,7 @@ import { AlertCircle, ArrowLeftRight, ChevronLeft, ChevronRight, Columns2, Copy,
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useLocation } from "react-router-dom"
 import { toast } from "sonner"
+import { useActivityShortcutGuard } from "@/features/activity-dock/context"
 
 
 
@@ -39,8 +42,15 @@ const PdfExportDialog = lazyWithRetry(() => import("@/components/pdf-export/pdf-
 
 const WorkspaceHome = lazyWithRetry(() => import("@/components/workspace/components/layout-main/workspace-home"))
 
+function TabFileName({ root, path, name }: { root: string; path: string; name: string }) {
+  const showGit = useShowGitDecorations()
+  const status = useGitDecoration(showGit ? root : undefined, path, false)
+  return <span data-git-status={status} className={cn("truncate", status && gitDecorationStyle[status].text)}>{name}</span>
+}
+
 /** 主区只负责标签导航和当前子路由出口。 */
 export default function LayoutMain({ resources = false }: { resources?: boolean }) {
+  const ownsShortcuts = useActivityShortcutGuard()
   const { workspace, openFiles: files, activeFilePath, openWorkspaceFile, closeWorkspaceFile, closeWorkspaceFiles, navigateToWorkspaceHome } = useWorkspace()
   const [pinned, setPinned] = useState<string[]>(() => {
     try {
@@ -162,6 +172,7 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
   useEffect(() => {
     /** Handles shortcut events. */
     const handleShortcut = (event: KeyboardEvent) => {
+      if (!ownsShortcuts()) return
       if (!contentHost.current?.getClientRects().length) return
       const previous = matchesShortcut(event, "previousTab")
       if (!previous && !matchesShortcut(event, "nextTab")) return
@@ -172,7 +183,7 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
     }
     window.addEventListener("keydown", handleShortcut, true)
     return () => window.removeEventListener("keydown", handleShortcut, true)
-  }, [activeIndex, displayTabs, openWorkspaceFile])
+  }, [activeIndex, displayTabs, openWorkspaceFile, ownsShortcuts])
   useEffect(() => {
     const list = tabList.current
     if (!list) return
@@ -317,10 +328,10 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
                             <Pin className="!size-[15px] text-[#646a73]" />
                           ) : graphTab ? <GitBranch className="!size-[15px] shrink-0 text-green-600" /> : <FileThemeIcon name={file.path} className="!size-[15px] shrink-0 object-contain" fallback={/\.(excalidraw(\.md)?|canvas)$/i.test(file.name) ? <LayoutTemplate className={cn("!size-[15px]", active ? "text-amber-600" : "text-amber-500")} /> : <File className={cn("!size-[15px]", active ? "text-[#646a73]" : "text-[#8f959e]")} />} />}
 
-                          <span className="truncate">{file.name}</span>
+                          <TabFileName root={workspace.path} path={file.path} name={file.name} />
                           {split && <>
                             <ArrowLeftRight aria-label="左右拆分" className="!size-3.5 shrink-0 text-stone-400" />
-                            <span className="truncate">{splitName}</span>
+                            <TabFileName root={workspace.path} path={split.secondary} name={splitName} />
                           </>}
                         </Button>
                         {(split || !pinned.includes(file.path)) && (

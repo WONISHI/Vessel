@@ -4,18 +4,24 @@ import { WorkspaceFilePicker } from "@/components/workspace-file-picker"
 import type { FilePickerWorkspace, FilePickerRequest } from "@/components/workspace-file-picker/types"
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
 import { useDarkAppearance } from "@/hooks/use-dark-appearance"
+import { focusActivity, focusDockedActivity } from "@/features/activity-dock/state"
+import { useBrowserChrome } from "@/pages/browser/use-browser-chrome"
 import { openInAppBrowser, toURL } from "@/lib/app-browser"
 import { applyAppearance } from "@/pages/settings/appearance"
 import { useRouter } from "@vessel/react-router"
 import { commandShortcutIds, matchesShortcut, shortcutLabel } from "@vessel/utils"
-import { Bug, ExternalLink, Eye, EyeOff, Globe, RotateCw, RotateCcw, FileSearch, FolderOpen, Moon, Sun, PanelLeftOpen, PanelLeftClose, Settings, X } from "lucide-react"
-import { useEffect, useState } from "react"
+import { Bug, ExternalLink, Eye, EyeOff, Globe, RotateCw, RotateCcw, FileSearch, FolderOpen, Moon, Sun, PanelLeftOpen, PanelLeftClose, PanelTopClose, PanelTopOpen, Maximize, Minimize, SlidersHorizontal, Settings, X } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 /** Renders the command palette component. */
 export function CommandPalette() {
   const router = useRouter()
   const dark = useDarkAppearance()
+  const browserChrome = useBrowserChrome(true)
+  const browserCommandCleanup = useRef<(() => void) | undefined>(undefined)
+  const browserCommandSelected = useRef(false)
+  useEffect(() => () => browserCommandCleanup.current?.(), [])
   const { selected: selectedTransit } = useTransit()
   const [finderOpen, setFinderOpen] = useState(false)
   const [finderWorkspace, setFinderWorkspace] = useState<FilePickerWorkspace | null>(null)
@@ -84,6 +90,36 @@ export function CommandPalette() {
   const reloadApp = () => {
     setOpen(false)
     window.location.reload()
+  }
+  const browserCommand = (eventName: string) => {
+    browserCommandCleanup.current?.()
+    browserCommandSelected.current = true
+    setOpen(false)
+    // A browser opened for the first time may still be loading its lazy route.
+    // Wait for its chrome state before sending the action to its listeners.
+    let frame = 0
+    const cleanup = () => {
+      window.removeEventListener("vessel-browser-chrome-state", ready)
+      window.clearTimeout(timeout)
+      cancelAnimationFrame(frame)
+    }
+    const ready = () => {
+      window.removeEventListener("vessel-browser-chrome-state", ready)
+      window.clearTimeout(timeout)
+      frame = requestAnimationFrame(() => {
+        focusActivity("browser")
+        focusDockedActivity("browser")
+        window.dispatchEvent(new Event(eventName))
+      })
+    }
+    const timeout = window.setTimeout(() => {
+      cleanup()
+      toast.error("浏览器尚未准备好，请稍后重试")
+    }, 10000)
+    browserCommandCleanup.current = cleanup
+    window.addEventListener("vessel-browser-chrome-state", ready)
+    if (!focusDockedActivity("browser")) void Promise.resolve(router.push("/browser")).catch(() => cleanup())
+    window.dispatchEvent(new Event("vessel-browser-request-chrome-state"))
   }
   useEffect(() => {
     const execute = (command = "command") => {
@@ -167,6 +203,12 @@ export function CommandPalette() {
       <CommandDialog
         open={open}
         onOpenChange={setOpen}
+        onCloseAutoFocus={event => {
+          if (browserCommandSelected.current) {
+            event.preventDefault()
+            browserCommandSelected.current = false
+          }
+        }}
       >
         <CommandInput
           autoFocus
@@ -254,6 +296,21 @@ export function CommandPalette() {
             <CommandItem value="重启应用 重启 Vessel restart relaunch" onSelect={restartApp}>
               <RotateCcw />
               重启应用
+            </CommandItem>
+          </CommandGroup>
+          <CommandGroup heading="浏览器">
+            <CommandItem value="浏览器全屏 退出浏览器全屏 browser fullscreen" onSelect={() => browserCommand("vessel-browser-toggle-fullscreen")}>
+              {browserChrome.browserFullscreen ? <Minimize /> : <Maximize />}
+              {browserChrome.browserFullscreen ? "退出浏览器全屏" : "浏览器全屏"}
+            </CommandItem>
+            <CommandItem value="折叠浏览器搜索栏 展开浏览器搜索栏 地址栏 browser toolbar" onSelect={() => browserCommand("vessel-browser-toggle-toolbar")}>
+              {browserChrome.toolbarCollapsed ? <PanelTopOpen /> : <PanelTopClose />}
+              {browserChrome.toolbarCollapsed ? "展开浏览器搜索栏" : "折叠浏览器搜索栏"}
+            </CommandItem>
+            <CommandItem value="浏览器快捷操作 browser quick controls" onSelect={() => browserCommand("vessel-browser-open-quick-controls")}>
+              <SlidersHorizontal />
+              浏览器快捷操作
+              {(browserChrome.toolbarCollapsed || browserChrome.browserFullscreen) && <CommandShortcut>{shortcutLabel("browserQuickControls", mac)}</CommandShortcut>}
             </CommandItem>
           </CommandGroup>
           <CommandGroup heading="界面">

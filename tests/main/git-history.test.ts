@@ -5,6 +5,19 @@ import { join } from "node:path"
 import { expect, it } from "vitest"
 import { GitService, formatGitRemoteWebUrl, formatGitCommitWebUrl } from "@main/modules/git/git-service"
 
+it("preserves pipes and Unicode in subjects and authors using Git Graph's date ordering", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vessel-git-graph-log-"))
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim()
+  try {
+    git("init", "--quiet", "-b", "main")
+    git("-c", "user.name=名字 | Author", "-c", "user.email=a@test", "-c", "commit.gpgSign=false", "commit", "--allow-empty", "--quiet", "-m", "feat: 保留 | 管道 | 完整提交信息")
+    const service = new GitService()
+    const log = await service.getLog(root)
+    expect(log).toHaveLength(1)
+    expect(log[0]).toMatchObject({ author: "名字 | Author", message: "feat: 保留 | 管道 | 完整提交信息", refs: ["HEAD -> main"], parents: [] })
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 it("counts all commits and pages past the original 150-record limit without duplicates", async () => {
   const root = await mkdtemp(join(tmpdir(), "vessel-git-history-"))
   try {
@@ -123,7 +136,7 @@ it("preserves Chinese, quotes and whitespace in commit file paths, including ren
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" })
   try {
     git("init", "-b", "master")
-    const original = '面试题 \"测试\"\t记录.md'
+    const original = '面试题 "测试"\t记录.md'
     await writeFile(join(root, original), "hello\n")
     git("add", ".")
     git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "add")

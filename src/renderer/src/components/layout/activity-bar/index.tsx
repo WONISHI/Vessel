@@ -20,6 +20,8 @@ import { Ellipsis, RefreshCcw, Settings, Sun, Moon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useLocation } from "react-router-dom"
 import { toast } from "sonner"
+import { activityDragProps } from "@/features/activity-dock/drag"
+import { focusDockedActivity, getActivityDockState } from "@/features/activity-dock/state"
 
 /** 左侧窄活动栏：应用入口、活动切换和外观标识。 */
 export default function LayoutActivityBar({ activity, onActivityChange, onResourceEnter, onResourceLeave }: LayoutActivityBarProps) {
@@ -124,6 +126,7 @@ export default function LayoutActivityBar({ activity, onActivityChange, onResour
   /** Opens an activity through the same navigation path in the rail and overflow menu. */
   const openActivity = (id: (typeof visibleItems)[number]["id"]) => {
     setMoreToolsOpen(false)
+    if (focusDockedActivity(id)) return
     if (id === "git" || id === "postman") {
       onActivityChange(id)
       void router.push(id === "git" ? "/git" : "/api-client")
@@ -208,6 +211,7 @@ export default function LayoutActivityBar({ activity, onActivityChange, onResour
                     variant="ghost"
                     size="icon"
                     data-activity-button
+                    {...activityDragProps(id)}
                     aria-label={label}
                     aria-pressed={activity === id}
                     onClick={() => openActivity(id)}
@@ -269,7 +273,7 @@ export default function LayoutActivityBar({ activity, onActivityChange, onResour
             }}
             onMouseLeave={() => {
               closeTimer.current = setTimeout(() => {
-                setMoreToolsOpen(false)
+                if (!getActivityDockState().dragging) setMoreToolsOpen(false)
               }, 250)
             }}
           >
@@ -321,7 +325,7 @@ export default function LayoutActivityBar({ activity, onActivityChange, onResour
                 }}
                 onMouseLeave={() => {
                   closeTimer.current = setTimeout(() => {
-                    setMoreToolsOpen(false)
+                    if (!getActivityDockState().dragging) setMoreToolsOpen(false)
                   }, 200)
                 }}
               >
@@ -333,6 +337,7 @@ export default function LayoutActivityBar({ activity, onActivityChange, onResour
                         {overflowItems.map(({ id, label, icon: Icon }) => (
                           <button
                             key={id}
+                            {...activityDragProps(id, () => setMoreToolsOpen(false))}
                             type="button"
                             aria-pressed={activity === id}
                             onClick={() => openActivity(id)}
@@ -399,8 +404,10 @@ export default function LayoutActivityBar({ activity, onActivityChange, onResour
                 size="icon"
                 data-activity-button
                 aria-label="设置"
+                {...activityDragProps("settings")}
                 className="size-[38px] rounded-[10px] text-[#a8a29e] hover:!bg-[#f0efed] hover:!text-[#a8a29e]"
                 onClick={() => {
+                  if (focusDockedActivity("settings")) return
                   const from = location.pathname.startsWith("/resources") ? "/resources" : location.hash.slice(1) || location.pathname || "/"
                   sessionStorage.setItem("vessel-settings-from", from)
                   void router.push("/settings")

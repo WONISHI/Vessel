@@ -98,7 +98,7 @@ export function ClipboardPanel() {
     setDetail(undefined); setNote(entry.note || ''); setNoteGroup(entry.groupId?.toString() || ''); setInspecting(entry)
   }
   const copy = (entry?: ClipboardEntry, plainText = false) => { if (entry) void run(() => api.copy(entry.id, plainText), '已复制') }
-  const paste = (entry?: ClipboardEntry, plainText = false) => { if (entry) void run(() => api.paste(entry.id, plainText), '已粘贴到原来的输入位置') }
+  const paste = (entry?: ClipboardEntry, plainText = false) => { if (entry) void run(() => api.paste(entry.id, plainText)) }
   const chooseRange = (range: 'all' | 'favorite' | 'pin' | number) => {
     setFavoriteOnly(range === 'favorite'); setPinnedOnly(range === 'pin'); setGroupId(typeof range === 'number' ? range : undefined); setSelected(undefined)
   }

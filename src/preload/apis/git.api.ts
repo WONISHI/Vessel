@@ -1,8 +1,19 @@
 import type { GitFetchOptions, GitPullOptions, GitPushInfo, GitPushSelection, GitRepositorySettings, GitTagOptions, GitSearchOptions, GitSearchResult } from "@vessel/type/git"
 import type { GitCommitDetail, GitCommitItem, GitDiffResult, GitStatusResult, GitStashPopResult, GitStashEntry, GitStashDetail } from "@vessel/type"
 import { ipcRenderer } from "electron"
+import type { OriginalGraphBootstrap, OriginalGraphRequest, OriginalGraphResult } from "../../shared/original-git-graph"
 
 export const gitAPI = {
+  onOriginalGraphChanged: (root: string, callback: () => void) => {
+    let closed = false, subscription: string | undefined
+    const listener = (_event: Electron.IpcRendererEvent, changedRoot: string) => { if (changedRoot === root) callback() }
+    ipcRenderer.on("git:graph-changed", listener)
+    void ipcRenderer.invoke("git:graph-subscribe", root).then(id => { if (closed) void ipcRenderer.invoke("git:graph-unsubscribe", id); else subscription = id }).catch(error => console.warn("Git Graph 文件监听失败", error))
+    return () => { closed = true; ipcRenderer.removeListener("git:graph-changed", listener); if (subscription) void ipcRenderer.invoke("git:graph-unsubscribe", subscription) }
+  },
+  originalGraphBootstrap: (root: string): Promise<OriginalGraphBootstrap> => ipcRenderer.invoke("git:graph-bootstrap", root),
+  originalGraphRequest: (root: string, message: OriginalGraphRequest): Promise<OriginalGraphResult> => ipcRenderer.invoke("git:graph-request", root, message),
+  getFileHistory: (root: string, file: string, limit?: number, skip?: number): Promise<import("@vessel/type/git").GitFileHistoryResult> => ipcRenderer.invoke("git:file-history", root, file, limit, skip),
   getLineBlame: (root: string, file: string, line: number, content: string): Promise<import("@vessel/type/git").GitLineBlame | null> => ipcRenderer.invoke("git:line-blame", root, file, line, content),
   lsRemote: (url: string): Promise<{ branches: string[]; head?: string }> => ipcRenderer.invoke("git:ls-remote", url),
   cloneRepository: (url: string, parent: string, branch?: string): Promise<string> => ipcRenderer.invoke("git:clone", url, parent, branch),

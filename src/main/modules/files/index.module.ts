@@ -13,6 +13,7 @@ import { shareFilesToWechat } from "./share-wechat"
 import { disposeCodeDefinitions, getCodeDefinitions } from "@main/diagnostics/code-definitions"
 import { disposeCodeDiagnostics, getCodeDiagnostics, getProjectDiagnostics, getProjectLanguage } from "@main/diagnostics/code-diagnostics"
 import { writeProjectEdits } from "@main/files/project-text-edits"
+import { formatVueFile } from "@main/files/vue-formatting"
 import { BaseModule } from "@main/modules/base/index"
 import { copyImage } from "@main/modules/files/copy-image"
 import { readImageFile } from "@main/modules/files/image-file"
@@ -31,10 +32,10 @@ const queuedWrites = new Map<string, WriteBatch>()
 let projectWrite: Promise<void> | undefined
 
 /** Drain accepted editor saves before a refactor, and queue new saves after it. */
-async function applyProjectEdits(root: unknown, edits: unknown): Promise<void> {
+async function applyProjectEdits(root: unknown, edits: unknown, search = false): Promise<void> {
   while (projectWrite) await projectWrite.catch(() => {})
   const pending = [...pendingWrites.values()].map(({ done }) => done)
-  const write = Promise.allSettled(pending).then(() => writeProjectEdits(root, edits))
+  const write = Promise.allSettled(pending).then(() => writeProjectEdits(root, edits, search))
   projectWrite = write
   try { await write } finally { if (projectWrite === write) projectWrite = undefined }
 }
@@ -164,6 +165,8 @@ export class FilesModule extends BaseModule {
     ipcMain.handle("code:project-diagnostics", (_event, request) => getProjectDiagnostics(request))
     ipcMain.handle("code:project-language", (_event, request) => getProjectLanguage(request))
     ipcMain.handle("code:apply-project-edits", (_event, root, edits) => applyProjectEdits(root, edits))
+    ipcMain.handle("search:replace", (_event, root, edits) => applyProjectEdits(root, edits, true))
+    ipcMain.handle("code:format-vue", (_event, path, source, options) => formatVueFile(path, source, options))
     ipcMain.handle("workspace:restoreTabs", (_event, root: string, paths: string[]) => restoreWorkspaceTabs(root, paths))
     ipcMain.handle("workspace:openInEditor", (_event, root: unknown, filePath?: unknown) => openProjectInEditor(root, filePath))
     ipcMain.handle("workspace:revealFile", async (_event, root: string, path: string) => {
@@ -278,6 +281,8 @@ export class FilesModule extends BaseModule {
     ipcMain.removeHandler("code:project-diagnostics")
     ipcMain.removeHandler("code:project-language")
     ipcMain.removeHandler("code:apply-project-edits")
+    ipcMain.removeHandler("search:replace")
+    ipcMain.removeHandler("code:format-vue")
     disposeCodeDiagnostics()
     ipcMain.removeHandler("workspace:restoreTabs")
     ipcMain.removeHandler("workspace:openInEditor")

@@ -33,7 +33,7 @@ const popupSurfaceSelector = [
 ].join(', ')
 
 function browserPopupSurfaces() {
-  return Array.from(document.querySelectorAll<HTMLElement>(popupSurfaceSelector))
+  return Array.from(document.querySelectorAll<HTMLElement>(popupSurfaceSelector)).filter(popup => popup.dataset.activityDock !== "browser")
 }
 
 /** Popper positioning and CSS animation can move portals without DOM mutations. */

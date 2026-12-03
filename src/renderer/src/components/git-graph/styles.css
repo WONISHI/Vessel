@@ -1,0 +1,47 @@
+.vessel-git-graph {
+  --vscode-editor-background: #fff;
+  --vscode-menu-background: #fff;
+  --vscode-menu-foreground: #24292f;
+  --vscode-widget-shadow: #0003;
+  --graph-width: 96px;
+  --graph-column-width: min(var(--graph-width), 20%);
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  outline: none;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-menu-foreground);
+  font: 12px/24px var(--font-sans, system-ui, sans-serif);
+}
+.dark .vessel-git-graph {
+  --vscode-editor-background: #22272e;
+  --vscode-menu-background: #2d333b;
+  --vscode-menu-foreground: #cdd9e5;
+}
+.git-graph-scroll [data-radix-scroll-area-viewport] > div { display: block !important; width: 100%; min-width: 0; }
+.vessel-git-graph .original-commit-graph { width: var(--graph-column-width); }
+.vessel-git-graph .original-commit-graph > svg { display: block; width: 100%; }
+.graph-table-row { display: grid; grid-template-columns: var(--graph-column-width) minmax(0, 1fr) min(172px, 22%) min(110px, 13%) min(82px, 11%); align-items: center; width: 100%; height: 24px; text-align: left; }
+.graph-table-row > span { min-width: 0; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.graph-table-header { height: 32px; position: sticky; top: 0; z-index: 3; background: var(--vscode-editor-background); border-bottom: 1px solid #80808080; font-weight: 600; }
+.graph-table-header > span + span { border-left: 1px solid #80808040; }
+.graph-table-body { position: relative; isolation: isolate; }
+.graph-commit-row { cursor: pointer; background: transparent; border: none; }
+.graph-commit-row.muted-commit { color: color-mix(in srgb, var(--vscode-menu-foreground) 55%, var(--vscode-editor-background)); }
+.graph-commit-row:hover, .graph-commit-row.graphVertexActive { background: #80808018; }
+.graph-commit-row[aria-pressed="true"] { background: color-mix(in srgb, var(--commit-colour, #0085d9) 16%, transparent); }
+.graph-commit-row:focus-visible { outline: 1px solid var(--commit-colour, #0085d9); outline-offset: -1px; }
+.graph-commit-row[data-find-match] .graph-message { font-weight: 600; }
+.graph-description { display: flex; align-items: center; gap: 5px; }
+.graph-message { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.graph-ref { display: inline-flex; flex-shrink: 0; align-items: center; height: 21px; padding: 0 4px; gap: 4px; max-width: 220px; border: 1px solid var(--commit-colour, #0085d9); border-radius: 5px; color: var(--vscode-menu-foreground); background: color-mix(in srgb, var(--commit-colour, #0085d9) 15%, var(--vscode-editor-background)); white-space: nowrap; }
+.graph-ref b { overflow: hidden; text-overflow: ellipsis; }
+.graph-ref svg { color: var(--commit-colour, #0085d9); flex-shrink: 0; }
+.graph-ref i { border-left: 1px solid var(--commit-colour, #0085d9); padding-left: 4px; }
+.graph-find { display: flex; align-items: center; gap: 6px; position: sticky; top: 0; margin-left: auto; width: min(460px, 100%); height: 34px; padding: 3px 8px; z-index: 5; box-shadow: 0 3px 10px #0003; background: var(--vscode-menu-background); }
+.graph-find input { min-width: 0; flex: 1; outline: none; background: transparent; }
+.graph-find button { padding: 2px; border-radius: 3px; }
+.graph-find button:hover { background: #80808030; }
+.graph-find button:disabled { opacity: .4; }
+.vessel-git-graph mark { background: #ffda6480; color: inherit; }

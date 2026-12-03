@@ -6,10 +6,12 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { matchesShortcut } from "@vessel/utils"
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react"
-import { useEffect, useRef, useState, type RefObject } from "react"
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
+import { useActivityShortcutGuard } from "@/features/activity-dock/context"
 
 /** 搜索活动文件全文；Markdown 优先读取当前编辑内容，其他文本文件从本地读取。 */
 export function FileSearch({ path, contentHost, routeKey = path }: { path: string; contentHost: RefObject<HTMLDivElement | null>; routeKey?: string }) {
+  const ownsShortcuts = useActivityShortcutGuard()
   const [active, setActive] = useState(0)
   const [matchCase, setMatchCase] = useState(false)
   const [wholeWord, setWholeWord] = useState(false)
@@ -19,27 +21,47 @@ export function FileSearch({ path, contentHost, routeKey = path }: { path: strin
   const [blocks, setBlocks] = useState<{ text: string; element: HTMLElement }[]>([])
   const [error, setError] = useState("")
   const searchInput = useRef<HTMLInputElement>(null)
+  const openSearch = useCallback((host: HTMLDivElement | null) => {
+    const activeDocument = host?.querySelector<HTMLElement>('[data-document-tab][aria-hidden="false"]') ?? host
+    const graph = activeDocument?.querySelector<HTMLElement>(".vessel-git-graph, .vessel-original-git-graph")
+    if (graph) {
+      setOpen(false)
+      graph.dispatchEvent(new Event("vessel:find-in-git-graph"))
+      return
+    }
+    const code = activeDocument?.querySelector<HTMLElement>(".vessel-code-editor")
+    if (code) {
+      setOpen(false)
+      code.dispatchEvent(new Event("vessel:find-in-editor"))
+      return
+    }
+    const office = activeDocument?.querySelector<HTMLIFrameElement>("iframe[data-vessel-office-frame]")
+    if (office?.contentWindow) {
+      setOpen(false)
+      office.contentWindow.postMessage({ type: "office:find" }, new URL(office.src, location.href).origin)
+      return
+    }
+    setOpen(true)
+    setError("")
+    if (!open) setContent("")
+    searchInput.current?.focus()
+    searchInput.current?.select()
+  }, [open])
   useEffect(() => {
     /** Handles shortcut events. */
     const handleShortcut = (event: KeyboardEvent) => {
+      if (!ownsShortcuts()) return
       if (!contentHost.current?.getClientRects().length) return
       if (!matchesShortcut(event, "find")) return
+      // Let Monaco handle its own shortcut, including in the secondary split pane.
+      if (event.target instanceof Element && event.target.closest(".monaco-editor, .vessel-git-graph")) return
       event.preventDefault()
       event.stopPropagation()
-      const activeDocument = contentHost.current?.querySelector<HTMLElement>('[data-document-tab][aria-hidden="false"]') ?? contentHost.current
-      const office = activeDocument?.querySelector<HTMLIFrameElement>("iframe[data-vessel-office-frame]")
-      if (office?.contentWindow) {
-        setOpen(false)
-        office.contentWindow.postMessage({ type: "office:find" }, new URL(office.src, location.href).origin)
-        return
-      }
-      setOpen(true)
-      searchInput.current?.focus()
-      searchInput.current?.select()
+      openSearch(contentHost.current)
     }
     window.addEventListener("keydown", handleShortcut, true)
     return () => window.removeEventListener("keydown", handleShortcut, true)
-  }, [])
+  }, [contentHost, ownsShortcuts, openSearch])
   const [openLocation, setOpenLocation] = useState({ path, routeKey })
   if (openLocation.path !== path || openLocation.routeKey !== routeKey) {
     setOpenLocation({ path, routeKey })
@@ -125,9 +147,7 @@ export function FileSearch({ path, contentHost, routeKey = path }: { path: strin
       onOpenChange={(value) => {
         // Dismiss only through the close button or navigation, never incidental focus changes.
         if (!value) return
-        setOpen(true)
-        setError("")
-        setContent("")
+        openSearch(contentHost.current)
       }}
     >
       <Tooltip>

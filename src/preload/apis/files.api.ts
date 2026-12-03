@@ -26,6 +26,7 @@ export const filesAPI = {
   queryBase: (root: string, path: string, viewIndex?: number): Promise<BaseQueryResult> => ipcRenderer.invoke("obsidian:query-base", root, path, viewIndex),
   /** Performs the search content operation. */
   searchContent: (options: ContentSearchOptions): Promise<ContentSearchResult> => ipcRenderer.invoke("search:content", options),
+  replaceSearchContent: (root: string, edits: ProjectEditWrite[]): Promise<void> => ipcRenderer.invoke("search:replace", root, edits),
 
   /** Cancels content search. */
   onContentSearchProgress: (callback: (progress: ContentSearchProgress) => void): (() => void) => {
@@ -45,6 +46,7 @@ export const filesAPI = {
 
   /** Returns code diagnostics. */
   getCodeDiagnostics: (path: string, content: string): Promise<CodeDiagnostic[]> => ipcRenderer.invoke("code:diagnostics", path, content),
+  formatVueFile: (path: string, source: string, options: { tabSize: number; insertSpaces: boolean }): Promise<string> => ipcRenderer.invoke("code:format-vue", path, source, options),
   getProjectDiagnostics: (request: ProjectDiagnosticsRequest): Promise<ProjectDiagnosticsResult> => ipcRenderer.invoke("code:project-diagnostics", request),
   getProjectLanguage: (request: ProjectLanguageRequest): Promise<ProjectLanguageResult> => ipcRenderer.invoke("code:project-language", request),
   applyProjectEdits: (root: string, edits: ProjectEditWrite[]): Promise<void> => ipcRenderer.invoke("code:apply-project-edits", root, edits),

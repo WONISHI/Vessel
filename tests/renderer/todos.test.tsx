@@ -1,9 +1,10 @@
-import React from "react"
-import { expect, it, vi, afterEach } from "vitest"
+import { expect, it, vi, afterEach, beforeEach } from "vitest"
+import { mockCalendarBrowser } from "./calendar-browser-mocks"
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react"
 import TodoMain from "@/pages/todos/components/layout-main"
 import { dateKey, fromKey, lunarLabel, monthDays, festivalLabel } from "@/pages/todos/calendar"
-afterEach(cleanup)
+beforeEach(mockCalendarBrowser)
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it("builds Monday-first calendars and correct lunar days", () => {
   const days = monthDays(fromKey("2026-09-27"))
   expect(dateKey(days[0])).toBe("2026-08-31")

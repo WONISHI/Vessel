@@ -2,7 +2,9 @@ import { StatusBar } from "@/components/ui/status-bar"
 import { setStatusBarVisible, useStatusBarVisible } from "@/features/status-bar/visibility"
 import { useToolboxImageImport } from "@/components/image-toolbox/import-state"
 import { act, within, cleanup, renderHook, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { mockCalendarBrowser } from "./calendar-browser-mocks"
+beforeEach(mockCalendarBrowser)
 import { TransitStatus } from "@/components/transit/panel/components/transit-status"
 import { TransitPanel } from "@/components/transit/panel/components/transit-panel"
 const state = vi.hoisted(() => ({ push: vi.fn(), select: vi.fn(), selected: "one", items: [{ id: "one", kind: "text", title: "片段一", content: "示例文本" }, { id: "two", kind: "text", title: "片段二", content: "第二段" }] }))
@@ -24,7 +26,7 @@ it("copies clipboard text and opens the shared calendar without a bottom dock bu
   expect(screen.queryByRole("button", { name: "中转站停靠方式" })).toBeNull()
   expect(screen.getByRole("button", { name: "复制中转文本" }).textContent).toBe("复制")
   fireEvent.click(screen.getByRole("button", { name: "查看日历" }))
-  expect(await screen.findByText("仅供查看，不修改原始日期")).toBeTruthy()
+  expect(await screen.findByLabelText("只读日历")).toBeTruthy()
   expect(document.querySelector('[data-radix-popper-content-wrapper] > [role="dialog"]')?.className).toContain("z-[300]")
 })
 it("shows file metadata without fetching a second copy", () => {

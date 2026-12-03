@@ -22,7 +22,8 @@ beforeEach(() => {
   git: {
    isRepo: vi.fn(async () => true), getStatus: vi.fn(async () => status), getBranches: vi.fn(async () => ({local:['main'],remote:[],current:'main'})),
    getLog: vi.fn(async () => []), getStashes: vi.fn(async () => []), getLogCount: vi.fn(async () => 0), getUnpushedCommits: vi.fn(async () => []),
-   getRepositorySettings: vi.fn(async () => ({ templateMode: 'none', template: '' })), getDiff: vi.fn(async (_root, path) => ({diff:'diff:'+path}))
+   getRepositorySettings: vi.fn(async () => ({ templateMode: 'none', template: '' })), getDiff: vi.fn(async (_root, path) => ({diff:'diff:'+path})),
+   getCommitDetail: vi.fn(async (_root, hash) => ({ hash, files: [], message: hash }))
   }
  } as any
 })
@@ -31,6 +32,54 @@ function Fixture() {
  const repo = useGitRepository(), selection = useGitFileSelection(repo)
  return <GitUnstagedFiles g={{ ...repo, ...selection } as GitPageModel} />
 }
+it.each(['history', 'search', 'stash'] as const)('restores the %s view after the Git route remounts', async (tab) => {
+ const page = renderHook(() => useGitRepository())
+ await waitFor(() => expect(page.result.current.status).toBe(status))
+ act(() => page.result.current.setActiveTab(tab))
+ page.unmount()
+ const restored = renderHook(() => useGitRepository())
+ expect(restored.result.current.activeTab).toBe(tab)
+ await waitFor(() => expect(restored.result.current.status).toBe(status))
+ expect(restored.result.current.activeTab).toBe(tab)
+})
+
+it('restores history scope and commit selection per repository instead of resetting on return', async () => {
+ const commits = [0, 1, 2].map(index => ({ hash: `commit-${index}`, shortHash: `c${index}`, message: `Commit ${index}`, refs: [] }))
+ vi.mocked(window.electronAPI.git.getLog).mockResolvedValue(commits as any)
+ const page = renderHook(() => useGitRepository())
+ await waitFor(() => expect(page.result.current.commits).toHaveLength(3))
+ act(() => { page.result.current.setActiveTab('history'); page.result.current.setHistoryScope('current'); page.result.current.setSelectedCommitIndex(2) })
+ await waitFor(() => expect(page.result.current.commitDetail?.hash).toBe('commit-2'))
+ page.unmount()
+ const restored = renderHook(() => useGitRepository())
+ expect(restored.result.current.activeTab).toBe('history')
+ expect(restored.result.current.historyScope).toBe('current')
+ expect(restored.result.current.selectedCommitIndex).toBe(2)
+ await waitFor(() => expect(restored.result.current.commitDetail?.hash).toBe('commit-2'))
+ act(() => restored.result.current.setRepoPath(root + '/other'))
+ expect(restored.result.current.activeTab).toBe('status')
+ expect(restored.result.current.selectedCommitIndex).toBe(0)
+ act(() => restored.result.current.setActiveTab('search'))
+ act(() => restored.result.current.setRepoPath(root))
+ expect(restored.result.current.activeTab).toBe('history')
+ expect(restored.result.current.historyScope).toBe('current')
+ expect(restored.result.current.selectedCommitIndex).toBe(2)
+})
+
+it('loads subsequent history pages to restore a selected commit outside the first page', async () => {
+ const commits = Array.from({ length: 220 }, (_, index) => ({ hash: `deep-${index}`, shortHash: `d${index}`, message: `Commit ${index}`, refs: [] }))
+ vi.mocked(window.electronAPI.git.getLog).mockImplementation(async (_root, count = 150, skip = 0) => commits.slice(skip, skip + count) as any)
+ vi.mocked(window.electronAPI.git.getLogCount).mockResolvedValue(220)
+ const page = renderHook(() => useGitRepository())
+ await waitFor(() => expect(page.result.current.commits).toHaveLength(150))
+ act(() => { page.result.current.setActiveTab('history'); page.result.current.setSelectedCommitIndex(211) })
+ await waitFor(() => expect(page.result.current.commitDetail?.hash).toBe('deep-211'))
+ page.unmount()
+ const restored = renderHook(() => useGitRepository())
+ await waitFor(() => expect(restored.result.current.commitDetail?.hash).toBe('deep-211'))
+ expect(restored.result.current.selectedCommitIndex).toBe(211)
+ expect(window.electronAPI.git.getLog).toHaveBeenCalledWith(root, 150, 150, true)
+})
 it('animates a repository switch only after its data arrives and leaves ordinary refreshes still', async () => {
  const transition = vi.fn((update: () => unknown) => {
   const done = Promise.resolve().then(update)
