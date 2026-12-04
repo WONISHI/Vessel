@@ -37,7 +37,7 @@ export function GitStagedFiles({ g }: { g: GitPageModel }) {
   const selectedPath = g.activeFileSection === "staged" && selectedFile && selectedStagedPaths.includes(selectedFile.path) ? selectedFile.path : undefined
   const position = gitFilePosition(visibleFiles, selectedPath, tree)
 
-  const selectionRoot = useGitSelectionReveal(g.repoPath, selectedFile?.path, g.activeFileSection === "staged", !!status)
+  const selectionRoot = useGitSelectionReveal(g.repoPath, selectedFile?.path, g.activeFileSection === "staged", !!status, "staged", g.selectionFocus)
 
   return (
     <>

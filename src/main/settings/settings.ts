@@ -451,10 +451,10 @@ function schedule() {
 }
 
 /** Registers settings. */
-export function registerSettings(host: WebContents) {
-  activeHost = host
+export function registerSettings(host: WebContents, primary = true) {
+  if (primary) activeHost = host
   load()
-  schedule()
+  if (primary) schedule()
   host.ipc.handle("settings:workspace", (_event, root: string | null) => {
     if (root !== null && (typeof root !== "string" || !isAbsolute(root))) throw new Error("工作区路径无效")
     if (currentWorkspace === root) return

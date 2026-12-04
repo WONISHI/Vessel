@@ -13,6 +13,9 @@ out
 
 # Downloaded ONLYOFFICE runtime (see resources/office-README.md)
 resources/office/
+# Generated lossless Office staging; beforePack rebuilds it from the pinned runtime.
+/build/office-runtime/
+/build/office-runtime-staging-*/
 
 src/renderer/public/ocr/runtime/
 

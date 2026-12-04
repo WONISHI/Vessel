@@ -53,6 +53,8 @@
         "out/**/*",
         "package.json",
         "!**/*.map",
+        "!**/.DS_Store",
+        "!**/Thumbs.db",
         "!out/renderer/ocr/runtime/*.jsep.*",
         "!**/node_modules/better-sqlite3/{deps,src}{,/**/*}",
         "!**/node_modules/better-sqlite3/binding.gyp",
@@ -77,6 +79,8 @@
         "out/**/*",
         "package.json",
         "!**/*.map",
+        "!**/.DS_Store",
+        "!**/Thumbs.db",
         "!out/renderer/ocr/runtime/*.jsep.*",
         "!**/node_modules/better-sqlite3/{deps,src}{,/**/*}",
         "!**/node_modules/better-sqlite3/binding.gyp",
@@ -166,11 +170,14 @@
         "to": "licenses/ecopaste"
       },
       {
-        "from": "resources/office",
+        "from": "build/office-runtime",
         "to": "office",
         "filter": [
           "**/*",
           "!**/*.gz",
+          "!**/*.map",
+          "!**/.DS_Store",
+          "!**/Thumbs.db",
           "!**/web-apps/apps/**/locale/!(en|zh|zh-tw).json",
           "!**/web-apps/apps/**/resources/formula-lang/!(en|en_desc|zh|zh_desc|zh-tw|zh-tw_desc).json"
         ]
@@ -187,6 +194,8 @@
       "out/**/*",
       "package.json",
       "!**/*.map",
+      "!**/.DS_Store",
+      "!**/Thumbs.db",
       "!out/renderer/ocr/runtime/*.jsep.*",
       "!**/node_modules/better-sqlite3/{deps,src}{,/**/*}",
       "!**/node_modules/better-sqlite3/binding.gyp",
@@ -211,6 +220,8 @@
         "out/**/*",
         "package.json",
         "!**/*.map",
+        "!**/.DS_Store",
+        "!**/Thumbs.db",
         "!out/renderer/ocr/runtime/*.jsep.*",
         "!**/node_modules/better-sqlite3/{deps,src}{,/**/*}",
         "!**/node_modules/better-sqlite3/binding.gyp",

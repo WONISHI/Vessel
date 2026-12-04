@@ -20,6 +20,8 @@ vi.mock("@/components/core/canvas/variants/code/monaco", () => {
     KeyCode: { F2: 60 }, Uri: { file: (path: string) => ({ fsPath: path }) }, Range: { fromPositions: (start: unknown, end: unknown) => ({ start, end }) },
     editor: { EditorOption: { readOnly: 1 }, getModel: (uri: { fsPath: string }) => mocks.models.get(uri.fsPath), registerCommand: (_id: string, provider: unknown) => register("command", provider) },
     languages: {
+      InlayHintKind: { Type: 1, Parameter: 2 },
+      registerInlayHintsProvider: (_selector: unknown, provider: unknown) => register("inlayHints", provider),
       registerHoverProvider: (_selector: unknown, provider: unknown) => register("hover", provider),
       registerSignatureHelpProvider: (_selector: unknown, provider: unknown) => register("signature", provider),
       registerReferenceProvider: (_selector: unknown, provider: unknown) => register("references", provider),
@@ -90,5 +92,22 @@ it("discards hover results for an older model version and runs quick fixes only 
   mocks.providers.get("command")(undefined, ...actions.actions[0].command.arguments)
   await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("已应用快速修复"))
   expect(applyProjectEdits).toHaveBeenCalledOnce()
+  registered.dispose()
+})
+
+it('maps viewport inlay hints to Monaco positions and ignores cancelled or stale results', async () => {
+  const getProjectLanguage = vi.fn().mockResolvedValue({ inlayHints: [{ position: 6, text: ': number', kind: 'type' }] })
+  vi.stubGlobal('electronAPI', { getProjectLanguage })
+  const { editor, model } = makeEditor()
+  const registered = registerProjectLanguage(editor as any, model as any, root, async () => [], vi.fn())
+  const range = { getStartPosition: () => ({ lineNumber: 1, column: 1 }), getEndPosition: () => ({ lineNumber: 1, column: source.length + 1 }) }
+  const hints = await mocks.providers.get('inlayHints').provideInlayHints(model, range, token)
+  expect(hints.hints[0]).toMatchObject({ label: ': number', kind: 1, position: { lineNumber: 1, column: 7 } })
+  expect(getProjectLanguage).toHaveBeenCalledWith(expect.objectContaining({ kind: 'inlayHints', start: 0, length: source.length }))
+  let finish!: (result: unknown) => void
+  getProjectLanguage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const pending = mocks.providers.get('inlayHints').provideInlayHints(model, range, token)
+  model.bump(); finish({ inlayHints: [] })
+  expect(await pending).toBeNull()
   registered.dispose()
 })

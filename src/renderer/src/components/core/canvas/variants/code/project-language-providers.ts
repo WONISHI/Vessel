@@ -44,6 +44,22 @@ export function registerProjectLanguage(editor: monaco.editor.IStandaloneCodeEdi
       return { range: asRange(model, span), contents: [markdown(`${fence}typescript\n${text}\n${fence}`), ...(documentation ? [markdown(documentation)] : [])] }
     }
   })
+  const hints = monaco.languages.registerInlayHintsProvider(selector, {
+    displayName: "项目类型与参数提示",
+    async provideInlayHints(model, range, token) {
+      if (disposed || model !== source) return null
+      const version = model.getVersionId()
+      const start = model.getOffsetAt(range.getStartPosition())
+      const end = model.getOffsetAt(range.getEndPosition())
+      const result = await queryProjectModel(root, model, { kind: "inlayHints", start, length: end - start }).catch(() => undefined)
+      if (!result?.inlayHints || token.isCancellationRequested || !isCurrent(version)) return null
+      return { hints: result.inlayHints.map(hint => ({
+        position: model.getPositionAt(hint.position), label: hint.text,
+        kind: hint.kind === "parameter" ? monaco.languages.InlayHintKind.Parameter : monaco.languages.InlayHintKind.Type,
+        paddingLeft: hint.paddingLeft, paddingRight: hint.paddingRight
+      })), dispose() { /* Hints contain no retained editor state. */ } }
+    }
+  })
   const signature = monaco.languages.registerSignatureHelpProvider(selector, {
     signatureHelpTriggerCharacters: ["(", ",", "<"],
     async provideSignatureHelp(model, position, token) {
@@ -109,5 +125,5 @@ export function registerProjectLanguage(editor: monaco.editor.IStandaloneCodeEdi
       }
     }
   })
-  return { dispose() { disposed = true; [quickFix, hover, signature, references, fixes, rename].forEach(item => item.dispose()) } }
+  return { dispose() { disposed = true; [quickFix, hover, hints, signature, references, fixes, rename].forEach(item => item.dispose()) } }
 }

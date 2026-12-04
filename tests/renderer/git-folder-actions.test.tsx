@@ -55,3 +55,19 @@ it("retains checks when the folder operation fails", async () => {
   expect(getGitFileSelection(repoPath).selectedUnstagedPaths).toEqual(["one.ts"])
   expect(refresh).not.toHaveBeenCalled()
 })
+
+it.each(["stage", "unstage"])("retains the next source row after a folder %s clears the processed selection", async method => {
+  const repoPath = `/folder-next/${crypto.randomUUID()}`
+  const files = ['before.ts','processed.ts','next.ts'].map(path => ({ path, status: 'M' }))
+  const section = method === 'stage' ? 'unstaged' : 'staged'
+  const opposite = method === 'stage' ? 'staged' : 'unstaged'
+  const before = { staged: [], unstaged: [], untracked: [], conflicts: [], [section]: files } as unknown as GitStatusResult
+  reconcileGitFileSelection(repoPath, before)
+  updateGitFileSelection(repoPath, previous => ({ ...previous, selectedFile: files[1], activeFileSection: section, selectedStagedPaths: section === 'staged' ? [files[1].path] : [], selectedUnstagedPaths: section === 'unstaged' ? [files[1].path] : [] }))
+  const status = { ...before, [section]: [files[0],files[2]], [opposite]: [files[1]] }
+  window.electronAPI = { git: { stage: vi.fn(async () => {}), unstage: vi.fn(async () => {}) } } as any
+  const refresh = vi.fn(async () => reconcileGitFileSelection(repoPath, status))
+  const { result } = renderHook(() => useGitFileActions({ repoPath, status, refresh } as GitRepositoryState))
+  await act(async () => { await result.current[method === 'stage' ? 'handleStageMultiple' : 'handleUnstageMultiple'](['processed.ts'], { clearSelection: true }) })
+  expect(getGitFileSelection(repoPath)).toMatchObject({ selectedFile: files[2], activeFileSection: section, selectedStagedPaths: section === 'staged' ? ['next.ts'] : [], selectedUnstagedPaths: section === 'unstaged' ? ['next.ts'] : [] })
+})

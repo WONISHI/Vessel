@@ -39,7 +39,7 @@ export function GitHistoryFileTree({ root, selected, expanded, onSelect, onExpan
   const load = useCallback((path: string) => {
     const running = pending.current.get(path)
     if (running) return running
-    const request = window.electronAPI.readWorkspaceDirectory(root, path, { hideAttachmentFolders: true, metadata: sort.by === "ctime" || sort.by === "mtime" })
+    const request = window.electronAPI.readWorkspaceDirectory(root, path, { respectGitIgnore: true, hideAttachmentFolders: true, metadata: sort.by === "ctime" || sort.by === "mtime" })
       .then(nodes => { if (alive.current) setDirectories(previous => ({ ...previous, [path]: { nodes: sortWorkspaceNodes(nodes, sort.by, sort.order) } })) })
       .catch(error => { if (alive.current) setDirectories(previous => ({ ...previous, [path]: { error: String(error) } })) })
       .finally(() => pending.current.delete(path))
@@ -64,6 +64,10 @@ export function GitHistoryFileTree({ root, selected, expanded, onSelect, onExpan
   }, [refresh, root, expanded, load])
   useEffect(() => window.electronAPI.onFilesChanged?.((directory, changes) => {
     if (directory !== root) return
+    if (changes.some(change => /(?:^|[\\/])\.gitignore$/.test(change.path))) {
+      for (const path of [root, ...expanded]) void load(path)
+      return
+    }
     const parents = new Set(changes.filter(change => change.type !== "update").map(change => change.path.replace(/[\\/][^\\/]+$/, "")))
     for (const parent of parents) if (parent === root || expanded.includes(parent)) void load(parent)
   }), [root, expanded, load])

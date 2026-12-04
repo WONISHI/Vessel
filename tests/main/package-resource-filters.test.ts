@@ -18,6 +18,7 @@ it("filters only unsupported Office UI/formula translations, preserving supporte
   const filter = matcher(office, config.extraResources.find((r: { to: string }) => r.to === "office").filter)
   const prefix = "v9.3.0.24-1/web-apps/apps/"
   const file = { isDirectory: () => false }
+  for (const relative of ["x2t/x2t.wasm.gz", "engine.js.map", ".DS_Store", "fonts/Thumbs.db"]) expect(filter(path.join(office, relative), file)).toBe(false)
   for (const editor of ["documenteditor", "spreadsheeteditor", "presentationeditor", "pdfeditor", "visioeditor"]) {
     for (const lang of ["en", "zh", "zh-tw"]) {
       const relative = `${prefix}${editor}/main/locale/${lang}.json`

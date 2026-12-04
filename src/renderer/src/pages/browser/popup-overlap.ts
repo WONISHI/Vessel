@@ -29,6 +29,7 @@ const popupSurfaceSelector = [
   '[data-browser-sheet][data-state="closed"]',
   '.browser-devtools-settings[data-state="closed"]',
   '.vessel-date-popover[data-state="closed"]',
+  '[data-calendar-dismiss-layer]',
   '[data-sonner-toast].vessel-browser-save-toast[data-visible="true"]:not([data-removed="true"])'
 ].join(', ')
 

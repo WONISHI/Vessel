@@ -42,7 +42,7 @@ it("supports filters, literal and regex matching, case sensitivity, invalid rege
   controller.abort()
   await expect(searchContent({ root, query: "needle" }, controller.signal)).rejects.toThrow("取消")
 })
-it("returns all matches across files without a result limit", async () => {
+it("streams all matches across files when below the result limit", async () => {
   const root = await fixture()
   await writeFile(join(root, "large.txt"), "match\n".repeat(2100))
   await writeFile(join(root, "another.txt"), "match\n".repeat(2100))
@@ -54,6 +54,30 @@ it("returns all matches across files without a result limit", async () => {
   expect(batches.length).toBeGreaterThan(1)
   expect(batches.every(batch => batch.length <= 1000)).toBe(true)
   expect(batches.flat()).toEqual(result.matches)
+})
+
+it("stops at the default result limit and reports the displayed subset accurately", async () => {
+  const root = await fixture()
+  await writeFile(join(root, "many.txt"), "match\n".repeat(30000))
+  const batches: unknown[][] = []
+  const result = await searchContent({ root, query: "match" }, undefined, matches => batches.push(matches))
+  expect(result.matches).toHaveLength(20000)
+  expect(result.truncated).toBe(true)
+  expect(batches.flat()).toEqual(result.matches)
+})
+
+it("distinguishes exact limits from truncation, caps a single dense line and validates custom limits", async () => {
+  const root = await fixture()
+  await writeFile(join(root, "dense.txt"), "前a a a a a a a a a a")
+  const options = { root, query: "a", include: "dense.txt" }
+  const exact = await searchContent({ ...options, maxResults: 10 })
+  expect(exact.matches).toHaveLength(10)
+  expect(exact.truncated).toBe(false)
+  const subset = await searchContent({ ...options, maxResults: 3 })
+  expect(subset.matches.map(match => match.column)).toEqual([2, 4, 6])
+  expect(subset.truncated).toBe(true)
+  await expect(searchContent({ ...options, maxResults: -1 })).rejects.toThrow("上限")
+  await expect(searchContent({ ...options, maxResults: 1.5 })).rejects.toThrow("上限")
 })
 
 it("stops progress delivery when an active search is cancelled", async () => {

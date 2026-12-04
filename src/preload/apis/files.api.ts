@@ -47,6 +47,7 @@ export const filesAPI = {
   /** Returns code diagnostics. */
   getCodeDiagnostics: (path: string, content: string): Promise<CodeDiagnostic[]> => ipcRenderer.invoke("code:diagnostics", path, content),
   formatVueFile: (path: string, source: string, options: { tabSize: number; insertSpaces: boolean }): Promise<string> => ipcRenderer.invoke("code:format-vue", path, source, options),
+  formatCodeFile: (path: string, source: string, options: { tabSize: number; insertSpaces: boolean }): Promise<string | null> => ipcRenderer.invoke("code:format-file", path, source, options),
   getProjectDiagnostics: (request: ProjectDiagnosticsRequest): Promise<ProjectDiagnosticsResult> => ipcRenderer.invoke("code:project-diagnostics", request),
   getProjectLanguage: (request: ProjectLanguageRequest): Promise<ProjectLanguageResult> => ipcRenderer.invoke("code:project-language", request),
   applyProjectEdits: (root: string, edits: ProjectEditWrite[]): Promise<void> => ipcRenderer.invoke("code:apply-project-edits", root, edits),
@@ -80,6 +81,9 @@ export const filesAPI = {
 
   /** Performs the transfer workspace files operation. */
   transferWorkspaceFiles: (root: string, paths: string[], destination: string, external: boolean, duplicate?: boolean): Promise<{ source: string; target: string }[]> => ipcRenderer.invoke("workspace:transferFiles", root, paths, destination, external, duplicate),
+  readClipboardFiles: (): Promise<string[]> => ipcRenderer.invoke("workspace:clipboardFiles"),
+  copyWorkspaceFiles: (root: string, paths: string[]): Promise<void> => ipcRenderer.invoke("workspace:copyFiles", root, paths),
+  pasteWorkspaceFiles: (root: string, destination: string): Promise<{ source: string; target: string }[]> => ipcRenderer.invoke("workspace:pasteFiles", root, destination),
 
   /** Performs the mutate workspace file operation. */
   mutateWorkspaceFile: (root: string, path: string, name?: string): Promise<string> => ipcRenderer.invoke("workspace:mutateFile", root, path, name),

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import type { GitFileStatus } from "@vessel/type"
 import { cleanGitErrorMessage } from "@/pages/git/utils"
 import type { GitRepositoryState } from "@/pages/git/hooks/use-git-repository"
-import { updateGitFileSelection } from "../file-selection-state"
+import { getGitFileSelection, updateGitFileSelection } from "../file-selection-state"
 
 export type StashRequest = { paths?: string[] }
 
@@ -42,10 +42,13 @@ export function useGitFileActions(repo: GitRepositoryState) {
     try {
       await window.electronAPI.git.stage(repoPath, selected)
       await refresh()
-      repo.setSelectedConflictPaths([])
-      repo.setSelectedUnstagedPaths([])
-      repo.setSelectedStagedPaths(selected)
-      repo.setActiveFileSection("staged")
+      const focus = getGitFileSelection(repoPath).selectionFocus
+      if (focus?.section !== "conflicts" || focus.expiresAt <= Date.now()) {
+        repo.setSelectedConflictPaths([])
+        repo.setSelectedUnstagedPaths([])
+        repo.setSelectedStagedPaths(selected)
+        repo.setActiveFileSection("staged")
+      }
       toast.success(`已将 ${selected.length} 个文件标记为已解决并暂存`)
     } catch (error) {
       await refresh()
@@ -125,10 +128,15 @@ export function useGitFileActions(repo: GitRepositoryState) {
   }
 
   // 批量操作
-  const clearFileChecks = () => updateGitFileSelection(repoPath, previous => ({
-    ...previous, selectedStagedPaths: [], selectedUnstagedPaths: [], selectedConflictPaths: [],
-    lastStagedClickedIndex: -1, lastUnstagedClickedIndex: -1, lastConflictClickedIndex: -1
-  }))
+  const clearFileChecks = (section: "staged" | "unstaged") => updateGitFileSelection(repoPath, previous => {
+    const focus = previous.selectionFocus
+    const next = focus?.section === section && focus.expiresAt > Date.now() && focus.path === previous.selectedFile?.path ? focus.path : undefined
+    return {
+      ...previous, selectedStagedPaths: next && section === "staged" ? [next] : [], selectedUnstagedPaths: next && section === "unstaged" ? [next] : [], selectedConflictPaths: [],
+      lastStagedClickedIndex: next && section === "staged" ? previous.lastStagedClickedIndex : -1,
+      lastUnstagedClickedIndex: next && section === "unstaged" ? previous.lastUnstagedClickedIndex : -1, lastConflictClickedIndex: -1
+    }
+  })
 
   /** Handles stage multiple events. */
   const handleStageMultiple = async (paths: string[], options?: { clearSelection?: boolean }) => {
@@ -136,7 +144,7 @@ export function useGitFileActions(repo: GitRepositoryState) {
     try {
       await window.electronAPI.git.stage(repoPath, paths)
       await refresh()
-      if (options?.clearSelection) clearFileChecks()
+      if (options?.clearSelection) clearFileChecks("unstaged")
     } catch (e: any) {
       toast.error("批量暂存失败", { description: cleanGitErrorMessage(e) })
     }
@@ -148,7 +156,7 @@ export function useGitFileActions(repo: GitRepositoryState) {
     try {
       await window.electronAPI.git.unstage(repoPath, paths)
       await refresh()
-      if (options?.clearSelection) clearFileChecks()
+      if (options?.clearSelection) clearFileChecks("staged")
     } catch (e: any) {
       toast.error("批量取消暂存失败", { description: cleanGitErrorMessage(e) })
     }

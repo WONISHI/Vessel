@@ -21,7 +21,7 @@ export function GitConflictFiles({ g }: { g: GitPageModel }) {
   const selected = g.selectedConflictPaths.filter((path) => files.some((file) => file.path === path))
   const selectedPath = g.activeFileSection === "conflicts" && g.selectedFile && selected.includes(g.selectedFile.path) ? g.selectedFile.path : undefined
   const position = gitFilePosition(visibleFiles, selectedPath, tree)
-  const selectionRoot = useGitSelectionReveal(g.repoPath, g.selectedFile?.path, g.activeFileSection === "conflicts", !!g.status)
+  const selectionRoot = useGitSelectionReveal(g.repoPath, g.selectedFile?.path, g.activeFileSection === "conflicts", !!g.status, "conflicts", g.selectionFocus)
   return <>
     <div data-git-conflict-header className="flex h-[41px] shrink-0 items-center justify-between gap-2 border-b border-stone-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-800">
       <span className="flex min-w-0 items-center gap-1.5">

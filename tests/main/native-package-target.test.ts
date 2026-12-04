@@ -70,5 +70,6 @@ it.each(["mac", "win", "linux"])("keeps the application file allowlist when %s o
   expect(included("out/main/index.js")).toBe(true)
   expect(included("out/renderer/index.html")).toBe(true)
   expect(included("package.json")).toBe(true)
+  for (const name of ["out/renderer/.DS_Store", "out/renderer/assets/Thumbs.db", "out/main/index.js.map"]) expect(included(name), `${section}: ${name}`).toBe(false)
   for (const name of ["resources/markitdown/bin/python", "tmp/python-build-standalone/cache.whl", "src/renderer/out/renderer/index.html", "src/renderer/public/ocr/ppocr_det.onnx", "packages/@vessel/workspace/dist/index.js", "output/pdf/private.pdf"]) expect(included(name), `${section}: ${name}`).toBe(false)
 })

@@ -14,18 +14,33 @@ import { randomUUID } from "node:crypto"
 import { cloneRepository, listRemoteBranches } from "./clone"
 import { join } from "node:path"
 import { checkStashContent } from "./stash-content-check"
-import { getLineBlame } from "./line-blame"
+import { getFileBlame, getLineBlame } from "./line-blame"
+import { getFileBaseline } from "./file-baseline"
 import { getFileHistory } from "./file-history"
 
 export class GitModule extends BaseModule {
   private channels: string[] = []
   private originalGraph?: OriginalGraphService
   private graphSubscriptions = new Map<string, { owner: number; stop: () => void }>()
+  private blameRequests = new Map<string, AbortController>()
 
   /** Handles activate events. */
   protected onActivate(): void {
     const graph = this.originalGraph = new OriginalGraphService(join(app.getPath("userData"), "git-graph-state.json"))
     gitService.configureStashRestoreHistory(join(app.getPath("userData"), "git-stash-restores.json"))
+    const blameRequests = this.blameRequests
+    // requestId 只在发起窗口内有效，不能让另一个窗口取消同名请求。
+    // 窗口关闭也要中断子进程；finally 的身份检查防止旧请求清掉同 key 的新 controller。
+    const blame = async <T>(event: Electron.IpcMainInvokeEvent, id: string | undefined, run: (signal: AbortSignal) => Promise<T>) => {
+      const key = `${event.sender.id}:${id ?? randomUUID()}`
+      blameRequests.get(key)?.abort()
+      const controller = new AbortController()
+      blameRequests.set(key, controller)
+      const stop = () => controller.abort()
+      event.sender.once("destroyed", stop)
+      try { return await run(controller.signal) }
+      finally { if (blameRequests.get(key) === controller) blameRequests.delete(key); event.sender.removeListener("destroyed", stop) }
+    }
     const handlers: Record<string, (_event: Electron.IpcMainInvokeEvent, ...args: any[]) => Promise<any>> = {
       "git:graph-subscribe": async (event, root: string) => {
         const id = randomUUID()
@@ -52,7 +67,10 @@ export class GitModule extends BaseModule {
       "git:save-repository-settings": (_e, cwd: string, settings: GitRepositorySettings) => saveRepositorySettings(cwd, settings),
       "git:is-repo": (_e, cwd: string) => gitService.isRepo(cwd),
       "git:decorations": (_e, cwd: string) => getGitDecorations(cwd),
-      "git:line-blame": (_e, root: string, file: string, line: number, content: string) => getLineBlame(root, file, line, content),
+      "git:line-blame": (event, root: string, file: string, line: number, content: string, id?: string) => blame(event, id, signal => getLineBlame(root, file, line, content, signal)),
+      "git:file-blame": (event, root: string, file: string, content: string, id?: string) => blame(event, id, signal => getFileBlame(root, file, content, signal)),
+      "git:cancel-blame": async (event, id: string) => { blameRequests.get(`${event.sender.id}:${id}`)?.abort() },
+      "git:file-baseline": (_e, root: string, file: string) => getFileBaseline(root, file),
       "git:file-history": (_e, root: string, file: string, limit?: number, skip?: number) => getFileHistory(root, file, limit, skip),
 
       "git:ls-remote": (_e, url: string) => listRemoteBranches(url),
@@ -117,7 +135,8 @@ export class GitModule extends BaseModule {
       "git:fetch": (_e, cwd: string, remote?: string, options?: GitFetchOptions) => gitService.fetch(cwd, remote, options),
 
       /** Performs the "git:pull" operation. */
-      "git:pull": (_e, cwd: string, remote?: string, branch?: string, options?: GitPullOptions) => gitService.pull(cwd, remote, branch, options),
+      "git:pull": (event, cwd: string, remote?: string, branch?: string, options?: GitPullOptions, operationId?: string) => gitService.pull(cwd, remote, branch, options, operationId ? `${event.sender.id}:${operationId}` : undefined),
+      "git:cancel-pull": (event, cwd: string, operationId: string) => gitService.cancelPull(cwd, `${event.sender.id}:${operationId}`),
 
       /** Performs the "git:push" operation. */
       "git:push": (_e, cwd: string, remote?: string, branch?: string, force?: boolean) => gitService.push(cwd, remote, branch, force),
@@ -180,6 +199,8 @@ export class GitModule extends BaseModule {
 
   /** Handles dispose events. */
   protected onDispose(): void {
+    this.blameRequests.forEach(request => request.abort())
+    this.blameRequests.clear()
     this.graphSubscriptions.forEach(entry => entry.stop())
     this.originalGraph?.dispose()
     for (const channel of this.channels) {

@@ -54,6 +54,8 @@ class GitGraphView {
 	private readonly refreshBtnElem: HTMLElement;
 	private readonly scrollShadowElem: HTMLElement;
 
+	private tableRows = new Map<string, { html: string; element: HTMLTableRowElement }>();
+
 	constructor(viewElem: HTMLElement, prevState: WebViewState | null) {
 		this.gitRepos = initialState.repos;
 		this.config = initialState.config;
@@ -79,11 +81,11 @@ class GitGraphView {
 
 		this.graph = new Graph('commitGraph', viewElem, this.config.graph, this.config.mute);
 
-		this.repoDropdown = new Dropdown('repoDropdown', true, false, 'Repos', (values) => {
+		this.repoDropdown = new Dropdown('repoDropdown', true, false, '仓库', (values) => {
 			this.loadRepo(values[0]);
 		});
 
-		this.branchDropdown = new Dropdown('branchDropdown', false, true, 'Branches', (values) => {
+		this.branchDropdown = new Dropdown('branchDropdown', false, true, '分支', (values) => {
 			this.currentBranches = values;
 			this.maxCommits = this.config.initialLoadCommits;
 			this.saveState();
@@ -146,7 +148,7 @@ class GitGraphView {
 		}
 
 		const fetchBtn = document.getElementById('fetchBtn')!, findBtn = document.getElementById('findBtn')!, settingsBtn = document.getElementById('settingsBtn')!, terminalBtn = document.getElementById('terminalBtn')!;
-		fetchBtn.title = 'Fetch' + (this.config.fetchAndPrune ? ' & Prune' : '') + ' from Remote(s)';
+		fetchBtn.title = this.config.fetchAndPrune ? '抓取并清理远程引用' : '抓取远程更新';
 		fetchBtn.innerHTML = SVG_ICONS.download;
 		fetchBtn.addEventListener('click', () => this.fetchFromRemotesAction());
 		findBtn.innerHTML = SVG_ICONS.search;
@@ -527,7 +529,7 @@ class GitGraphView {
 	public getBranchOptions(includeShowAll?: boolean): ReadonlyArray<DialogSelectInputOption> {
 		const options: DialogSelectInputOption[] = [];
 		if (includeShowAll) {
-			options.push({ name: 'Show All', value: SHOW_ALL_BRANCHES });
+			options.push({ name: '全部分支', value: SHOW_ALL_BRANCHES });
 		}
 		for (let i = 0; i < this.config.customBranchGlobPatterns.length; i++) {
 			options.push({ name: 'Glob: ' + this.config.customBranchGlobPatterns[i].name, value: this.config.customBranchGlobPatterns[i].glob });
@@ -641,7 +643,7 @@ class GitGraphView {
 
 		this.renderRefreshButton();
 		if (this.commits.length === 0) {
-			this.tableElem.innerHTML = '<h2 id="loadingHeader">' + SVG_ICONS.loading + 'Loading ...</h2>';
+			this.tableElem.innerHTML = '<h2 id="loadingHeader">' + SVG_ICONS.loading + '正在加载…</h2>';
 		}
 
 		if (skipRepoInfo) {
@@ -782,6 +784,13 @@ class GitGraphView {
 		this.renderGraph();
 	}
 
+	/** Vessel can restore this webview before its tab has a measurable layout. */
+	public layout() {
+		if (this.viewElem.clientWidth <= 0 || this.viewElem.clientHeight <= 0) return;
+		if (this.tableElem.classList.contains('autoLayout')) this.layoutAutoGraphColumn();
+		this.renderGraph();
+	}
+
 	private renderGraph() {
 		if (typeof this.currentRepo === 'undefined') {
 			// Only render the graph if a repo is loaded (or a repo is currently being loaded)
@@ -806,6 +815,37 @@ class GitGraphView {
 		this.graph.render(expandedCommit);
 	}
 
+	/**
+	 * 2026-12：旧实现每次加载更多都会替换整张表，导致已有行 DOM 重建。
+	 * 以 commit hash 找候选行，并且仅在生成的 HTML 完全相同时复用；只比 hash 会漏掉分支/标签/列变化。
+	 * 保留所有已加载行，沿用上游查找、详情和提交树坐标协议；这是增量 DOM 更新，不是完整虚拟化。
+	 */
+	private patchTableRows(header: string, rows: { key: string; html: string }[]) {
+		let table = this.tableElem.querySelector('table');
+		if (table === null) { this.tableElem.innerHTML = '<table><tbody></tbody></table>'; table = this.tableElem.querySelector('table')!; }
+		const body = table.tBodies[0];
+		const parse = (html: string) => {
+			const template = document.createElement('template');
+			template.innerHTML = '<table><tbody>' + html + '</tbody></table>';
+			return template.content.querySelector('tr')!;
+		};
+		const next = new Map<string, { html: string; element: HTMLTableRowElement }>();
+		// 表头必须重建：makeTableResizable 会注入拖拽节点，直接复用会重复添加手柄。
+		body.querySelector('#tableColHeaders')?.remove();
+		const headerElement = parse(header);
+		body.insertBefore(headerElement, body.firstChild);
+		let cursor = headerElement.nextElementSibling;
+		for (const row of rows) {
+			const cached = this.tableRows.get(row.key);
+			const element = cached && cached.html === row.html ? cached.element : parse(row.html);
+			if (element === cursor) cursor = cursor.nextElementSibling;
+			else body.insertBefore(element, cursor);
+			next.set(row.key, { html: row.html, element });
+		}
+		while (cursor !== null) { const after = cursor.nextElementSibling; body.removeChild(cursor); cursor = after; }
+		this.tableRows = next;
+	}
+
 	private renderTable() {
 		const colVisibility = this.getColumnVisibility();
 		const currentHash = this.commits.length > 0 && this.commits[0].hash === UNCOMMITTED ? UNCOMMITTED : this.commitHead;
@@ -818,12 +858,13 @@ class GitGraphView {
 			markdown: this.config.markdown
 		});
 
-		let html = '<tr id="tableColHeaders"><th id="tableHeaderGraphCol" class="tableColHeader" data-col="0">Graph</th><th class="tableColHeader" data-col="1">Description</th>' +
-			(colVisibility.date ? '<th class="tableColHeader dateCol" data-col="2">Date</th>' : '') +
-			(colVisibility.author ? '<th class="tableColHeader authorCol" data-col="3">Author</th>' : '') +
-			(colVisibility.commit ? '<th class="tableColHeader" data-col="4">Commit</th>' : '') +
+		let html = '<tr id="tableColHeaders"><th id="tableHeaderGraphCol" class="tableColHeader" data-col="0">提交树</th><th class="tableColHeader" data-col="1">提交信息</th>' +
+			(colVisibility.date ? '<th class="tableColHeader dateCol" data-col="2">提交时间</th>' : '') +
+			(colVisibility.author ? '<th class="tableColHeader authorCol" data-col="3">作者</th>' : '') +
+			(colVisibility.commit ? '<th class="tableColHeader" data-col="4">提交哈希</th>' : '') +
 			'</tr>';
 
+		const rows: { key: string; html: string }[] = [];
 		for (let i = 0; i < this.commits.length; i++) {
 			let commit = this.commits[i];
 			let message = '<span class="text">' + textFormatter.format(commit.message) + '</span>';
@@ -865,15 +906,16 @@ class GitGraphView {
 				) + '."></span>'
 				: '';
 
-			html += '<tr class="commit' + (commit.hash === currentHash ? ' current' : '') + (mutedCommits[i] ? ' mute' : '') + '"' + (commit.hash !== UNCOMMITTED ? '' : ' id="uncommittedChanges"') + ' data-id="' + i + '" data-color="' + vertexColours[i] + '">' +
+			const rowHtml = '<tr class="commit' + (commit.hash === currentHash ? ' current' : '') + (mutedCommits[i] ? ' mute' : '') + '"' + (commit.hash !== UNCOMMITTED ? '' : ' id="uncommittedChanges"') + ' data-id="' + i + '" data-color="' + vertexColours[i] + '">' +
 				(this.config.referenceLabels.branchLabelsAlignedToGraph ? '<td>' + (refBranches !== '' ? '<span style="margin-left:' + (widthsAtVertices[i] - 4) + 'px"' + refBranches.substring(5) : '') + '</td><td><span class="description">' + commitDot : '<td></td><td><span class="description">' + commitDot + refBranches) + (this.config.referenceLabels.tagLabelsOnRight ? message + refTags : refTags + message) + '</span></td>' +
 				(colVisibility.date ? '<td class="dateCol text" title="' + date.title + '">' + date.formatted + '</td>' : '') +
 				(colVisibility.author ? '<td class="authorCol text" title="' + escapeHtml(commit.author + ' <' + commit.email + '>') + '">' + (this.config.fetchAvatars ? '<span class="avatar" data-email="' + escapeHtml(commit.email) + '">' + (typeof this.avatars[commit.email] === 'string' ? '<img class="avatarImg" src="' + this.avatars[commit.email] + '">' : '') + '</span>' : '') + escapeHtml(commit.author) + '</td>' : '') +
 				(colVisibility.commit ? '<td class="text" title="' + escapeHtml(commit.hash) + '">' + abbrevCommit(commit.hash) + '</td>' : '') +
 				'</tr>';
+			rows.push({ key: commit.hash, html: rowHtml });
 		}
-		this.tableElem.innerHTML = '<table>' + html + '</table>';
-		this.footerElem.innerHTML = this.moreCommitsAvailable ? '<div id="loadMoreCommitsBtn" class="roundedBtn">Load More Commits</div>' : '';
+		this.patchTableRows(html, rows);
+		this.footerElem.innerHTML = this.moreCommitsAvailable ? '<div id="loadMoreCommitsBtn" class="roundedBtn">加载更多提交</div>' : '';
 		this.makeTableResizable();
 		this.findWidget.refresh();
 		this.renderedGitBranchHead = this.gitBranchHead;
@@ -936,7 +978,7 @@ class GitGraphView {
 
 	public renderRefreshButton() {
 		const enabled = !this.currentRepoRefreshState.inProgress;
-		this.refreshBtnElem.title = enabled ? 'Refresh' : 'Refreshing';
+		this.refreshBtnElem.title = enabled ? '刷新' : '正在刷新';
 		this.refreshBtnElem.innerHTML = enabled ? SVG_ICONS.refresh : SVG_ICONS.loading;
 		alterClass(this.refreshBtnElem, CLASS_REFRESHING, !enabled);
 	}
@@ -973,11 +1015,11 @@ class GitGraphView {
 		const isSelectedInBranchesDropdown = this.branchDropdown.isSelected(refName);
 		return [[
 			{
-				title: 'Checkout Branch',
+				title: '检出分支',
 				visible: visibility.checkout && this.gitBranchHead !== refName,
 				onClick: () => this.checkoutBranchAction(refName, null, null, target)
 			}, {
-				title: 'Rename Branch' + ELLIPSIS,
+				title: '重命名分支' + ELLIPSIS,
 				visible: visibility.rename,
 				onClick: () => {
 					dialog.showRefInput('Enter the new name for branch <b><i>' + escapeHtml(refName) + '</i></b>:', refName, 'Rename Branch', (newName) => {
@@ -985,7 +1027,7 @@ class GitGraphView {
 					}, target);
 				}
 			}, {
-				title: 'Delete Branch' + ELLIPSIS,
+				title: '删除分支' + ELLIPSIS,
 				visible: visibility.delete && this.gitBranchHead !== refName,
 				onClick: () => {
 					let remotesWithBranch = this.gitRemotes.filter(remote => this.gitBranches.includes('remotes/' + remote + '/' + refName));
@@ -1003,15 +1045,15 @@ class GitGraphView {
 					}, target);
 				}
 			}, {
-				title: 'Merge into current branch' + ELLIPSIS,
+				title: '合并到当前分支' + ELLIPSIS,
 				visible: visibility.merge && this.gitBranchHead !== refName,
 				onClick: () => this.mergeAction(refName, refName, GG.MergeActionOn.Branch, target)
 			}, {
-				title: 'Rebase current branch on Branch' + ELLIPSIS,
+				title: '将当前分支变基到此分支' + ELLIPSIS,
 				visible: visibility.rebase && this.gitBranchHead !== refName,
 				onClick: () => this.rebaseAction(refName, refName, GG.RebaseActionOn.Branch, target)
 			}, {
-				title: 'Push Branch' + ELLIPSIS,
+				title: '推送分支' + ELLIPSIS,
 				visible: visibility.push && this.gitRemotes.length > 0,
 				onClick: () => {
 					const multipleRemotes = this.gitRemotes.length > 1;
@@ -1057,7 +1099,7 @@ class GitGraphView {
 		], [
 			this.getViewIssueAction(refName, visibility.viewIssue, target),
 			{
-				title: 'Create Pull Request' + ELLIPSIS,
+				title: '创建合并请求' + ELLIPSIS,
 				visible: visibility.createPullRequest && this.gitRepos[this.currentRepo].pullRequestConfig !== null,
 				onClick: () => {
 					const config = this.gitRepos[this.currentRepo].pullRequestConfig;
@@ -1069,25 +1111,25 @@ class GitGraphView {
 			}
 		], [
 			{
-				title: 'Create Archive',
+				title: '创建归档',
 				visible: visibility.createArchive,
 				onClick: () => {
 					runAction({ command: 'createArchive', repo: this.currentRepo, ref: refName }, 'Creating Archive');
 				}
 			},
 			{
-				title: 'Select in Branches Dropdown',
+				title: '在分支筛选中选中',
 				visible: visibility.selectInBranchesDropdown && !isSelectedInBranchesDropdown,
 				onClick: () => this.branchDropdown.selectOption(refName)
 			},
 			{
-				title: 'Unselect in Branches Dropdown',
+				title: '在分支筛选中取消选中',
 				visible: visibility.unselectInBranchesDropdown && isSelectedInBranchesDropdown,
 				onClick: () => this.branchDropdown.unselectOption(refName)
 			}
 		], [
 			{
-				title: 'Copy Branch Name to Clipboard',
+				title: '复制分支名',
 				visible: visibility.copyName,
 				onClick: () => {
 					sendMessage({ command: 'copyToClipboard', type: 'Branch Name', data: refName });
@@ -1101,17 +1143,17 @@ class GitGraphView {
 		const commit = this.commits[this.commitLookup[hash]];
 		return [[
 			{
-				title: 'Add Tag' + ELLIPSIS,
+				title: '添加标签' + ELLIPSIS,
 				visible: visibility.addTag,
 				onClick: () => this.addTagAction(hash, '', this.config.dialogDefaults.addTag.type, '', null, target)
 			}, {
-				title: 'Create Branch' + ELLIPSIS,
+				title: '创建分支' + ELLIPSIS,
 				visible: visibility.createBranch,
 				onClick: () => this.createBranchAction(hash, '', this.config.dialogDefaults.createBranch.checkout, target)
 			}
 		], [
 			{
-				title: 'Checkout' + (globalState.alwaysAcceptCheckoutCommit ? '' : ELLIPSIS),
+				title: '检出提交' + (globalState.alwaysAcceptCheckoutCommit ? '' : ELLIPSIS),
 				visible: visibility.checkout,
 				onClick: () => {
 					const checkoutCommit = () => runAction({ command: 'checkoutCommit', repo: this.currentRepo, commitHash: hash }, 'Checking out Commit');
@@ -1127,7 +1169,7 @@ class GitGraphView {
 					}
 				}
 			}, {
-				title: 'Cherry Pick' + ELLIPSIS,
+				title: '拣选提交' + ELLIPSIS,
 				visible: visibility.cherrypick,
 				onClick: () => {
 					const isMerge = commit.parents.length > 1;
@@ -1170,7 +1212,7 @@ class GitGraphView {
 					}, target);
 				}
 			}, {
-				title: 'Revert' + ELLIPSIS,
+				title: '撤销提交' + ELLIPSIS,
 				visible: visibility.revert,
 				onClick: () => {
 					if (commit.parents.length > 1) {
@@ -1188,7 +1230,7 @@ class GitGraphView {
 					}
 				}
 			}, {
-				title: 'Drop' + ELLIPSIS,
+				title: '丢弃提交' + ELLIPSIS,
 				visible: visibility.drop && this.graph.dropCommitPossible(this.commitLookup[hash]),
 				onClick: () => {
 					dialog.showConfirmation('Are you sure you want to permanently drop commit <b><i>' + abbrevCommit(hash) + '</i></b>?' + (this.onlyFollowFirstParent ? '<br/><i>Note: By enabling "Only follow the first parent of commits", some commits may have been hidden from the Git Graph View that could affect the outcome of performing this action.</i>' : ''), 'Yes, drop', () => {
@@ -1198,15 +1240,15 @@ class GitGraphView {
 			}
 		], [
 			{
-				title: 'Merge into current branch' + ELLIPSIS,
+				title: '合并到当前分支' + ELLIPSIS,
 				visible: visibility.merge,
 				onClick: () => this.mergeAction(hash, abbrevCommit(hash), GG.MergeActionOn.Commit, target)
 			}, {
-				title: 'Rebase current branch on this Commit' + ELLIPSIS,
+				title: '将当前分支变基到此提交' + ELLIPSIS,
 				visible: visibility.rebase,
 				onClick: () => this.rebaseAction(hash, abbrevCommit(hash), GG.RebaseActionOn.Commit, target)
 			}, {
-				title: 'Reset current branch to this Commit' + ELLIPSIS,
+				title: '将当前分支重置到此提交' + ELLIPSIS,
 				visible: visibility.reset,
 				onClick: () => {
 					dialog.showSelect('Are you sure you want to reset ' + (this.gitBranchHead !== null ? '<b><i>' + escapeHtml(this.gitBranchHead) + '</i></b> (the current branch)' : 'the current branch') + ' to commit <b><i>' + abbrevCommit(hash) + '</i></b>?', this.config.dialogDefaults.resetCommit.mode, [
@@ -1220,14 +1262,14 @@ class GitGraphView {
 			}
 		], [
 			{
-				title: 'Copy Commit Hash to Clipboard',
+				title: '复制提交哈希',
 				visible: visibility.copyHash,
 				onClick: () => {
 					sendMessage({ command: 'copyToClipboard', type: 'Commit Hash', data: hash });
 				}
 			},
 			{
-				title: 'Copy Commit Subject to Clipboard',
+				title: '复制提交信息',
 				visible: visibility.copySubject,
 				onClick: () => {
 					sendMessage({ command: 'copyToClipboard', type: 'Commit Subject', data: commit.message });
@@ -1243,11 +1285,11 @@ class GitGraphView {
 		const isSelectedInBranchesDropdown = this.branchDropdown.isSelected(prefixedRefName);
 		return [[
 			{
-				title: 'Checkout Branch' + ELLIPSIS,
+				title: '检出分支' + ELLIPSIS,
 				visible: visibility.checkout,
 				onClick: () => this.checkoutBranchAction(refName, remote, null, target)
 			}, {
-				title: 'Delete Remote Branch' + ELLIPSIS,
+				title: '删除远程分支' + ELLIPSIS,
 				visible: visibility.delete && remote !== '',
 				onClick: () => {
 					dialog.showConfirmation('Are you sure you want to delete the remote branch <b><i>' + escapeHtml(refName) + '</i></b>?', 'Yes, delete', () => {
@@ -1255,7 +1297,7 @@ class GitGraphView {
 					}, target);
 				}
 			}, {
-				title: 'Fetch into local branch' + ELLIPSIS,
+				title: '抓取到本地分支' + ELLIPSIS,
 				visible: visibility.fetch && remote !== '' && this.gitBranches.includes(branchName) && this.gitBranchHead !== branchName,
 				onClick: () => {
 					dialog.showForm('Are you sure you want to fetch the remote branch <b><i>' + escapeHtml(refName) + '</i></b> into the local branch <b><i>' + escapeHtml(branchName) + '</i></b>?', [{
@@ -1268,11 +1310,11 @@ class GitGraphView {
 					}, target);
 				}
 			}, {
-				title: 'Merge into current branch' + ELLIPSIS,
+				title: '合并到当前分支' + ELLIPSIS,
 				visible: visibility.merge,
 				onClick: () => this.mergeAction(refName, refName, GG.MergeActionOn.RemoteTrackingBranch, target)
 			}, {
-				title: 'Pull into current branch' + ELLIPSIS,
+				title: '拉取到当前分支' + ELLIPSIS,
 				visible: visibility.pull && remote !== '',
 				onClick: () => {
 					dialog.showForm('Are you sure you want to pull the remote branch <b><i>' + escapeHtml(refName) + '</i></b> into ' + (this.gitBranchHead !== null ? '<b><i>' + escapeHtml(this.gitBranchHead) + '</i></b> (the current branch)' : 'the current branch') + '? If a merge is required:', [
@@ -1286,7 +1328,7 @@ class GitGraphView {
 		], [
 			this.getViewIssueAction(refName, visibility.viewIssue, target),
 			{
-				title: 'Create Pull Request',
+				title: '创建合并请求',
 				visible: visibility.createPullRequest && this.gitRepos[this.currentRepo].pullRequestConfig !== null && branchName !== 'HEAD' &&
 					(this.gitRepos[this.currentRepo].pullRequestConfig!.sourceRemote === remote || this.gitRepos[this.currentRepo].pullRequestConfig!.destRemote === remote),
 				onClick: () => {
@@ -1307,25 +1349,25 @@ class GitGraphView {
 			}
 		], [
 			{
-				title: 'Create Archive',
+				title: '创建归档',
 				visible: visibility.createArchive,
 				onClick: () => {
 					runAction({ command: 'createArchive', repo: this.currentRepo, ref: refName }, 'Creating Archive');
 				}
 			},
 			{
-				title: 'Select in Branches Dropdown',
+				title: '在分支筛选中选中',
 				visible: visibility.selectInBranchesDropdown && !isSelectedInBranchesDropdown,
 				onClick: () => this.branchDropdown.selectOption(prefixedRefName)
 			},
 			{
-				title: 'Unselect in Branches Dropdown',
+				title: '在分支筛选中取消选中',
 				visible: visibility.unselectInBranchesDropdown && isSelectedInBranchesDropdown,
 				onClick: () => this.branchDropdown.unselectOption(prefixedRefName)
 			}
 		], [
 			{
-				title: 'Copy Branch Name to Clipboard',
+				title: '复制分支名',
 				visible: visibility.copyName,
 				onClick: () => {
 					sendMessage({ command: 'copyToClipboard', type: 'Branch Name', data: refName });
@@ -1338,7 +1380,7 @@ class GitGraphView {
 		const hash = target.hash, selector = target.ref, visibility = this.config.contextMenuActionsVisibility.stash;
 		return [[
 			{
-				title: 'Apply Stash' + ELLIPSIS,
+				title: '应用贮藏' + ELLIPSIS,
 				visible: visibility.apply,
 				onClick: () => {
 					dialog.showForm('Are you sure you want to apply the stash <b><i>' + escapeHtml(selector.substring(5)) + '</i></b>?', [{
@@ -1351,7 +1393,7 @@ class GitGraphView {
 					}, target);
 				}
 			}, {
-				title: 'Create Branch from Stash' + ELLIPSIS,
+				title: '从贮藏创建分支' + ELLIPSIS,
 				visible: visibility.createBranch,
 				onClick: () => {
 					dialog.showRefInput('Create a branch from stash <b><i>' + escapeHtml(selector.substring(5)) + '</i></b> with the name:', '', 'Create Branch', (branchName) => {
@@ -1359,7 +1401,7 @@ class GitGraphView {
 					}, target);
 				}
 			}, {
-				title: 'Pop Stash' + ELLIPSIS,
+				title: '弹出贮藏' + ELLIPSIS,
 				visible: visibility.pop,
 				onClick: () => {
 					dialog.showForm('Are you sure you want to pop the stash <b><i>' + escapeHtml(selector.substring(5)) + '</i></b>?', [{
@@ -1372,7 +1414,7 @@ class GitGraphView {
 					}, target);
 				}
 			}, {
-				title: 'Drop Stash' + ELLIPSIS,
+				title: '删除贮藏' + ELLIPSIS,
 				visible: visibility.drop,
 				onClick: () => {
 					dialog.showConfirmation('Are you sure you want to drop the stash <b><i>' + escapeHtml(selector.substring(5)) + '</i></b>?', 'Yes, drop', () => {
@@ -1382,13 +1424,13 @@ class GitGraphView {
 			}
 		], [
 			{
-				title: 'Copy Stash Name to Clipboard',
+				title: '复制贮藏名称',
 				visible: visibility.copyName,
 				onClick: () => {
 					sendMessage({ command: 'copyToClipboard', type: 'Stash Name', data: selector });
 				}
 			}, {
-				title: 'Copy Stash Hash to Clipboard',
+				title: '复制贮藏哈希',
 				visible: visibility.copyHash,
 				onClick: () => {
 					sendMessage({ command: 'copyToClipboard', type: 'Stash Hash', data: hash });
@@ -1401,13 +1443,13 @@ class GitGraphView {
 		const hash = target.hash, tagName = target.ref, visibility = this.config.contextMenuActionsVisibility.tag;
 		return [[
 			{
-				title: 'View Details',
+				title: '查看详情',
 				visible: visibility.viewDetails && isAnnotated,
 				onClick: () => {
 					runAction({ command: 'tagDetails', repo: this.currentRepo, tagName: tagName, commitHash: hash }, 'Retrieving Tag Details');
 				}
 			}, {
-				title: 'Delete Tag' + ELLIPSIS,
+				title: '删除标签' + ELLIPSIS,
 				visible: visibility.delete,
 				onClick: () => {
 					let message = 'Are you sure you want to delete the tag <b><i>' + escapeHtml(tagName) + '</i></b>?';
@@ -1428,7 +1470,7 @@ class GitGraphView {
 					}
 				}
 			}, {
-				title: 'Push Tag' + ELLIPSIS,
+				title: '推送标签' + ELLIPSIS,
 				visible: visibility.push && this.gitRemotes.length > 0,
 				onClick: () => {
 					const runPushTagAction = (remotes: string[]) => {
@@ -1457,14 +1499,14 @@ class GitGraphView {
 			}
 		], [
 			{
-				title: 'Create Archive',
+				title: '创建归档',
 				visible: visibility.createArchive,
 				onClick: () => {
 					runAction({ command: 'createArchive', repo: this.currentRepo, ref: tagName }, 'Creating Archive');
 				}
 			},
 			{
-				title: 'Copy Tag Name to Clipboard',
+				title: '复制标签名',
 				visible: visibility.copyName,
 				onClick: () => {
 					sendMessage({ command: 'copyToClipboard', type: 'Tag Name', data: tagName });
@@ -1477,7 +1519,7 @@ class GitGraphView {
 		let visibility = this.config.contextMenuActionsVisibility.uncommittedChanges;
 		return [[
 			{
-				title: 'Stash uncommitted changes' + ELLIPSIS,
+				title: '贮藏未提交的更改' + ELLIPSIS,
 				visible: visibility.stash,
 				onClick: () => {
 					dialog.showForm('Are you sure you want to stash the <b>uncommitted changes</b>?', [
@@ -1490,7 +1532,7 @@ class GitGraphView {
 			}
 		], [
 			{
-				title: 'Reset uncommitted changes' + ELLIPSIS,
+				title: '重置未提交的更改' + ELLIPSIS,
 				visible: visibility.reset,
 				onClick: () => {
 					dialog.showSelect('Are you sure you want to reset the <b>uncommitted changes</b> to <b>HEAD</b>?', this.config.dialogDefaults.resetUncommitted.mode, [
@@ -1501,7 +1543,7 @@ class GitGraphView {
 					}, target);
 				}
 			}, {
-				title: 'Clean untracked files' + ELLIPSIS,
+				title: '清理未跟踪文件' + ELLIPSIS,
 				visible: visibility.clean,
 				onClick: () => {
 					dialog.showCheckbox('Are you sure you want to clean all untracked files?', 'Clean untracked directories', true, 'Yes, clean', directories => {
@@ -1511,7 +1553,7 @@ class GitGraphView {
 			}
 		], [
 			{
-				title: 'Open Source Control View',
+				title: '打开源代码管理',
 				visible: visibility.openSourceControlView,
 				onClick: () => {
 					sendMessage({ command: 'viewScm' });
@@ -1536,7 +1578,7 @@ class GitGraphView {
 		}
 
 		return {
-			title: 'View Issue' + (issueLinks.length > 1 ? ELLIPSIS : ''),
+			title: '查看议题' + (issueLinks.length > 1 ? ELLIPSIS : ''),
 			visible: issueLinks.length > 0,
 			onClick: () => {
 				if (issueLinks.length > 1) {
@@ -1698,6 +1740,28 @@ class GitGraphView {
 
 	/* Table Utils */
 
+	private layoutAutoGraphColumn() {
+		const column = this.tableElem.querySelector<HTMLElement>('.tableColHeader');
+		// A cached/just-restored tab must not retain a zero-width SVG clip.
+		if (column === null || this.viewElem.clientWidth <= 0) return;
+		this.tableElem.className = 'autoLayout';
+		this.tableElem.style.removeProperty(CSS_PROP_LIMIT_GRAPH_WIDTH);
+		column.style.padding = '';
+		let colWidth = column.offsetWidth, graphWidth = this.graph.getContentWidth();
+		const maxWidth = Math.round(this.viewElem.clientWidth * 0.333);
+		if (Math.max(graphWidth, colWidth) > maxWidth) {
+			this.graph.limitMaxWidth(maxWidth);
+			graphWidth = maxWidth;
+			this.tableElem.classList.add('limitGraphWidth');
+			this.tableElem.style.setProperty(CSS_PROP_LIMIT_GRAPH_WIDTH, maxWidth + 'px');
+		} else {
+			this.graph.limitMaxWidth(-1);
+		}
+		if (colWidth < Math.max(graphWidth, 64)) {
+			column.style.padding = '6px ' + Math.floor((Math.max(graphWidth, 64) - (colWidth - COLUMN_LEFT_RIGHT_PADDING)) / 2) + 'px';
+		}
+	}
+
 	private makeTableResizable() {
 		let colHeadersElem = document.getElementById('tableColHeaders')!, cols = <HTMLCollectionOf<HTMLElement>>document.getElementsByClassName('tableColHeader');
 		let columnWidths: GG.ColumnWidth[], mouseX = -1, col = -1, colIndex = -1;
@@ -1733,22 +1797,7 @@ class GitGraphView {
 		} else {
 			// Table should have automatic layout
 			this.tableElem.className = 'autoLayout';
-
-			let colWidth = cols[0].offsetWidth, graphWidth = this.graph.getContentWidth();
-			let maxWidth = Math.round(this.viewElem.clientWidth * 0.333);
-			if (Math.max(graphWidth, colWidth) > maxWidth) {
-				this.graph.limitMaxWidth(maxWidth);
-				graphWidth = maxWidth;
-				this.tableElem.className += ' limitGraphWidth';
-				this.tableElem.style.setProperty(CSS_PROP_LIMIT_GRAPH_WIDTH, maxWidth + 'px');
-			} else {
-				this.graph.limitMaxWidth(-1);
-				this.tableElem.style.removeProperty(CSS_PROP_LIMIT_GRAPH_WIDTH);
-			}
-
-			if (colWidth < Math.max(graphWidth, 64)) {
-				cols[0].style.padding = '6px ' + Math.floor((Math.max(graphWidth, 64) - (colWidth - COLUMN_LEFT_RIGHT_PADDING)) / 2) + 'px';
-			}
+			this.layoutAutoGraphColumn();
 		}
 
 		const processResizingColumn: EventListener = (e) => {
@@ -1823,19 +1872,19 @@ class GitGraphView {
 			contextMenu.show([
 				[
 					{
-						title: 'Date',
+						title: '提交时间',
 						visible: true,
 						checked: columnWidths[2] !== COLUMN_HIDDEN,
 						onClick: () => toggleColumnState(2, 128)
 					},
 					{
-						title: 'Author',
+						title: '作者',
 						visible: true,
 						checked: columnWidths[3] !== COLUMN_HIDDEN,
 						onClick: () => toggleColumnState(3, 128)
 					},
 					{
-						title: 'Commit',
+						title: '提交哈希',
 						visible: true,
 						checked: columnWidths[4] !== COLUMN_HIDDEN,
 						onClick: () => toggleColumnState(4, 80)
@@ -1843,19 +1892,19 @@ class GitGraphView {
 				],
 				[
 					{
-						title: 'Commit Timestamp Order',
+						title: '按提交时间排序',
 						visible: true,
 						checked: commitOrdering === GG.CommitOrdering.Date,
 						onClick: () => changeCommitOrdering(GG.RepoCommitOrdering.Date)
 					},
 					{
-						title: 'Author Timestamp Order',
+						title: '按作者时间排序',
 						visible: true,
 						checked: commitOrdering === GG.CommitOrdering.AuthorDate,
 						onClick: () => changeCommitOrdering(GG.RepoCommitOrdering.AuthorDate)
 					},
 					{
-						title: 'Topological Order',
+						title: '按拓扑顺序排序',
 						visible: true,
 						checked: commitOrdering === GG.CommitOrdering.Topological,
 						onClick: () => changeCommitOrdering(GG.RepoCommitOrdering.Topological)
@@ -1932,7 +1981,7 @@ class GitGraphView {
 	}
 
 	private loadMoreCommits() {
-		this.footerElem.innerHTML = '<h2 id="loadingHeader">' + SVG_ICONS.loading + 'Loading ...</h2>';
+		this.footerElem.innerHTML = '<h2 id="loadingHeader">' + SVG_ICONS.loading + '正在加载…</h2>';
 		this.maxCommits += this.config.loadMoreCommits;
 		this.saveState();
 		this.requestLoadRepoInfoAndCommits(false, true);
@@ -1996,7 +2045,7 @@ class GitGraphView {
 	}
 
 	private observeViewScroll() {
-		let active = this.viewElem.scrollTop > 0, timeout: NodeJS.Timer | null = null;
+		let active = this.viewElem.scrollTop > 0, timeout: ReturnType<typeof setTimeout> | null = null;
 		this.scrollShadowElem.className = active ? CLASS_ACTIVE : '';
 		this.viewElem.addEventListener('scroll', () => {
 			const scrollTop = this.viewElem.scrollTop;
@@ -2016,7 +2065,8 @@ class GitGraphView {
 			if (timeout !== null) clearTimeout(timeout);
 			timeout = setTimeout(() => {
 				this.scrollTop = scrollTop;
-				this.saveState();
+				// 仅保存滚动位置；bridge 和 original-view 合并轻量补丁，避免复制全量提交数据。
+				window.dispatchEvent(new CustomEvent('vessel-git-graph-scroll', { detail: { scrollTop, currentRepo: this.currentRepo } }));
 				timeout = null;
 			}, 250);
 		});
@@ -2170,19 +2220,19 @@ class GitGraphView {
 				contextMenu.show([
 					[
 						{
-							title: 'Open URL',
+							title: '打开链接',
 							visible: isExternalUrl,
 							onClick: () => {
 								sendMessage({ command: 'openExternalUrl', url: (<HTMLAnchorElement>eventTarget).href });
 							}
 						},
 						{
-							title: 'Follow Internal Link',
+							title: '跳转到内部链接',
 							visible: isInternalUrl,
 							onClick: () => followInternalLink(e)
 						},
 						{
-							title: 'Copy URL to Clipboard',
+							title: '复制链接',
 							visible: isExternalUrl,
 							onClick: () => {
 								sendMessage({ command: 'copyToClipboard', type: 'External URL', data: (<HTMLAnchorElement>eventTarget).href });
@@ -2533,7 +2583,7 @@ class GitGraphView {
 		}
 
 		if (expandedCommit.loading) {
-			html += '<div id="cdvLoading">' + SVG_ICONS.loading + ' Loading ' + (expandedCommit.compareWithHash === null ? expandedCommit.commitHash !== UNCOMMITTED ? 'Commit Details' : 'Uncommitted Changes' : 'Commit Comparison') + ' ...</div>';
+			html += '<div id="cdvLoading">' + SVG_ICONS.loading + ' Loading ' + (expandedCommit.compareWithHash === null ? expandedCommit.commitHash !== UNCOMMITTED ? 'Commit Details' : '未提交的更改' : 'Commit Comparison') + ' ...</div>';
 		} else {
 			html += '<div id="cdvSummary">';
 			if (expandedCommit.compareWithHash === null) {
@@ -2571,7 +2621,7 @@ class GitGraphView {
 				}
 			} else {
 				// Commit comparison should be shown
-				html += 'Displaying all changes from <b>' + commitOrder.from + '</b> to <b>' + (commitOrder.to !== UNCOMMITTED ? commitOrder.to : 'Uncommitted Changes') + '</b>.';
+				html += 'Displaying all changes from <b>' + commitOrder.from + '</b> to <b>' + (commitOrder.to !== UNCOMMITTED ? commitOrder.to : '未提交的更改') + '</b>.';
 			}
 			html += '</div><div id="cdvFiles">' + generateFileViewHtml(expandedCommit.fileTree!, expandedCommit.fileChanges!, expandedCommit.lastViewedFile, expandedCommit.contextMenuOpen.fileView, this.getFileViewType(), commitOrder.to === UNCOMMITTED) + '</div><div id="cdvDivider"></div>';
 		}
@@ -3046,53 +3096,53 @@ class GitGraphView {
 			contextMenu.show([
 				[
 					{
-						title: 'View Diff',
+						title: '查看差异',
 						visible: visibility.viewDiff && diffPossible,
 						onClick: () => triggerViewFileDiff(file, fileElem)
 					},
 					{
-						title: 'View File at this Revision',
+						title: '查看此版本的文件',
 						visible: visibility.viewFileAtThisRevision && fileExistsAtThisRevisionAndDiffPossible,
 						onClick: () => triggerViewFileAtRevision(file, fileElem)
 					},
 					{
-						title: 'View Diff with Working File',
+						title: '与工作区文件比较',
 						visible: visibility.viewDiffWithWorkingFile && fileExistsAtThisRevisionAndDiffPossible,
 						onClick: () => triggerViewFileDiffWithWorkingFile(file, fileElem)
 					},
 					{
-						title: 'Open File',
+						title: '打开文件',
 						visible: visibility.openFile && file.type !== GG.GitFileStatus.Deleted,
 						onClick: () => triggerOpenFile(file, fileElem)
 					}
 				],
 				[
 					{
-						title: 'Mark as Reviewed',
+						title: '标记为已审阅',
 						visible: visibility.markAsReviewed && codeReviewInProgressAndNotReviewed,
 						onClick: () => this.cdvUpdateFileState(file, fileElem, true, false)
 					},
 					{
-						title: 'Mark as Not Reviewed',
+						title: '标记为未审阅',
 						visible: visibility.markAsNotReviewed && expandedCommit.codeReview !== null && !codeReviewInProgressAndNotReviewed,
 						onClick: () => this.cdvUpdateFileState(file, fileElem, false, false)
 					}
 				],
 				[
 					{
-						title: 'Reset File to this Revision' + ELLIPSIS,
+						title: '将文件重置到此版本' + ELLIPSIS,
 						visible: visibility.resetFileToThisRevision && fileExistsAtThisRevision && expandedCommit.compareWithHash === null,
 						onClick: () => triggerResetFileToRevision(file, fileElem)
 					}
 				],
 				[
 					{
-						title: 'Copy Absolute File Path to Clipboard',
+						title: '复制文件绝对路径',
 						visible: visibility.copyAbsoluteFilePath,
 						onClick: () => triggerCopyFilePath(file, true)
 					},
 					{
-						title: 'Copy Relative File Path to Clipboard',
+						title: '复制文件相对路径',
 						visible: visibility.copyRelativeFilePath,
 						onClick: () => triggerCopyFilePath(file, false)
 					}
@@ -3186,6 +3236,7 @@ window.addEventListener('load', () => {
 	if (viewElem === null) return;
 
 	const gitGraph = new GitGraphView(viewElem, VSCODE_API.getState());
+	window.addEventListener('vessel-git-graph-layout', () => gitGraph.layout());
 	const imageResizer = new ImageResizer();
 
 	/* Command Processing */

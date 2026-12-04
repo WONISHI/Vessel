@@ -30,9 +30,10 @@ export function DocumentTabs({ files, activePath, workspacePath, home, children 
       {home && children}
       {files.filter((file) => visited.current.has(file.path)).map((file) => {
         const visible = workspaceVisible && !home && file.path === activePath
+        // 缓存标签也必须有独立可见性：同一工作区可见时，隐藏的编辑器仍需暂停诊断/图表刷新。
         return (
           <div key={file.path} data-document-tab={file.path} aria-hidden={!visible} inert={!visible} className="min-h-0 min-w-0 flex-1 flex-col overflow-hidden" style={{ display: visible ? "flex" : "none" }}>
-            <StatusTarget.Provider value={visible ? statusTarget : null}><CanvasContent activeFilePath={file.path} fileType={getFileExtension(file.path)} workspacePath={workspacePath} /></StatusTarget.Provider>
+            <WorkspaceVisible.Provider value={visible}><StatusTarget.Provider value={visible ? statusTarget : null}><CanvasContent activeFilePath={file.path} fileType={getFileExtension(file.path)} workspacePath={workspacePath} /></StatusTarget.Provider></WorkspaceVisible.Provider>
           </div>
         )
       })}

@@ -78,6 +78,20 @@ export function queryProjectLanguage(request: ProjectLanguageRequest): ProjectLa
   }
 
   switch (request.kind) {
+    case "inlayHints": {
+      if (request.start > source.length) return { inlayHints: [] }
+      const hints = service.provideInlayHints(path, { start: request.start, length: Math.min(request.length, source.length - request.start) }, {
+        includeInlayParameterNameHints: "all", includeInlayParameterNameHintsWhenArgumentMatchesName: false,
+        includeInlayVariableTypeHints: true, includeInlayVariableTypeHintsWhenTypeMatchesName: false,
+        includeInlayFunctionParameterTypeHints: true, includeInlayPropertyDeclarationTypeHints: true,
+        includeInlayFunctionLikeReturnTypeHints: true, includeInlayEnumMemberValueHints: true
+      })
+      return { inlayHints: hints.filter(hint => hint.position >= request.start && hint.position <= request.start + request.length && hint.position <= source.length).slice(0, 1000).map(hint => ({
+        position: hint.position, text: hint.text || hint.displayParts?.map(part => part.text).join("") || "",
+        kind: hint.kind === ts.InlayHintKind.Parameter ? "parameter" as const : "type" as const,
+        paddingLeft: hint.whitespaceBefore, paddingRight: hint.whitespaceAfter
+      })).filter(hint => hint.text) }
+    }
     case "definition": {
       const definition = service.getDefinitionAndBoundSpan(path, request.offset)
       return { locations: locations(definition?.definitions ?? []).map(location => ({ ...location, originSpan: definition?.textSpan })) }

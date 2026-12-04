@@ -29,7 +29,7 @@ import { LayoutVisibilityControls } from "./layout-visibility-controls"
 import { useBrowserChrome } from "@/pages/browser/use-browser-chrome"
 
 /** Shared quick-open entry remains part of the page in native full screen. */
-export function TopSearch() {
+export function TopSearch({ standaloneBrowser = false }: { standaloneBrowser?: boolean }) {
   const location = useLocation()
   const { pathname } = location
   const navigate = useNavigate()
@@ -58,7 +58,7 @@ export function TopSearch() {
   const loginPage = /^\/login(\/|$)/.test(pathname)
   const workspacePage = /^\/editor(\/|$)/.test(displayPath)
   const showLayoutControls = !/^\/(settings|debug)(\/|$)/.test(displayPath)
-  const showPageTools = !statusVisible && !layoutScope && /^\/(editor|resources|browser|api-client)(\/|$)/.test(displayPath)
+  const showPageTools = !layoutScope && /^\/(editor|resources|browser|api-client)(\/|$)/.test(displayPath)
   const page = titlebarPage(displayPath)
   const incognito = useBrowserIncognito()
   const privateBrowser = /^\/browser(\/|$)/.test(displayPath) && incognito
@@ -164,7 +164,7 @@ export function TopSearch() {
   }, [searchable, browser, tabs, show, open])
   const matching = tabs.filter((tab) => `${tab.title} ${tab.url}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
   return <>
-    <header data-git-search={git ? "true" : undefined} data-page-tools={showPageTools ? "true" : undefined} data-activity-menu={activityCollapsed ? "true" : undefined} data-feature-view={layoutScope ? "true" : undefined} data-workspace={workspacePage ? "true" : undefined} data-titlebar-clock={!statusVisible ? "true" : undefined} style={{ WebkitAppRegion: "drag" } as CSSProperties} className="vessel-main-titlebar fixed inset-x-0 top-0 z-40 flex h-9 shrink-0 items-center justify-center gap-2 border-b bg-white px-3 text-xs text-stone-500 dark:bg-[#22272e]">
+    <header data-browser-standalone={standaloneBrowser ? "true" : undefined} data-git-search={git ? "true" : undefined} data-page-tools={showPageTools ? "true" : undefined} data-activity-menu={!standaloneBrowser && activityCollapsed ? "true" : undefined} data-feature-view={layoutScope ? "true" : undefined} data-workspace={workspacePage ? "true" : undefined} data-titlebar-clock={!standaloneBrowser && !statusVisible ? "true" : undefined} style={{ WebkitAppRegion: "drag" } as CSSProperties} className="vessel-main-titlebar fixed inset-x-0 top-0 z-40 flex h-9 shrink-0 items-center justify-center gap-2 border-b bg-white px-3 text-xs text-stone-500 dark:bg-[#22272e]">
       <span style={{ left: 100, transform: `translateX(${fullscreen ? -86 : 0}px)` }} className="vessel-titlebar-identity pointer-events-none absolute flex max-w-[180px] items-center gap-2 truncate font-semibold"><PageIcon aria-label={privateBrowser ? "无痕浏览图标" : undefined} style={privateBrowser ? { color: "#4792F1" } : undefined} className={`size-4 shrink-0 ${privateBrowser ? "" : apiPage ? "text-amber-500" : "text-emerald-600"}`} />{page.label}</span>
       {searchBarVisible && <div style={{ WebkitAppRegion: "no-drag" } as CSSProperties} className="vessel-titlebar-search flex min-w-0 items-center gap-2">
       <button type="button" aria-label={git ? "上一个变更文件" : "上一个标签页"} data-title={git ? "上一个变更文件" : "上一个标签页"} disabled={browser && activeBrowserIndex <= 0} className="rounded p-1 hover:bg-stone-200 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-white/10" onClick={() => switchTab(-1)}><ArrowLeft className="size-3.5" /></button>
@@ -174,8 +174,9 @@ export function TopSearch() {
       </button>
       </div>}
       <div style={{ WebkitAppRegion: "no-drag" } as CSSProperties} className="vessel-titlebar-actions absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-2">
-        {!statusVisible && <StatusClock className="vessel-titlebar-clock" />}
+        {!standaloneBrowser && !statusVisible && <StatusClock className="vessel-titlebar-clock" />}
         {!loginPage && <>
+        {!standaloneBrowser && <>
         {workspacePage && <button type="button" aria-label="查看关系图谱" data-title="查看关系图谱" className="flex size-6 items-center justify-center rounded text-stone-500 hover:bg-stone-200 dark:text-stone-400 dark:hover:bg-white/10" aria-pressed={pathname === "/editor/graph"} onClick={() => openFeature("/editor/graph")}>
           <Network className="size-4" />
         </button>}
@@ -189,10 +190,13 @@ export function TopSearch() {
         {/^\/debug(\/|$)/.test(displayPath) && <button type="button" aria-label="回到首页" data-title="回到首页" className="flex size-6 items-center justify-center rounded text-stone-500 hover:bg-stone-200 dark:text-stone-400 dark:hover:bg-white/10" onClick={() => { void navigate("/") }}>
           <House className="size-4" />
         </button>}
-        {showPageTools && <PageToolsMenu browser={browser} />}
+        </>}
+        {showPageTools && <PageToolsMenu browser={browser} standaloneBrowser={standaloneBrowser} />}
+        {!standaloneBrowser && <>
         {activityCollapsed && <ActivityMenu />}
         {showLayoutControls && <LayoutVisibilityControls />}
         {layoutScope && <button type="button" aria-label={`关闭${featureName}`} data-title="关闭" className="flex size-6 items-center justify-center rounded text-stone-500 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:bg-red-50 focus-visible:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400" onClick={closeFeature}><X className="size-4" /></button>}
+        </>}
         </>}
       </div>
     </header>

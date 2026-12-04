@@ -34,6 +34,12 @@ it("uses one project graph for Vue hover and signature, TSX references, rename, 
     const signature = queryProjectLanguage({ ...common, kind: "signature", offset: call + "scale(2, ".length })
     expect(signature.signature?.activeParameter).toBe(1)
     expect(signature.signature?.items[0].parameters.map(item => item.label)).toEqual(["value: number", "factor: number"])
+    const hints = queryProjectLanguage({ ...common, kind: "inlayHints", start: 0, length: sfc.length }).inlayHints!
+    expect(hints).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "parameter", text: "value:", position: sfc.indexOf("2, 5") }),
+      expect.objectContaining({ kind: "parameter", text: "factor:", position: sfc.indexOf("5)") }),
+      expect.objectContaining({ kind: "type", text: ": number", position: sfc.indexOf("result") + "result".length })
+    ]))
     expect(queryProjectLanguage({ ...common, kind: "definition", offset: call + 1 }).locations).toEqual([expect.objectContaining({ path: math, lineNumber: 1 })])
     const moduleOffset = sfc.indexOf("./math")
     const moduleDefinition = queryProjectLanguage({ ...common, kind: "definition", offset: moduleOffset + 2 })

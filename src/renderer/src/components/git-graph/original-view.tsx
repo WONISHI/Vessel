@@ -14,6 +14,7 @@ import type { OriginalGraphAction, OriginalGraphBootstrap, OriginalGraphRequest 
 import type { ResponseMessage } from "../../../../../packages/@vessel/git-graph/upstream/src/types"
 
 const savedViews = new Map<string, unknown>()
+// 与 iframe 通信保存的只是数据，不保留旧 iframe；最近八个仓库之外的状态可在重开时重新加载。
 const focusRequests = new Map<string, number>()
 const OriginalGraphFile = lazyWithRetry(() => import("./original-file"))
 interface Props { root: string; focusCommit?: { hash?: string; nonce: number }; onViewScm?: () => void }
@@ -35,8 +36,11 @@ export function OriginalGitGraphView({ root, focusCommit, onViewScm }: Props) {
   useEffect(() => {
     let active = true
     ready.current = false
+    const timeout = setTimeout(() => {
+      if (active && !ready.current) setFailure({ token, message: "Git Graph 初始化超时，请重新加载。" })
+    }, 15000)
     void window.electronAPI.git.originalGraphBootstrap(root).then(value => { if (active) setLoaded({ token, bootstrap: value }) }).catch(error => { if (active) setFailure({ token, message: String(error) }) })
-    return () => { active = false }
+    return () => { active = false; clearTimeout(timeout) }
   }, [root, token])
   const handleAction = useCallback((value: OriginalGraphAction) => {
     if (value.kind === "reload") { setRevision(previous => previous + 1); return }
@@ -61,9 +65,24 @@ export function OriginalGitGraphView({ root, focusCommit, onViewScm }: Props) {
     const receive = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow || event.data?.token !== token) return
       const data = event.data
-      if (data.type === "vessel-git-graph-state") { savedViews.set(root, data.state); return }
+      if (data.type === "vessel-git-graph-error") {
+        setFailure({ token, message: `Git Graph 加载失败：${String(data.message)}` })
+        return
+      }
+      if (data.type === "vessel-git-graph-state") {
+        savedViews.delete(root); savedViews.set(root, data.state)
+        while (savedViews.size > 8) { const oldest = savedViews.keys().next().value!; savedViews.delete(oldest); focusRequests.delete(oldest) }
+        return
+      }
+      if (data.type === "vessel-git-graph-state-patch") {
+        // 小补丁不能替代完整初始状态，也不能更新另一个 currentRepo 的状态；重开仍依赖完整快照。
+        const state = savedViews.get(root)
+        if (state && typeof state === "object" && "currentRepo" in state && state.currentRepo === data.patch?.currentRepo && Number.isFinite(data.patch.scrollTop)) Object.assign(state, { scrollTop: data.patch.scrollTop })
+        return
+      }
       if (data.type === "vessel-git-graph-ready") {
         ready.current = true; post("vessel-git-graph-theme", { dark: latest.current.dark })
+        post("vessel-git-graph-layout")
         if (pendingMessages.current.length) { post("vessel-git-graph-response", { messages: pendingMessages.current }); pendingMessages.current = [] }
         return
       }
@@ -86,6 +105,17 @@ export function OriginalGitGraphView({ root, focusCommit, onViewScm }: Props) {
     return () => { active = false; window.removeEventListener("message", receive) }
   }, [root, token, post])
   useEffect(() => { post("vessel-git-graph-theme", { dark }) }, [dark, post])
+  useEffect(() => {
+    const element = host.current
+    if (!element || !visible || !bootstrap) return
+    const layout = () => {
+      if (ready.current && element.clientWidth > 0 && element.clientHeight > 0) post("vessel-git-graph-layout")
+    }
+    const observer = new ResizeObserver(layout)
+    observer.observe(element)
+    layout()
+    return () => observer.disconnect()
+  }, [visible, bootstrap, post])
   useEffect(() => {
     const element = host.current!
     const find = () => post("vessel-git-graph-find")
@@ -110,8 +140,8 @@ export function OriginalGitGraphView({ root, focusCommit, onViewScm }: Props) {
     return () => { off?.(); unwatch?.(); clearTimeout(timer); window.removeEventListener("focus", refresh) }
   }, [root, visible, post])
   return <div ref={host} className="vessel-original-git-graph flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden" aria-label="Git Graph">
-    {document ? <iframe ref={frame} title="Git Graph" className="h-full min-h-0 w-full min-w-0 flex-1 border-0" sandbox="allow-scripts" srcDoc={document} />
-      : failure?.token === token ? <div className="p-5 text-sm"><p role="alert">{failure.message}</p><button type="button" className="mt-3 rounded border px-3 py-1" onClick={() => setRevision(value => value + 1)}>重新加载 Git Graph</button></div>
+    {failure?.token === token ? <div className="p-5 text-sm"><p role="alert">{failure.message}</p><button type="button" className="mt-3 rounded border px-3 py-1" onClick={() => setRevision(value => value + 1)}>重新加载 Git Graph</button></div>
+      : document ? <iframe ref={frame} title="Git Graph" className="h-full min-h-0 w-full min-w-0 flex-1 border-0" sandbox="allow-scripts" srcDoc={document} />
         : <p role="status" className="p-5 text-sm text-muted-foreground">正在加载原版 Git Graph…</p>}
     <Dialog open={!!action && visible} onOpenChange={open => { if (!open) setAction(undefined) }}>
       <DialogContent onCloseAutoFocus={event => { event.preventDefault(); if (visible) frame.current?.focus() }} className="flex h-[80vh] max-h-[90vh] w-[90vw] max-w-[1400px] min-w-0 flex-col overflow-hidden">

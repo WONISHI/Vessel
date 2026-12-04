@@ -10,6 +10,8 @@ import TsWorker from "monaco-editor/esm/vs/language/typescript/ts.worker?worker"
 import { registerVueHighlighting } from "./vue-highlighting"
 import { registerVueFormatting } from "./vue-formatting"
 import { registerJsonHighlighting } from "./json-highlighting"
+import { setSearchEditorModels } from "@/pages/search/editor-models"
+import { registerLinkedTagEditing } from "./linked-tag-editing"
 self.MonacoEnvironment = {
   /** Returns worker. */
   getWorker(_id, label) {
@@ -27,5 +29,7 @@ for (const defaults of [monaco.typescript.typescriptDefaults, monaco.typescript.
 registerJsonHighlighting(monaco)
 registerVueHighlighting(monaco)
 registerVueFormatting(monaco)
+registerLinkedTagEditing(monaco)
 loader.config({ monaco })
+setSearchEditorModels(monaco.editor)
 export { monaco }

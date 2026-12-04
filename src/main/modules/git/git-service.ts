@@ -69,6 +69,15 @@ export async function runGit(args: string[], cwd: string, stdin?: string): Promi
 }
 
 export class GitService {
+  private readonly pullOperations = new Map<string, { cwd: string; controller: AbortController }>()
+
+  async cancelPull(cwd: string, operationId: string): Promise<boolean> {
+    const operation = this.pullOperations.get(operationId)
+    if (!operation || operation.cwd !== cwd) return false
+    operation.controller.abort()
+    return true
+  }
+
   private readonly pushOperations = new Map<string, { cwd: string; controller: AbortController; completed: boolean }>()
 
   async cancelPush(cwd: string, operationId: string): Promise<boolean> {
@@ -543,7 +552,7 @@ export class GitService {
   }
 
   /** Performs the pull operation. */
-  async pull(cwd: string, remote = "origin", branch?: string, options?: GitPullOptions): Promise<{ output: string }> {
+  async pull(cwd: string, remote = "origin", branch?: string, options?: GitPullOptions, operationId: string = randomUUID()): Promise<{ output: string }> {
     if (!remote || remote.startsWith("-") || branch?.startsWith("-")) throw new Error("拉取目标无效")
     const args = ["pull"]
     if (options) {
@@ -552,9 +561,17 @@ export class GitService {
     }
     args.push("--", remote)
     if (branch) args.push(branch)
-    const res = await runGit(args, cwd)
-    if (res.exitCode !== 0) throw new Error(res.stderr || "Pull failed")
-    return { output: res.stdout || res.stderr }
+    if (this.pullOperations.has(operationId)) throw new Error("拉取任务已存在")
+    const operation = { cwd, controller: new AbortController() }
+    this.pullOperations.set(operationId, operation)
+    try {
+      const res = await runCancellableGit(args, cwd, operation.controller.signal, "拉取已取消")
+      if (res.exitCode !== 0) throw new Error(res.stderr || "Pull failed")
+      return { output: res.stdout || res.stderr }
+    } catch (error) {
+      if (operation.controller.signal.aborted) throw new Error("拉取已取消")
+      throw error
+    } finally { this.pullOperations.delete(operationId) }
   }
 
   /** Pushes push. */

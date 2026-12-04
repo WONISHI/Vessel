@@ -96,6 +96,9 @@ interface StorageInfo {
 
 /** preload 暴露给 React 渲染进程的完整 API。 */
 interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAPI, AppUpdateAPI, BrowserProxyAPI, BrowserToolsAPI, SettingsAPI, BrowserExtensionsAPI, TodosAPI, TerminalAPI, FileWatchAPI, NativeMenuAPI {
+  detachBrowserTab: typeof import("../../preload/apis/browser-window.api").browserWindowAPI.detachBrowserTab
+  getStandaloneBrowserState: typeof import("../../preload/apis/browser-window.api").browserWindowAPI.getStandaloneBrowserState
+  browserStandaloneReady: typeof import("../../preload/apis/browser-window.api").browserWindowAPI.browserStandaloneReady
   getWindowFullscreenState(): Promise<boolean>
   onWindowFullscreenChanged(callback: (fullscreen: boolean) => void): () => void
   browserFaviconData(id: number, url: string, options?: { fresh?: boolean }): Promise<string | undefined>
@@ -154,7 +157,7 @@ interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAP
   takePendingMarkdownFiles: () => Promise<string[]>
   onOpenMarkdown: (callback: (path: string) => void) => () => void
   scanWorkspaceActivity: (root: string) => Promise<Record<string, { date: string; create: number; update: number; delete: number }>>
-  readWorkspaceDirectory: (root: string, directory: string, options?: { includeIgnored?: boolean; hideAttachmentFolders?: boolean; metadata?: boolean }) => Promise<Array<{ name: string; path: string; type: "file" | "directory"; ctime?: number; mtime?: number }>>
+  readWorkspaceDirectory: (root: string, directory: string, options?: { includeIgnored?: boolean; respectGitIgnore?: boolean; hideAttachmentFolders?: boolean; metadata?: boolean }) => Promise<Array<{ name: string; path: string; type: "file" | "directory"; ctime?: number; mtime?: number }>>
   /** 选择文件夹并记录工作区打开信息。 */
   openDirectory: () => Promise<WorkspaceData | null>
   pickDirectory: () => Promise<{ name: string; path: string } | null>
@@ -219,6 +222,9 @@ interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAP
   collectMarkdownImages: (root: string, documentPath: string) => Promise<string[]>
   readObsidianImage: (root: string, documentPath: string, reference: string) => Promise<string>
   transferWorkspaceFiles: (root: string, paths: string[], destination: string, external: boolean, duplicate?: boolean) => Promise<{ source: string; target: string }[]>
+  readClipboardFiles: () => Promise<string[]>
+  copyWorkspaceFiles: (root: string, paths: string[]) => Promise<void>
+  pasteWorkspaceFiles: (root: string, destination: string) => Promise<{ source: string; target: string }[]>
   mutateWorkspaceFile: (root: string, path: string, name?: string) => Promise<string>
   startJsonShare: (content: string, document?: string) => Promise<import("@vessel/type").JsonShareInfo>
   getJsonShare: (document?: string) => Promise<import("@vessel/type").JsonShareInfo | null>
@@ -229,6 +235,7 @@ interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAP
   getProjectLanguage: (request: import("@vessel/type").ProjectLanguageRequest) => Promise<import("@vessel/type").ProjectLanguageResult>
   applyProjectEdits: (root: string, edits: import("@vessel/type").ProjectEditWrite[]) => Promise<void>
   formatVueFile: (path: string, source: string, options: { tabSize: number; insertSpaces: boolean }) => Promise<string>
+  formatCodeFile: (path: string, source: string, options: { tabSize: number; insertSpaces: boolean }) => Promise<string | null>
   replaceSearchContent: (root: string, edits: import("@vessel/type").ProjectEditWrite[]) => Promise<void>
   createWorkspaceEntry: (root: string, parent: string, name: string, kind: "file" | "directory") => Promise<{ name: string; path: string; type: "file" | "directory" }>
   readWorkspaceGraph: (root: string, requestId?: string) => Promise<WorkspaceGraph>

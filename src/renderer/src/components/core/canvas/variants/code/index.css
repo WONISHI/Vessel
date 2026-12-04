@@ -77,9 +77,31 @@ html.dark .vessel-code-editor .monaco-scrollable-element > .scrollbar > .slider.
 }
 html.dark .code-goto { background: #2d333b; border-color: #444c56; color: #cdd9e5; }
 html.dark .code-goto-hint { border-color: #444c56; }
-.vessel-line-blame {
-  color: #8b949e;
-  opacity: 0.65;
+.vessel-code-editor .vessel-line-blame {
+  color: #D4D6D6;
+  opacity: 1;
   font-style: normal;
 }
 
+.vessel-code-editor .vessel-git-added,
+.vessel-code-editor .vessel-git-modified,
+.vessel-code-editor .vessel-git-deleted {
+  /* 参考截图：3 CSS px 在 2× 屏幕上为 6 像素；删除三角也共用此宽度，避免仍比竖条更粗。 */
+  --vessel-git-marker-width: 3px;
+  cursor: pointer; width: var(--vessel-git-marker-width) !important; margin-left: 3px;
+}
+/* 与 git-line-changes.ts 中缩略图、概览标尺的新增颜色保持一致。 */
+.vessel-code-editor .vessel-git-added { background: #c5e6c7; }
+.vessel-code-editor .vessel-git-modified { background: repeating-linear-gradient(135deg, #d29922 0 1px, transparent 1px 3px); }
+.vessel-code-editor .vessel-git-deleted::after { content: ""; position: absolute; bottom: -3px; left: 0; border-left: var(--vessel-git-marker-width) solid #f85149; border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
+.vessel-code-editor .vessel-git-deleted-before::after { top: -3px; bottom: auto; }
+.vessel-git-change-peek { z-index: 5; box-sizing: border-box; border-block: 1px solid #d29922; background: var(--vscode-editor-background, #fff); -webkit-app-region: no-drag; }
+.vessel-git-change-layout { display: flex; flex-direction: column; height: 100%; }
+.vessel-git-change-header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 12px; height: 30px; padding: 0 10px; font: 12px system-ui; color: var(--vscode-editor-foreground, #44403c); }
+.vessel-git-change-header button { border: 0; background: transparent; cursor: pointer; font-size: 20px; padding: 0 6px; }
+.vessel-git-change-body { flex: 1; min-height: 0; }
+
+.vessel-code-editor .vessel-inline-error,
+.vessel-code-editor .vessel-inline-warning { font-style: italic; opacity: .85; padding-left: 12px; }
+.vessel-code-editor .vessel-inline-error { color: var(--vscode-editorError-foreground, #d1242f); }
+.vessel-code-editor .vessel-inline-warning { color: var(--vscode-editorWarning-foreground, #9a6700); }

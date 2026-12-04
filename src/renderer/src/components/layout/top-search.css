@@ -71,6 +71,7 @@ html.dark .vessel-titlebar-clock .vessel-status-time:hover { background: #ffffff
 
 .vessel-main-titlebar[data-page-tools] { --page-tools-space: 32px; }
 .vessel-main-titlebar[data-page-tools]:not([data-activity-menu]):not([data-workspace]):not([data-git-search]):not([data-feature-view]) .vessel-titlebar-search { margin-right: 32px; }
+.vessel-main-titlebar[data-browser-standalone] .vessel-titlebar-search { left: 240px; right: 56px; width: auto; margin-right: 0; transform: none; }
 
 /* Individual transform properties preserve the titlebar's inline anchor transform. */
 .vessel-quick-picker[data-state="open"] {

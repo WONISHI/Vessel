@@ -2,10 +2,19 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, it } from "vitest"
-import { formatVueFile } from "@main/files/vue-formatting"
+import { formatCodeFile, formatVueFile } from "@main/files/vue-formatting"
 
 const source = '<template><div><span>text</span></div></template>\n<script setup lang="ts">const value:string="hello";</script>'
 const defaults = { tabSize: 8, insertSpaces: false }
+it('applies project formatting rules to TypeScript and JSON and leaves unsupported files untouched', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'vessel-code-save-format-'))
+  try {
+    await writeFile(join(root, '.prettierrc'), JSON.stringify({ semi: false, singleQuote: true, tabWidth: 4, useTabs: false }))
+    expect(await formatCodeFile(join(root, 'a.ts'), 'const value:string="hello";', defaults)).toBe("const value: string = 'hello'\n")
+    expect(await formatCodeFile(join(root, 'a.json'), '{"value":1}', defaults)).toBe('{ "value": 1 }\n')
+    expect(await formatCodeFile(join(root, 'a.py'), 'print(1)', defaults)).toBeNull()
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
 
 it("uses the nearest config and file overrides ahead of editor defaults, and rereads changed JSON config", async () => {
   const root = await mkdtemp(join(tmpdir(), "vessel-prettier-config-"))

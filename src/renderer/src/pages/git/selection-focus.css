@@ -1,0 +1,4 @@
+.git-changes-scroll [data-git-auto-focus] {
+  outline: 2px solid #16a34a;
+  outline-offset: -2px;
+}

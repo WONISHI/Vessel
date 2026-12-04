@@ -1,4 +1,5 @@
 import type { editor } from "monaco-editor"
+import { CONTENT_SEARCH_DEFAULT_LIMIT } from "@vessel/type"
 
 interface SearchHighlights {
   query: string
@@ -26,6 +27,8 @@ export function clearEditorSearchHighlights(owner: symbol) {
 export function registerEditorSearchHighlights(code: editor.IStandaloneCodeEditor, path: string) {
   const decorations = code.createDecorationsCollection()
   let previous = ""
+  let previousQuery = ""
+  let matches: editor.FindMatch[] = []
   let timer: ReturnType<typeof setTimeout> | undefined
   const update = (force = false) => {
     const model = code.getModel()
@@ -37,7 +40,13 @@ export function registerEditorSearchHighlights(code: editor.IStandaloneCodeEdito
     if (!search || !model || model.isDisposed()) { decorations.clear(); return }
     const separators = search.wholeWord ? "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/? \t\r\n" : null
     try {
-      const matches = model.findMatches(search.query, model.getFullModelRange(), search.regex, search.caseSensitive, separators, false, Number.MAX_SAFE_INTEGER)
+      const queryKey = JSON.stringify([search.query, search.regex, search.caseSensitive, search.wholeWord])
+      // 选择另一个结果只改变装饰样式，不重新全文 findMatches；输入或替换 model 必须 force 更新。
+      // previous 包含选中位置，previousQuery 不包含；合并两者会让点击结果再次触发全文搜索。
+      if (force || queryKey !== previousQuery) {
+        matches = model.findMatches(search.query, model.getFullModelRange(), search.regex, search.caseSensitive, separators, false, CONTENT_SEARCH_DEFAULT_LIMIT)
+        previousQuery = queryKey
+      }
       decorations.set(matches.map(({ range }) => ({
         range,
         options: {

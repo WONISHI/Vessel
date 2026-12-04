@@ -37,10 +37,11 @@ it("highlights every occurrence in an already open or subsequently opened editor
   subscriptions.push(registerEditorSearchHighlights(second.code, "/project/file.vue"))
   expect(second.decorations()).toHaveLength(3)
   setEditorSearchHighlights(owner, { ...search, selected: { path: "/project/file.vue", line: 1, column: 8 } })
+  expect(first.findMatches).toHaveBeenCalledOnce()
   expect(first.decorations().map(item => item.options.className)).toEqual(["findMatch", "currentFindMatch", "findMatch"])
   setEditorSearchHighlights(owner, { ...search, caseSensitive: true, wholeWord: true, regex: true })
   expect(first.decorations()).toHaveLength(2)
-  expect(first.findMatches).toHaveBeenLastCalledWith("needle", {}, true, true, expect.any(String), false, Number.MAX_SAFE_INTEGER)
+  expect(first.findMatches).toHaveBeenLastCalledWith("needle", {}, true, true, expect.any(String), false, 20000)
 })
 
 it("refreshes after unsaved edits and model replacement, and clears invalid, dismissed and closed searches", () => {

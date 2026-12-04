@@ -1,13 +1,38 @@
 import type { PropsWithChildren } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { HistorySheet } from '@/pages/browser/components/history-sheet/components/history-sheet'
+import { HistoryInput } from '@/pages/browser/components/history-input/components/history-input'
 
 vi.mock('@/features/layout/use-dialog-layout', () => ({ useDialogLayout: () => ({ sheetStyle: {} }) }))
 vi.mock('@/components/ui/scroll-area', () => ({ ScrollArea: ({ children }: PropsWithChildren) => <div>{children}</div> }))
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const entry = { id: 1, title: 'Example', url: 'https://example.com/page', visitedAt: Date.now(), bookmarked: true }
+
+it('puts search first and keeps Enter and arrow navigation aligned with the reordered history rows', async () => {
+  const records = [{ ...entry, title: 'Element Plus Table' }, { ...entry, id: 2, title: 'Element Plus Icon', url: 'https://example.com/icon' }]
+  vi.stubGlobal('electronAPI', { listBrowserHistory: vi.fn(async () => records) })
+  const navigate = vi.fn()
+  render(<form><HistoryInput aria-label="地址" value="element plus" onChange={vi.fn()} onNavigate={navigate} /></form>)
+  const input = screen.getByRole('combobox')
+  fireEvent.focus(input)
+  await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(3))
+  const rows = screen.getAllByRole('option')
+  rows.forEach(row => { row.scrollIntoView = vi.fn() })
+  expect(rows[0].textContent).toContain('element plus')
+  expect(rows[0].getAttribute('aria-selected')).toBe('true')
+  expect(rows[1].textContent).toContain('Element Plus Table')
+  expect(rows[2].textContent).toContain('Element Plus Icon')
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(navigate).toHaveBeenLastCalledWith('element plus', false)
+  fireEvent.focus(input)
+  screen.getAllByRole('option').forEach(row => { row.scrollIntoView = vi.fn() })
+  fireEvent.keyDown(input, { key: 'ArrowDown' })
+  expect(input.getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[1].id)
+  fireEvent.keyDown(input, { key: 'Enter', metaKey: true })
+  expect(navigate).toHaveBeenLastCalledWith(records[0].url, true)
+})
 
 it.each(['icon', 'title', 'url', 'time', 'bookmark'])('opens a history record by clicking its %s', target => {
   const navigate = vi.fn(), close = vi.fn()

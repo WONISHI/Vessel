@@ -5,6 +5,10 @@ import { useEditorAppearance } from "@/features/editor-appearance/state"
 import { registerMonacoTheme } from "@/components/core/canvas/variants/code/theme"
 import { registerCodeNavigation } from "@/components/core/canvas/variants/code/navigation"
 import { registerLineBlame } from "./line-blame"
+import { registerGitLineChanges } from "./git-line-changes"
+import { WorkspaceVisible } from "@/components/workspace/components/layout-main/document-cache"
+import { formatAndSaveCode, manualCodeSavers } from "./manual-save"
+import { codeEditorFeatures } from "./editor-features"
 import { registerEditorSearchHighlights } from "@/pages/search/editor-search-highlights"
 import { RenameSymbolDialog } from "@/components/core/canvas/variants/code/rename-symbol-dialog"
 import type { RenameSymbol } from "@/components/core/canvas/variants/code/project-language-providers"
@@ -79,6 +83,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
   const editorTheme = useMonacoTheme()
   const editorAppearance = useEditorAppearance()
   const workspaceContext = useContext(WorkspaceContext)
+  const visible = useContext(WorkspaceVisible)
   const effectiveWorkspacePath = workspacePath || workspaceContext?.workspace?.path || ""
   const workspaceName = workspaceContext?.workspace?.name
 
@@ -100,6 +105,8 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
   const navigationSubscription = useRef<{ dispose(): void } | null>(null)
   const focusSubscription = useRef<{ dispose(): void } | null>(null)
   const blameSubscription = useRef<{ dispose(): void } | null>(null)
+  const gitChangesSubscription = useRef<{ dispose(): void } | null>(null)
+  const applyingSaveFormat = useRef(false)
   const searchSubscription = useRef<{ dispose(): void } | null>(null)
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -222,10 +229,12 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
       navigationSubscription.current?.dispose()
       focusSubscription.current?.dispose()
       blameSubscription.current?.dispose()
+      gitChangesSubscription.current?.dispose()
       searchSubscription.current?.dispose()
       releaseModel.current?.()
       mounted.current = false
       if (codeEditors.get(activeFilePath) === editorRef.current) codeEditors.delete(activeFilePath)
+      if (editorRef.current) manualCodeSavers.delete(editorRef.current)
       editorRef.current = null
     }
   }, [activeFilePath])
@@ -237,7 +246,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
     if (model && projectDiagnostics && isProjectSource(activeFilePath)) setTypeScriptMarkers(model, projectFile?.diagnostics ?? [])
   }, [activeFilePath, projectDiagnostics, projectFile])
   useEffect(() => {
-    if (content === undefined) return
+    if (!visible || content === undefined) return
     if (projectDiagnostics && isProjectSource(activeFilePath)) {
       return projectDiagnostics.checkFile(activeFilePath, content, error => setDiagnosticError(error ? `代码检查失败：${error}` : ""))
     }
@@ -260,14 +269,14 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [activeFilePath, content, projectDiagnostics])
+  }, [activeFilePath, content, projectDiagnostics, visible])
 
   /** Saves save. */
   const save = (value: string) => {
     const request = ++revision.current
     setStatus("正在保存…")
     setSaveError(false)
-    void writeDocument(activeFilePath, value)
+    return writeDocument(activeFilePath, value)
       .then(() => {
         if (mounted.current && revision.current === request) setStatus("已保存")
       })
@@ -276,6 +285,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
           setStatus(`保存失败：${String(error)}`)
           setSaveError(true)
         }
+        throw error
       })
   }
 
@@ -353,12 +363,13 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
           onChange={(value) => {
             if (value !== undefined && value !== content) {
               setContent(value)
+              if (applyingSaveFormat.current) return
               const model = editorRef.current?.getModel()
               if (model && isProjectModelEdit(model)) {
                 revision.current++
                 setStatus("已保存")
                 setSaveError(false)
-              } else save(value)
+              } else void save(value).catch(() => {})
             }
           }}
           onMount={(editor) => {
@@ -368,7 +379,10 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
               setTypeScriptMarkers(model, projectDiagnostics.getFile(activeFilePath)?.diagnostics ?? [])
             }
             editorRef.current = editor
+            // 按用户要求关闭行尾报错文字，不注册额外装饰及滚动监听。
+            // 上方诊断 marker 和 renderValidationDecorations 继续保留波浪线及悬停详情。
             blameSubscription.current = registerLineBlame(editor, effectiveWorkspacePath)
+            gitChangesSubscription.current = registerGitLineChanges(editor, effectiveWorkspacePath)
             searchSubscription.current = registerEditorSearchHighlights(editor, activeFilePath)
             releaseModel.current = retainCodeModel(editor)
             editor.restoreViewState(documentSession(activeFilePath).code ?? null)
@@ -379,14 +393,24 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
             if (workspaceContext) navigationSubscription.current = registerCodeNavigation(editor, workspaceContext,
               projectDiagnostics ? { root: effectiveWorkspacePath, showRename: setRenameSymbol } : undefined)
             focusSubscription.current = editor.onDidFocusEditorText(() => codeEditors.set(activeFilePath, editor))
-            editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => save(editor.getValue()))
+            const saveManually = () => formatAndSaveCode(editor, activeFilePath, save, edit => {
+              applyingSaveFormat.current = true
+              try { edit() } finally { applyingSaveFormat.current = false }
+            })
+            manualCodeSavers.set(editor, saveManually)
+            editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { void saveManually().catch(() => {}) })
           }}
           options={{
+            ...codeEditorFeatures,
             automaticLayout: true,
             scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
-            overviewRulerLanes: 0,
+            overviewRulerLanes: 3,
+            overviewRulerBorder: false,
             hideCursorInOverviewRuler: true,
-            minimap: { enabled: false },
+            // 与 VS Code 默认的 proportional / scale 1 / 120 列一致。
+            // fit 会为容纳长文件降低绘制缩放，导致右侧缩略图也随之变窄。
+            minimap: { enabled: true, side: "right", size: "proportional", scale: 1, renderCharacters: true, maxColumn: 120, showSlider: "always" },
+            renderValidationDecorations: "on",
             // Pass only typography here. options.theme would override the resolved
             // theme prop with settings IDs such as "system" or "vessel-github".
             fontFamily: editorAppearance.fontFamily,

@@ -4,7 +4,17 @@ import { randomUUID } from "node:crypto"
 import { applyBrowserIdentity } from "./browser-identity"
 import { registerBrowserSiteCompatibility } from "./browser-site-compatibility"
 
-const windows = new Map<WebContents, { partition: string; session: Session; ready: Promise<void> }>()
+type PrivateSession = { partition: string; session: Session; ready: Promise<void>; owners: Set<WebContents> }
+const windows = new Map<WebContents, PrivateSession>()
+
+/** A detached private tab shares its original in-memory session until its last window closes. */
+export function inheritBrowserPrivateSession(source: WebContents, destination: WebContents): string | undefined {
+  const current = windows.get(source)
+  if (!current) return undefined
+  current.owners.add(destination)
+  windows.set(destination, current)
+  return current.partition
+}
 
 export function isPrivateBrowserSession(host: WebContents, target: Session) {
   return windows.get(host)?.session === target
@@ -20,6 +30,8 @@ export function registerBrowserPrivate(host: WebContents) {
     const current = windows.get(host)
     if (!current) return
     windows.delete(host)
+    current.owners.delete(host)
+    if (current.owners.size) return
     await current.ready.catch(() => {})
     detachBrowserSessionProxy(current.session)
     for (const guest of webContents.getAllWebContents()) {
@@ -38,7 +50,7 @@ export function registerBrowserPrivate(host: WebContents) {
       const browser = session.fromPartition(partition, { cache: false })
       applyBrowserIdentity(browser)
       registerBrowserSiteCompatibility(browser)
-      current = { partition, session: browser, ready: attachBrowserSessionProxy(browser) }
+      current = { partition, session: browser, ready: attachBrowserSessionProxy(browser), owners: new Set([host]) }
       windows.set(host, current)
     }
     try {

@@ -11,12 +11,33 @@ import { refreshGitDecorations } from "@/features/git-decorations"
 import { ProjectDiagnosticsContext } from "@/features/project-diagnostics/context"
 import { ProjectDiagnosticsProvider } from "@/features/project-diagnostics/provider"
 import { ProjectDiagnosticsStore } from "@/features/project-diagnostics/store"
+import { WorkspaceVisible } from "@/components/workspace/components/layout-main/document-cache"
 
 const root = "/project"
 const path = `${root}/src/Audit.vue`
 const error: CodeDiagnostic = { message: "Argument may be undefined", code: 2345, severity: "error", startLineNumber: 36, startColumn: 19, endLineNumber: 36, endColumn: 26 }
 const errors: ProjectDiagnosticsResult = { files: [{ path, diagnostics: [error] }], configurationErrors: [] }
 const empty: ProjectDiagnosticsResult = { files: [], configurationErrors: [] }
+
+it("pauses scans in hidden projects and refreshes when returning", async () => {
+  vi.useFakeTimers()
+  const getProjectDiagnostics = vi.fn().mockResolvedValue(empty)
+  vi.stubGlobal("electronAPI", { getProjectDiagnostics })
+  const content = (visible: boolean) => <WorkspaceVisible.Provider value={visible}><ProjectDiagnosticsProvider root={root}><span>project</span></ProjectDiagnosticsProvider></WorkspaceVisible.Provider>
+  const view = render(content(false))
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+  expect(getProjectDiagnostics).not.toHaveBeenCalled()
+  view.rerender(content(true))
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+  expect(getProjectDiagnostics).toHaveBeenCalledOnce()
+  view.rerender(content(false))
+  act(() => window.dispatchEvent(new CustomEvent("vessel:files-changed", { detail: [{ type: "update", path }] })))
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+  expect(getProjectDiagnostics).toHaveBeenCalledOnce()
+  view.rerender(content(true))
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+  expect(getProjectDiagnostics).toHaveBeenCalledTimes(2)
+})
 
 afterEach(() => {
   cleanup()

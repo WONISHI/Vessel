@@ -13,6 +13,7 @@
 		"outDir": "../media",
 		"removeComments": true,
 		"strict": true,
-		"target": "es5"
+		// Vessel builds this webview for Chrome 120; ES2015 permits the upstream Unicode regex flags.
+		"target": "es2015"
 	}
 }

@@ -9,7 +9,7 @@ export function useGitSelectionState(repoPath: string) {
  )
  const setters = useMemo(() => {
   const setter = <K extends keyof GitFileSelectionState>(key: K): Dispatch<SetStateAction<GitFileSelectionState[K]>> => (value) => {
-   updateGitFileSelection(repoPath, (previous) => ({ ...previous, [key]: typeof value === 'function' ? (value as (previous: GitFileSelectionState[K]) => GitFileSelectionState[K])(previous[key]) : value }))
+   updateGitFileSelection(repoPath, (previous) => ({ ...previous, ...(key === 'selectedFile' ? { selectionFocus: null } : {}), [key]: typeof value === 'function' ? (value as (previous: GitFileSelectionState[K]) => GitFileSelectionState[K])(previous[key]) : value }))
   }
   return {
    setSelectedFile: setter('selectedFile'), setSelectedStagedPaths: setter('selectedStagedPaths'), setSelectedUnstagedPaths: setter('selectedUnstagedPaths'), setSelectedConflictPaths: setter('selectedConflictPaths'),

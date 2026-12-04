@@ -1,12 +1,14 @@
 import type { FileChange } from "@vessel/type"
 import { useEffect, useLayoutEffect, useRef } from "react"
+import { documentSession } from "@/components/core/canvas/session/document-session"
 const eventName = "vessel:files-changed"
+const resumedEvent = "vessel:workspace-watch-resumed"
 const watches = new Map<string, { users: number; close: () => void }>()
 
-/** Provides the directory watch hook. */
-export function useDirectoryWatch(root: string) {
+/** 按 root 共享原生监听；enabled=false 释放当前使用方，最后一个使用方离开时才真正停止。 */
+export function useDirectoryWatch(root: string, enabled = true) {
   useEffect(() => {
-    if (!window.electronAPI.watchStart) return
+    if (!enabled || !window.electronAPI.watchStart) return
     let entry = watches.get(root)
     if (!entry) {
       let disposed = false
@@ -31,7 +33,12 @@ export function useDirectoryWatch(root: string) {
         .watchStart(root)
         .then((value) => {
           if (disposed) void window.electronAPI.watchStop(value).catch(() => {})
-          else id = value
+          else {
+            id = value
+            // 原生监听不回放停止期间的事件；订阅成功后通知目录树和文本视图重新校验磁盘。
+            // 这是恢复通知，不是文件创建事件，不能伪造 create/delete 影响标签或 Git 状态。
+            window.dispatchEvent(new CustomEvent(resumedEvent, { detail: root }))
+          }
         })
         .catch((error) => console.error("无法监听目录", error))
     }
@@ -42,7 +49,7 @@ export function useDirectoryWatch(root: string) {
         watches.delete(root)
       }
     }
-  }, [root])
+  }, [root, enabled])
 }
 
 /** Provides the file changes hook. */
@@ -66,8 +73,7 @@ export function useExternalContent(path: string, content: string | undefined, ap
   }, [path, content, apply, waitForWrites])
   const request = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useFileChanges((changes) => {
-    if (!changes.some((change) => change.path === path && change.type !== "delete")) return
+  const refresh = () => {
     const snapshot = latest.current
     const revision = ++request.current
     clearTimeout(timer.current)
@@ -82,7 +88,23 @@ export function useExternalContent(path: string, content: string | undefined, ap
         })
         .catch(() => {})
     }, 100)
+  }
+  useFileChanges((changes) => {
+    if (changes.some((change) => change.path === path && change.type !== "delete")) refresh()
   })
+  useEffect(() => {
+    const resumed = (event: Event) => {
+      const root = (event as CustomEvent<string>).detail
+      if (typeof root !== "string" || (!path.startsWith(`${root}/`) && !path.startsWith(`${root}\\`)) || latest.current.content === undefined) return
+      const session = documentSession(path)
+      // 恢复监听只刷新干净内容；失败保存的草稿、进行中的写入优先，不能被旧磁盘内容覆盖。
+      // refresh 内还会比较请求版本与本地内容，防止读取期间的新输入被覆盖。
+      if (session.draft !== undefined || session.pending) return
+      refresh()
+    }
+    window.addEventListener(resumedEvent, resumed)
+    return () => window.removeEventListener(resumedEvent, resumed)
+  }, [path])
   useEffect(
     () => () => {
       clearTimeout(timer.current)

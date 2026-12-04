@@ -4,6 +4,7 @@ import { newTab } from "@/pages/browser/components/index-shared"
 import { useBrowserWindows } from "@/pages/browser/use-browser-windows"
 import { useBrowserState } from "@/pages/browser/components/browser-page/hooks/use-browser-state"
 import { BROWSER_TABS_KEY, BROWSER_ACTIVE_TAB_KEY } from "@/pages/browser/components/index-shared"
+import { setStandaloneBrowserState } from "@/pages/browser/standalone-state"
 
 vi.mock("@vessel/react-router", () => ({ useRouter: () => ({}) }))
 const recoveryToast = vi.hoisted(() => Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn() }))
@@ -21,8 +22,23 @@ beforeEach(() => {
   vi.stubGlobal("electronAPI", { localState, createBrowserPrivateSession: create, closeBrowserPrivateSession: close,
     onBrowserDevtoolsClosed: () => () => {}, syncBrowserBookmarks: vi.fn(async () => {}) })
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); setStandaloneBrowserState(undefined); vi.unstubAllGlobals(); vi.clearAllMocks() })
 const user = { ...newTab(), id: "user-tab", url: "https://user.example/", title: "User" }
+it.each([undefined, 'vessel-private-shared'])('starts with only the transferred tab without overwriting the main saved collection (private=%s)', (privatePartition) => {
+  const saved = JSON.stringify([user])
+  localStorage.setItem(BROWSER_TABS_KEY, saved)
+  localStorage.setItem(BROWSER_ACTIVE_TAB_KEY, user.id)
+  setStandaloneBrowserState({ tab: { id: 'moved', url: 'https://moved.test/', title: 'Moved', zoom: 1.3 }, privatePartition })
+  const { result } = renderHook(() => useBrowserState(false))
+  expect(result.current.tabs).toHaveLength(1)
+  expect(result.current.tabs[0]).toMatchObject({ id: 'moved', url: 'https://moved.test/', zoom: 1.3 })
+  expect(result.current.incognito).toBe(Boolean(privatePartition))
+  if (privatePartition) expect(result.current.privateWindow?.partition).toBe(privatePartition)
+  act(() => result.current.setTabs(tabs => tabs.map(tab => ({ ...tab, url: 'https://navigated.test/' }))))
+  expect(localStorage.getItem(BROWSER_TABS_KEY)).toBe(saved)
+  expect(localStorage.getItem(BROWSER_ACTIVE_TAB_KEY)).toBe(user.id)
+  expect(localState.set).not.toHaveBeenCalled()
+})
 it.each([true, false])('retains the console open state (%s) through private-window switches', async (open) => {
   const { result } = renderHook(() => useBrowserState(false))
   act(() => result.current.setDevtoolsOpen(open))

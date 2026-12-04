@@ -28,6 +28,7 @@ export type ProjectLanguageOperation =
   | { kind: "references"; offset: number; includeDeclaration: boolean }
   | { kind: "rename"; offset: number; name: string }
   | { kind: "fixes"; diagnostics: (CodeTextSpan & { code: number })[]; tabSize: number; insertSpaces: boolean }
+  | { kind: "inlayHints"; start: number; length: number }
 
 export type ProjectLanguageRequest = ProjectDiagnosticsRequest & { path: string } & ProjectLanguageOperation
 
@@ -41,6 +42,7 @@ export interface ProjectFileEdit {
 }
 
 export interface ProjectLanguageResult {
+  inlayHints?: { position: number; text: string; kind: "type" | "parameter"; paddingLeft?: boolean; paddingRight?: boolean }[]
   locations?: CodeDefinition[]
   hover?: { span: CodeTextSpan; text: string; documentation: string }
   signature?: {

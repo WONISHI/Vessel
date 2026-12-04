@@ -14,7 +14,10 @@ export const gitAPI = {
   originalGraphBootstrap: (root: string): Promise<OriginalGraphBootstrap> => ipcRenderer.invoke("git:graph-bootstrap", root),
   originalGraphRequest: (root: string, message: OriginalGraphRequest): Promise<OriginalGraphResult> => ipcRenderer.invoke("git:graph-request", root, message),
   getFileHistory: (root: string, file: string, limit?: number, skip?: number): Promise<import("@vessel/type/git").GitFileHistoryResult> => ipcRenderer.invoke("git:file-history", root, file, limit, skip),
-  getLineBlame: (root: string, file: string, line: number, content: string): Promise<import("@vessel/type/git").GitLineBlame | null> => ipcRenderer.invoke("git:line-blame", root, file, line, content),
+  getLineBlame: (root: string, file: string, line: number, content: string, requestId?: string): Promise<import("@vessel/type/git").GitLineBlame | null> => ipcRenderer.invoke("git:line-blame", root, file, line, content, requestId),
+  getFileBlame: (root: string, file: string, content: string, requestId?: string): Promise<import("@vessel/type/git").GitFileBlame | null> => ipcRenderer.invoke("git:file-blame", root, file, content, requestId),
+  cancelBlame: (requestId: string): Promise<void> => ipcRenderer.invoke("git:cancel-blame", requestId),
+  getFileBaseline: (root: string, file: string): Promise<string | null> => ipcRenderer.invoke("git:file-baseline", root, file),
   lsRemote: (url: string): Promise<{ branches: string[]; head?: string }> => ipcRenderer.invoke("git:ls-remote", url),
   cloneRepository: (url: string, parent: string, branch?: string): Promise<string> => ipcRenderer.invoke("git:clone", url, parent, branch),
   pickCloneDirectory: (): Promise<string | null> => ipcRenderer.invoke("git:pick-directory", "选择克隆项目的存放文件夹"),
@@ -101,7 +104,8 @@ export const gitAPI = {
   fetch: (cwd: string, remote?: string, options?: GitFetchOptions): Promise<void> => ipcRenderer.invoke("git:fetch", cwd, remote, options),
 
   /** Performs the pull operation. */
-  pull: (cwd: string, remote?: string, branch?: string, options?: GitPullOptions): Promise<{ output: string }> => ipcRenderer.invoke("git:pull", cwd, remote, branch, options),
+  pull: (cwd: string, remote?: string, branch?: string, options?: GitPullOptions, operationId?: string): Promise<{ output: string }> => ipcRenderer.invoke("git:pull", cwd, remote, branch, options, operationId),
+  cancelPull: (cwd: string, operationId: string): Promise<boolean> => ipcRenderer.invoke("git:cancel-pull", cwd, operationId),
 
   /** Pushes push. */
   push: (cwd: string, remote?: string, branch?: string, force?: boolean): Promise<{ output: string }> => ipcRenderer.invoke("git:push", cwd, remote, branch, force),

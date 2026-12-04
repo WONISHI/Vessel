@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import GitGraphCanvas from "@/pages/git/components/git-graph-canvas"
 import type { OriginalGraphBootstrap } from "../../src/shared/original-git-graph"
@@ -8,7 +8,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.documentElement.cla
 function bootstrap(root: string): OriginalGraphBootstrap {
   return { initialState: { config: { graph: { colours: ["#0085d9"] } }, repos: { [root]: {} }, lastActiveRepo: root }, globalState: {}, workspaceState: {}, settings: {} } as any
 }
-function token(frame: HTMLIFrameElement) { return frame.srcdoc.match(/const vesselToken=("[^"\n]+")/)![1].slice(1, -1) }
+function token(frame: HTMLIFrameElement) { return JSON.parse(new DOMParser().parseFromString(frame.srcdoc, "text/html").getElementById("vessel-git-graph-bootstrap")!.textContent!).token }
 function send(frame: HTMLIFrameElement, type: string, payload: Record<string, unknown> = {}) {
   act(() => window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow!, data: { type: `vessel-git-graph-${type}`, token: token(frame), ...payload } })))
 }
@@ -60,4 +60,28 @@ it("does not deliver an older project's pending response to a new project", asyn
   const post = vi.spyOn(current.contentWindow!, "postMessage")
   await act(async () => finish({ messages: [{ command: "loadCommits", commits: ["old"] }], actions: [] }))
   expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ messages: [{ command: "loadCommits", commits: ["old"] }] }), "*")
+})
+it("shows a recoverable error when the original frame fails instead of leaving a blank view", async () => {
+  const load = vi.fn(async root => bootstrap(root))
+  vi.stubGlobal("electronAPI", { git: { originalGraphBootstrap: load } })
+  render(<GitGraphCanvas root="/failed-frame" />)
+  const frame = await screen.findByTitle("Git Graph") as HTMLIFrameElement
+  send(frame, "error", { message: "startup failed" })
+  expect(screen.getByRole("alert").textContent).toContain("startup failed")
+  expect(screen.queryByTitle("Git Graph")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "重新加载 Git Graph" }))
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+  expect(await screen.findByTitle("Git Graph")).toBeTruthy()
+})
+it("offers reload when the frame never initializes", async () => {
+  vi.useFakeTimers()
+  try {
+    vi.stubGlobal("electronAPI", { git: { originalGraphBootstrap: vi.fn(async root => bootstrap(root)) } })
+    render(<GitGraphCanvas root="/blocked-frame" />)
+    await act(async () => { await Promise.resolve() })
+    expect(screen.getByTitle("Git Graph")).toBeTruthy()
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
+    expect(screen.getByRole("alert").textContent).toContain("初始化超时")
+    expect(screen.getByRole("button", { name: "重新加载 Git Graph" })).toBeTruthy()
+  } finally { vi.useRealTimers() }
 })

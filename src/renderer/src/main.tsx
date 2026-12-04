@@ -43,7 +43,14 @@ const StandalonePreview = lazy(async () => {
   await initializeLayoutPreferences()
   return import("@/components/transit/standalone-preview")
 })
+const StandaloneBrowser = lazy(async () => {
+  await Promise.all([initializeLayoutPreferences(), prepareDataDomainRenderer()])
+  const [{ setStandaloneBrowserState }, state] = await Promise.all([import("@/pages/browser/standalone-state"), window.electronAPI.getStandaloneBrowserState()])
+  setStandaloneBrowserState(state)
+  return import("@/pages/browser/standalone-browser")
+})
 const standalonePreview = new URLSearchParams(window.location.search).has("standalonePreview")
+const standaloneBrowser = new URLSearchParams(window.location.search).has("standaloneBrowser")
 if (!standalonePreview) document.documentElement.dataset.mainTitlebar = "true"
 
 /** Mirrors the static splash in index.html (styles live there) so the boot → lazy-load handoff doesn't flash. */
@@ -61,7 +68,7 @@ function BootSplash() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <GlobalErrorBoundary>
-      <Suspense fallback={<BootSplash />}>{standalonePreview ? <StandalonePreview /> : <MainApplication />}</Suspense>
+      <Suspense fallback={<BootSplash />}>{standalonePreview ? <StandalonePreview /> : standaloneBrowser ? <StandaloneBrowser /> : <MainApplication />}</Suspense>
     </GlobalErrorBoundary>
   </StrictMode>
 )

@@ -39,7 +39,7 @@ export function HistoryInput({ onNavigate, suppressSuggestions, ...props }: Comp
 
   /** Performs the choose operation. */
   const choose = (index: number, newTab = false) => {
-    onNavigate(matches[index]?.url ?? query, newTab)
+    onNavigate(index === 0 ? query : matches[index - 1]?.url ?? query, newTab)
     setOpen(false)
   }
   return (
@@ -100,22 +100,40 @@ export function HistoryInput({ onNavigate, suppressSuggestions, ...props }: Comp
             onMouseDown={(event) => event.preventDefault()}
           >
             <div className="history-completion-heading">
-              历史记录<span>{matches.length} 条</span>
+              搜索建议<span>{engineName}</span>
             </div>
             <ScrollArea className="[&_[data-radix-scroll-area-viewport]>div]:!block max-h-[min(340px,45vh)] [&_[data-radix-scroll-area-viewport]]:max-h-[min(340px,45vh)]">
               <div
                 role="listbox"
                 id={id}
               >
+                <div
+                  role="option"
+                  aria-selected={active === 0}
+                  id={`${id}-0`}
+                  className="history-completion-item"
+                  onMouseEnter={() => setActive(0)}
+                  onClick={(event) => choose(0, event.metaKey || event.ctrlKey)}
+                >
+                  <Search size={18} />
+                  <span className="history-completion-copy">
+                    <Highlight text={query} query={query} />
+                  </span>
+                  <span className="history-search-label">{engineName} 搜索</span>
+                  {active === 0 && <CornerDownLeft size={12} />}
+                </div>
+                <div className="history-completion-heading">
+                  历史记录<span>{matches.length} 条</span>
+                </div>
                 {matches.map((entry, index) => (
                   <div
                     role="option"
-                    aria-selected={index === active}
-                    id={`${id}-${index}`}
+                    aria-selected={index + 1 === active}
+                    id={`${id}-${index + 1}`}
                     key={entry.url}
                     className="history-completion-item"
-                    onMouseEnter={() => setActive(index)}
-                    onClick={(event) => choose(index, event.metaKey || event.ctrlKey)}
+                    onMouseEnter={() => setActive(index + 1)}
+                    onClick={(event) => choose(index + 1, event.metaKey || event.ctrlKey)}
                   >
                     <span className="history-site-icon">
                       <Globe size={17} />
@@ -135,29 +153,9 @@ export function HistoryInput({ onNavigate, suppressSuggestions, ...props }: Comp
                       </small>
                     </span>
                     <span className={entry.bookmarked ? "history-badge bookmark" : "history-badge"}>{entry.bookmarked ? "书签" : "历史"}</span>
-                    {index === active && <CornerDownLeft size={12} />}
+                    {index + 1 === active && <CornerDownLeft size={12} />}
                   </div>
                 ))}
-                <div className="history-completion-heading">
-                  搜索建议<span>{engineName}</span>
-                </div>
-                <div
-                  role="option"
-                  aria-selected={active === matches.length}
-                  id={`${id}-${matches.length}`}
-                  className="history-completion-item"
-                  onMouseEnter={() => setActive(matches.length)}
-                  onClick={() => choose(matches.length)}
-                >
-                  <Search size={18} />
-                  <span className="history-completion-copy">
-                    <Highlight
-                      text={query}
-                      query={query}
-                    />
-                  </span>
-                  <span className="history-search-label">{engineName} 搜索</span>
-                </div>
               </div>
             </ScrollArea>
             <footer>

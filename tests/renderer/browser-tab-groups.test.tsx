@@ -11,6 +11,29 @@ const tabs = [
   { id: "local", title: "本地", url: "file:///tmp/a.html" }
 ] as Tab[]
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+it.each([
+  { target: "one", inactiveColor: undefined },
+  { target: "other", inactiveColor: undefined },
+  { target: "other", inactiveColor: "#ef4444" }
+])("uses the active page accent for the $target tab menu while keeping actions on that tab (inactiveColor=$inactiveColor)", async ({ target, inactiveColor }) => {
+  vi.stubGlobal("electronAPI", { getSettings: vi.fn(async () => ({ browserGroupSameDomain: false })) })
+  vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
+  const items = [{ ...tabs[0], faviconColor: "#4792f1" }, { ...tabs[1], faviconColor: inactiveColor }]
+  const setActive = vi.fn(), freezeTab = vi.fn()
+  const b = { tabs: items, tab: items[0], setActive, freezeTab, setInput: vi.fn(), close: vi.fn(), add: vi.fn(), setDragTabId: vi.fn() } as unknown as BrowserPageModel
+  const view = render(<BrowserTabs b={b} />)
+  const item = items.find(tab => tab.id === target)!
+  fireEvent.contextMenu(screen.getByText(item.title).closest(".browser-tab")!)
+  const menu = await screen.findByRole("menu")
+  expect(menu.style.getPropertyValue("--browser-site-color")).toBe("#4792f1")
+  expect(setActive).not.toHaveBeenCalled()
+  view.rerender(<BrowserTabs b={{ ...b, tab: { ...items[0], faviconColor: "#8b5cf6" } }} />)
+  expect(menu.style.getPropertyValue("--browser-site-color")).toBe("#8b5cf6")
+  fireEvent.click(screen.getByRole("menuitem", { name: "冻结标签页" }))
+  expect(freezeTab).toHaveBeenCalledExactlyOnceWith(target)
+  expect(setActive).not.toHaveBeenCalled()
+})
+
 it("groups by exact hostname while retaining active tabs, order, local files and pin boundaries", () => {
   expect(groupBrowserTabs(tabs, "two", false).map(group => group.tab.id)).toEqual(tabs.map(tab => tab.id))
   const groups = groupBrowserTabs([...tabs, { id: "pinned", url: "https://docs.test/c", pinned: true }, { id: "blank", url: "" }, { id: "sub", url: "https://sub.docs.test" }] as Tab[], "two", true)

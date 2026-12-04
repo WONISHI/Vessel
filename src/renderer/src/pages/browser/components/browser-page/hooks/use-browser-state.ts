@@ -10,6 +10,7 @@ import { useRouter } from "@vessel/react-router"
 import type { WebviewTag } from "electron"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useDevtoolsDock } from "./use-devtools-dock"
+import { getStandaloneBrowserState } from "@/pages/browser/standalone-state"
 
 /** 浏览器页的标签、查找、控制台与书签状态及持久化 */
 export function useBrowserState(visible: boolean) {
@@ -20,7 +21,8 @@ export function useBrowserState(visible: boolean) {
   const [bookmarksVisible, setBookmarksVisible] = useState(() => localStorage.getItem("browser-bookmarks-visible") !== "false")
   useEffect(() => { localStorage.setItem("browser-bookmarks-visible", String(bookmarksVisible)) }, [bookmarksVisible])
   const [deviceMode, setDeviceMode] = useState(false)
-  const [initialTabsState] = useState(loadSavedBrowserTabs)
+  const standalone = getStandaloneBrowserState()
+  const [initialTabsState] = useState(() => standalone ? { tabs: [{ ...newTab(), ...standalone.tab, loading: !!standalone.tab.url }], activeId: standalone.tab.id } : loadSavedBrowserTabs())
   const browserWindows = useBrowserWindows(initialTabsState)
   const { tabs, allTabs, setTabs, setAllTabs, active, setActiveId, userWindow } = browserWindows
   const [findOpen, setFindOpen] = useState(false)
@@ -168,6 +170,7 @@ export function useBrowserState(visible: boolean) {
   }, [tabs, tab.id, browserWindows.incognito])
   const lastSavedTabs = useRef("")
   useEffect(() => {
+    if (standalone) return // A detached window must never overwrite the main window's saved tab collection.
     try {
       const savedTabs: SavedBrowserTab[] = userWindow.tabs.filter((t) => !t.picker).map((t) => ({
         id: t.id,
@@ -187,7 +190,7 @@ export function useBrowserState(visible: boolean) {
     } catch (error) {
       console.error("Failed to save browser tabs:", error)
     }
-  }, [userWindow])
+  }, [userWindow, standalone])
   useEffect(() => {
     /** Selects select. */
     const select = (event: Event) => {

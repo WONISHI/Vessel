@@ -3,9 +3,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GitStatusResult } from '@vessel/type'
 import { useGitRepository } from '@/pages/git/hooks/use-git-repository'
 import { useGitSelectionState } from '@/pages/git/hooks/use-git-selection-state'
-import { getGitFileSelection, reconcileGitFileSelection } from '@/pages/git/file-selection-state'
+import { captureGitFileOrder, getGitFileSelection, reconcileGitFileSelection, registerGitFileOrder } from '@/pages/git/file-selection-state'
 import { useGitFileSelection } from '@/pages/git/hooks/use-git-file-selection'
 import { GitUnstagedFiles } from '@/pages/git/components/git-unstaged-files'
+import { GitStagedFiles } from '@/pages/git/components/git-staged-files'
 import type { GitPageModel } from '@/pages/git/hooks/use-git-page'
 import { GIT_CURRENT_REPO_KEY, GIT_REPOSITORIES_KEY } from '@/pages/git/utils'
 const status: GitStatusResult = { isRepo: true, branch: 'main', upstream: '', ahead: 0, behind: 0, staged: [], unstaged: [{ path: 'first.md', status: 'M' }, { path: 'chosen.md', status: 'M' }], untracked: [], conflicts: [] }
@@ -27,11 +28,105 @@ beforeEach(() => {
   }
  } as any
 })
-afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals() })
-function Fixture() {
- const repo = useGitRepository(), selection = useGitFileSelection(repo)
- return <GitUnstagedFiles g={{ ...repo, ...selection } as GitPageModel} />
+afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals() })
+function Fixture({ section = 'unstaged', controls = false, query = '' }: { section?: 'staged' | 'unstaged'; controls?: boolean; query?: string }) {
+ const repo = useGitRepository(), selection = useGitFileSelection(repo, query)
+ const g = { ...repo, ...selection, stagedFileQuery: query, unstagedFileQuery: query } as GitPageModel
+ return <>{controls && <button onClick={() => void repo.refresh()}>测试刷新</button>}{section === 'staged' ? <GitStagedFiles g={g} /> : <GitUnstagedFiles g={g} />}</>
 }
+
+it.each(['staged', 'unstaged'] as const)('selects the next %s file before following the processed file to another section, and falls back to a predecessor', async section => {
+ const files = ['a.md','b.md','c.md','d.md'].map(path => ({ path, status: 'M' }))
+ const opposite = section === 'staged' ? 'unstaged' : 'staged'
+ vi.mocked(window.electronAPI.git.getStatus).mockResolvedValue({ ...status, staged: [], unstaged: [], [section]: files })
+ const page = renderHook(() => useGitRepository())
+ await waitFor(() => expect(page.result.current.status?.[section]).toHaveLength(4))
+ act(() => {
+  page.result.current.setActiveFileSection(section)
+  page.result.current.setSelectedFile(files[1])
+  if (section === 'staged') page.result.current.setSelectedStagedPaths(['b.md'])
+  else page.result.current.setSelectedUnstagedPaths(['b.md'])
+ })
+ vi.mocked(window.electronAPI.git.getStatus).mockResolvedValue({ ...status, staged: [], unstaged: [], [section]: [files[0],files[2],files[3]], [opposite]: [files[1]] })
+ await act(async () => { await page.result.current.refresh() })
+ expect(page.result.current.selectedFile?.path).toBe('c.md')
+ expect(page.result.current.activeFileSection).toBe(section)
+ const focus = page.result.current.selectionFocus
+ expect(focus).toMatchObject({ path: 'c.md', section })
+ await waitFor(() => expect(window.electronAPI.git.getDiff).toHaveBeenLastCalledWith(root, 'c.md', section === 'staged'))
+ await act(async () => { await page.result.current.refresh() })
+ expect(page.result.current.selectionFocus).toBe(focus)
+ vi.mocked(window.electronAPI.git.getStatus).mockResolvedValue({ ...status, staged: [], unstaged: [], [section]: [files[0]], [opposite]: [files[1],files[2],files[3]] })
+ await act(async () => { await page.result.current.refresh() })
+ expect(page.result.current.selectedFile?.path).toBe('a.md')
+ expect(page.result.current.activeFileSection).toBe(section)
+})
+
+it.each(['staged', 'unstaged'] as const)('shows a two-second green focus indicator on the next %s row without restarting it on refresh', async section => {
+ const files = ['a.md','b.md','c.md'].map(path => ({ path, status: 'M' }))
+ vi.mocked(window.electronAPI.git.getStatus).mockResolvedValue({ ...status, staged: [], unstaged: [], [section]: files })
+ render(<Fixture section={section} controls />)
+ fireEvent.click(await screen.findByText('b.md'))
+ expect(document.querySelector('[data-git-auto-focus]')).toBeNull()
+ vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+ vi.mocked(window.electronAPI.git.getStatus).mockResolvedValue({ ...status, staged: [], unstaged: [], [section]: [files[0],files[2]] })
+ await act(async () => { fireEvent.click(screen.getByRole('button', { name: '测试刷新' })); await Promise.resolve() })
+ const next = screen.getByText('c.md').closest<HTMLElement>('[data-git-change-path]')!
+ expect(next.hasAttribute('data-git-auto-focus')).toBe(true)
+ expect(next.getAttribute('data-git-file-selected')).toBe('true')
+ expect(document.activeElement).toBe(next)
+ await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+ await act(async () => { fireEvent.click(screen.getByRole('button', { name: '测试刷新' })); await Promise.resolve() })
+ await act(async () => { await vi.advanceTimersByTimeAsync(999) })
+ expect(next.hasAttribute('data-git-auto-focus')).toBe(true)
+ await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+ expect(next.hasAttribute('data-git-auto-focus')).toBe(false)
+ expect(next.getAttribute('data-git-file-selected')).toBe('true')
+})
+
+it('chooses a surviving successor after multiple removals instead of using the shifted row index', () => {
+ const files = ['a','b','c','d','e'].map(path => ({ path, status: 'M' }))
+ const page = renderHook(() => useGitSelectionState(root))
+ act(() => {
+  reconcileGitFileSelection(root, { ...status, unstaged: files })
+  page.result.current.setSelectedFile(files[2]); page.result.current.setSelectedUnstagedPaths(['c'])
+  reconcileGitFileSelection(root, { ...status, unstaged: [files[1],files[4]] })
+ })
+ expect(page.result.current.selectedFile?.path).toBe('e')
+ act(() => page.result.current.setSelectedFile(files[1]))
+ expect(page.result.current.selectionFocus).toBeNull()
+})
+
+it.each([false, true])('uses the outgoing filtered/tree display order when choosing the next file (tree=%s)', async tree => {
+ localStorage.setItem('git-unstaged-tree-view', String(tree))
+ const files = (tree ? ['a/z.ts','b/c.ts','a/a.ts'] : ['hidden-first.ts','selected-match.ts','hidden-middle.ts','next-match.ts']).map(path => ({ path, status: 'M' }))
+ const removed = tree ? files[2] : files[1]
+ const successor = tree ? files[0] : files[3]
+ vi.mocked(window.electronAPI.git.getStatus).mockResolvedValue({ ...status, unstaged: files })
+ render(<Fixture controls query={tree ? '' : 'match'} />)
+ fireEvent.click(await screen.findByText(tree ? 'a.ts' : removed.path))
+ vi.mocked(window.electronAPI.git.getStatus).mockResolvedValue({ ...status, unstaged: files.filter(file => file !== removed) })
+ fireEvent.click(screen.getByRole('button', { name: '测试刷新' }))
+ await waitFor(() => expect(getGitFileSelection(root).selectedFile?.path).toBe(successor.path))
+ expect(document.querySelector('[data-git-auto-focus]')?.getAttribute('data-git-change-path')).toBe(successor.path)
+})
+
+it('retains the outgoing visual order even if the DOM updates before selection reconciliation', () => {
+ const files = ['z.ts','c.ts','a.ts'].map(path => ({ path, status: 'M' }))
+ const page = renderHook(() => useGitSelectionState(root))
+ act(() => {
+  reconcileGitFileSelection(root, { ...status, unstaged: files })
+  page.result.current.setSelectedFile(files[2]); page.result.current.setSelectedUnstagedPaths(['a.ts'])
+ })
+ let displayed = ['a.ts','z.ts','c.ts']
+ const stop = registerGitFileOrder(root, 'unstaged', () => displayed)
+ try {
+  const outgoing = captureGitFileOrder(root)
+  displayed = ['c.ts','z.ts']
+  act(() => reconcileGitFileSelection(root, { ...status, unstaged: [files[1],files[0]] }, outgoing))
+  expect(page.result.current.selectedFile?.path).toBe('z.ts')
+ } finally { stop() }
+})
 it.each(['history', 'search', 'stash'] as const)('restores the %s view after the Git route remounts', async (tab) => {
  const page = renderHook(() => useGitRepository())
  await waitFor(() => expect(page.result.current.status).toBe(status))

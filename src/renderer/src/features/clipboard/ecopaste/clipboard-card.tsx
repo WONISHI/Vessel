@@ -16,7 +16,10 @@ export function ClipboardCard({ entry, active, index, keyword, group, select, pa
   useEffect(() => { if (active) ref.current?.scrollIntoView({ block: 'nearest' }) }, [active])
   const Icon = icons[entry.kind]
   const date = new Date(entry.createdAt)
-  return <article ref={ref} role="option" aria-selected={active} className={`eco-card${active ? ' is-selected' : ''}`}>
+  return <article ref={ref} role="option" aria-selected={active} className={`eco-card${active ? ' is-selected' : ''}`} onClick={event => {
+    if ((event.target as Element).closest('button')) return
+    select(); paste()
+  }}>
     <header className="eco-card-meta">
       <span><Icon size={14} />{kindLabels[entry.kind]}{group && <b className="eco-group-label">{group}</b>}{entry.pinned && <Pin size={12} />}{entry.favorite && <Star size={12} className="eco-star" fill="currentColor" />}</span>
       <time dateTime={date.toISOString()}>{date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })} {date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</time>

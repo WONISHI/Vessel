@@ -50,6 +50,8 @@ it("uses resource-library tree rows and displays a file's commit table with meta
   expect(screen.getByRole("tree", { name: "工作区文件树" })).toBeTruthy()
   expect(screen.getByText("index.vue").closest("button")?.hasAttribute("data-workspace-tree-row")).toBe(true)
   expect(window.electronAPI.git.getFileHistory).toHaveBeenLastCalledWith(root, root + "/src/index.vue", 100, 0)
+  expect(window.electronAPI.readWorkspaceDirectory).toHaveBeenCalledWith(root, root, expect.objectContaining({ respectGitIgnore: true }))
+  expect(window.electronAPI.readWorkspaceDirectory).toHaveBeenCalledWith(root, root + "/src", expect.objectContaining({ respectGitIgnore: true }))
   expect(within(table).getAllByRole("columnheader").map(node => node.textContent)).toEqual(["提交时间", "Hash", "提交人", "提交信息", "增删行数"])
   const rows = within(table).getAllByRole("row").slice(1)
   expect(rows.map(row => within(row).getAllByRole("cell")[3].textContent)).toEqual(["Commit 1", "Commit 2"])
@@ -62,6 +64,17 @@ it("uses resource-library tree rows and displays a file's commit table with meta
   fireEvent.click(screen.getByRole("button", { name: "查看差异" }))
   expect(await screen.findByLabelText("提交差异")).toHaveProperty("textContent", "+chosen change")
   expect(window.electronAPI.git.getDiff).toHaveBeenLastCalledWith(root, "src/index.vue", false, "hash-2")
+})
+
+it("refreshes visible file-tree folders when .gitignore is edited", async () => {
+  render(<Fixture />)
+  await openFileHistory()
+  await screen.findByText("Commit 1")
+  const notify = vi.mocked(window.electronAPI.onFilesChanged).mock.calls.at(-1)![0]
+  vi.mocked(window.electronAPI.readWorkspaceDirectory).mockClear()
+  act(() => notify(root, [{ type: "update", path: root + "/src/.gitignore" }]))
+  await waitFor(() => expect(window.electronAPI.readWorkspaceDirectory).toHaveBeenCalledWith(root, root, expect.objectContaining({ respectGitIgnore: true })))
+  expect(window.electronAPI.readWorkspaceDirectory).toHaveBeenCalledWith(root, root + "/src", expect.objectContaining({ respectGitIgnore: true }))
 })
 
 it("preserves the file-history view, expanded folders and selected commit after returning to Git", async () => {

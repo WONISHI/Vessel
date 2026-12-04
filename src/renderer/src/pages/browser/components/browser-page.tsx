@@ -26,7 +26,7 @@ import { BrowserStatusLeft } from "@/pages/browser/components/browser-page/brows
 import { BrowserQuickControls } from "@/pages/browser/components/browser-page/browser-quick-controls"
 
 /** Renders the browser page component. */
-export function BrowserPage({ visible = true }: { visible?: boolean }) {
+export function BrowserPage({ visible = true, standalone = false }: { visible?: boolean; standalone?: boolean }) {
   const b = useBrowserPage(visible)
   const { router, deviceViewport, setDeviceViewport, toolbarCollapsed, deviceMode, setDeviceMode, findOpen, consoleWidth, setConsoleWidth, consoleHeight, setConsoleHeight, devtoolsOpen, dock, bookmarks, removeBookmark, resetBookmarks, importBookmarks, bookmarkLayout, editBookmarkLayout, views, tab, navigate, zoom, split, allTabs, tabs, splitPair, pickSplitTab, closeSplit } = b
   const activeSide = split ? (tab.id === split.left ? 0 : 1) : -1
@@ -41,7 +41,7 @@ export function BrowserPage({ visible = true }: { visible?: boolean }) {
   return (
     <Layout
       aside={
-        <ActivityBar
+        !standalone && <ActivityBar
           activity="browser"
           onActivityChange={(item) => {
             if (item !== "browser") void router.push(item === "tools" ? "/devtools" : item === "files" ? "/editor" : `/${item}`)

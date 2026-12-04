@@ -25,6 +25,23 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.unstubAllGlobals() })
 const openMenu = () => fireEvent.keyDown(screen.getByRole("button", { name: "页面工具" }), { key: "Enter" })
+it('requests detaching the current browser tab from page tools', () => {
+  const detach = vi.fn()
+  window.addEventListener('vessel-browser-detach-tab', detach)
+  try {
+    mount('/browser')
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '在独立窗口中打开' }))
+    expect(detach).toHaveBeenCalledOnce()
+  } finally { window.removeEventListener('vessel-browser-detach-tab', detach) }
+})
+it('retains browser page tools in the standalone window without offering another detach', () => {
+  render(<MemoryRouter initialEntries={['/browser']}><PageToolsMenu browser standaloneBrowser /></MemoryRouter>)
+  openMenu()
+  expect(screen.getByRole('menuitem', { name: '搜索', exact: true })).toBeTruthy()
+  expect(screen.getByRole('menuitem', { name: '全屏', exact: true })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: '在独立窗口中打开' })).toBeNull()
+})
 it.each([["/resources/file", "resources"], ["/editor/file", "workspace"]])("opens the current project's Git Graph tab from %s", async (path, scope) => {
   const openFile = vi.fn()
   const listener = (event: Event) => {

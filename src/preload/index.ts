@@ -17,6 +17,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron"
 import { apiClientAPI } from "@preload/apis/api-client.api"
 import { connectionsAPI } from "@preload/apis/connections.api"
 import { filesAPI } from "@preload/apis/files.api"
+import { browserWindowAPI } from "@preload/apis/browser-window.api"
 import { gitAPI } from "@preload/apis/git.api"
 
 const api = {}
@@ -320,6 +321,7 @@ const vesselAPI = {
   ...welcomeAPI,
   ...networkTestAPI,
   ...filesAPI,
+  ...browserWindowAPI,
   ...developerAPI,
   ...nativeMenuAPI,
   git: gitAPI,

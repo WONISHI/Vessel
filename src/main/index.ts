@@ -15,6 +15,7 @@ import { electronApp, is } from "@electron-toolkit/utils"
 import { mainApps } from "@main/app/index"
 import { registerQuitLifecycle } from "@main/app/quit-lifecycle"
 import { secureBrowserGuests } from "@main/browser/browser-security"
+import { registerBrowserStandalone } from "@main/browser/browser-standalone"
 import { registerContentSearch } from "@main/files/content-search"
 import { registerFileWatch } from "@main/files/file-watch"
 import { registerMarkdownOpening } from "@main/files/open-markdown"
@@ -250,6 +251,7 @@ function createWindow(): void {
   }
   registerVault(mainWindow.webContents)
   secureBrowserGuests(mainWindow.webContents)
+  registerBrowserStandalone(mainWindow.webContents)
   mainWindow.webContents.ipc.handle("tools:translate", async (_event, text, from, to) => {
     const { translateText } = await import("@main/translate")
     return translateText(text, from, to)

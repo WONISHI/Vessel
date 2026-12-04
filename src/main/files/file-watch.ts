@@ -4,6 +4,7 @@ import type { WebContents } from "electron"
 import { randomUUID } from "node:crypto"
 import { realpath, stat } from "node:fs/promises"
 import { isAbsolute } from "node:path"
+import { invalidateCodeDiagnosticConfigurations } from "@main/diagnostics/code-diagnostics"
 
 /** Registers file watch. */
 export function registerFileWatch(host: WebContents) {
@@ -32,6 +33,9 @@ export function registerFileWatch(host: WebContents) {
     const pending = subscribe(
       directory,
       (error, events) => {
+        // 新增/删除会改变项目根文件集合；配置/package 改动会改变解析与编译选项。
+        // 普通源码 update 不清配置缓存，内容新旧由语言服务版本控制，避免每次保存重新扫描项目。
+        if (error || events.some(event => event.type !== "update" || /(?:^|[\\/])(?:tsconfig(?:\.[^/]+)?|jsconfig|package)\.json$/.test(event.path))) invalidateCodeDiagnosticConfigurations()
         if (error) invalidateObsidianImageIndex(directory)
         else applyObsidianImageIndexEvents(directory, events)
         if (!host.isDestroyed() && generation === currentGeneration)

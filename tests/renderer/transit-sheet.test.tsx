@@ -7,6 +7,9 @@ import { mockCalendarBrowser } from "./calendar-browser-mocks"
 beforeEach(mockCalendarBrowser)
 import { TransitStatus } from "@/components/transit/panel/components/transit-status"
 import { TransitPanel } from "@/components/transit/panel/components/transit-panel"
+import { readFileSync } from "node:fs"
+const transitCss = readFileSync("src/renderer/src/components/transit/panel/components/transit.css", "utf8")
+const separatorCss = readFileSync("src/renderer/src/components/ui/resize-handle.css", "utf8")
 const state = vi.hoisted(() => ({ push: vi.fn(), select: vi.fn(), selected: "one", items: [{ id: "one", kind: "text", title: "片段一", content: "示例文本" }, { id: "two", kind: "text", title: "片段二", content: "第二段" }] }))
 vi.mock("@vessel/react-router", () => ({ useRouter: () => ({ push: state.push }) }))
 vi.mock("@/components/transit/state", () => ({ useTransit: () => ({ items: state.items, selected: state.selected }), selectTransit: state.select }))
@@ -205,4 +208,63 @@ it("preserves the same editor iframe across docking, floating, fullscreen and re
     }
     observer.disconnect()
   } finally { state.items = original }
+})
+
+it("resizes from every opposite edge with pointer capture and restores embedded views after cancel or blur", async () => {
+  vi.stubGlobal("PointerEvent", MouseEvent)
+  const original = state.items
+  state.items = [{ id: "one", kind: "file", title: "sheet.xlsx", content: "/sheet.xlsx", root: "/vault" }] as unknown as typeof state.items
+  try {
+    const view = render(<TransitPanel />)
+    const editor = await screen.findByTitle("文件编辑器")
+    for (const [label, side, dx, dy] of [["右侧", "right", -60, 0], ["左侧", "left", 60, 0], ["顶部", "top", 0, 60], ["底部", "bottom", 0, -60], ["悬浮", "floating", 60, 0]] as const) {
+      fireEvent.click(screen.getByRole("button", { name: "中转站停靠方式" }))
+      fireEvent.click(await screen.findByRole("button", { name: label }))
+      const handle = screen.getByRole("separator")
+      expect(handle.getAttribute("data-side")).toBe(side)
+      expect(handle.classList.contains("vessel-panel-separator")).toBe(false)
+      expect(handle.classList.contains("vessel-resize-handle")).toBe(true)
+      let captured = false
+      handle.setPointerCapture = vi.fn(() => { captured = true })
+      handle.hasPointerCapture = vi.fn(() => captured)
+      handle.releasePointerCapture = vi.fn(() => { captured = false })
+      const before = Number(handle.getAttribute("aria-valuenow"))
+      fireEvent.pointerDown(handle, { button: 0, clientX: 500, clientY: 300 })
+      expect(handle.setPointerCapture).toHaveBeenCalledOnce()
+      expect(document.querySelector("[data-transit-resize-cover]")).toBeTruthy()
+      expect(document.head.textContent).toContain("webview, iframe { pointer-events: none !important; }")
+      fireEvent.pointerMove(handle, { clientX: 500 + dx, clientY: 300 + dy })
+      expect(Number(handle.getAttribute("aria-valuenow"))).toBeGreaterThan(before)
+      expect(screen.getByTitle("文件编辑器")).toBe(editor)
+      if (side === "top") fireEvent(window, new Event("blur"))
+      else if (side === "bottom") fireEvent.pointerCancel(window)
+      else fireEvent.pointerUp(window)
+      expect(document.querySelector("[data-transit-resize-cover]")).toBeNull()
+      expect(document.head.textContent).not.toContain("webview, iframe { pointer-events: none !important; }")
+      expect(handle.releasePointerCapture).toHaveBeenCalledOnce()
+    }
+    const handle = screen.getByRole("separator")
+    fireEvent.pointerDown(handle, { button: 0, clientX: 500, clientY: 300 })
+    view.unmount()
+    expect(document.querySelector("[data-transit-resize-cover]")).toBeNull()
+    expect(document.head.textContent).not.toContain("webview, iframe { pointer-events: none !important; }")
+  } finally { state.items = original }
+})
+
+it.each([false, true])("keeps the edge handle absolutely positioned regardless of separator CSS order (reversed=%s)", reversed => {
+  const style = document.createElement("style")
+  style.textContent = reversed ? transitCss + separatorCss : separatorCss + transitCss
+  document.head.append(style)
+  try {
+    render(<TransitPanel />)
+    const handle = screen.getByRole("separator")
+    expect(getComputedStyle(handle).position).toBe("absolute")
+    expect(getComputedStyle(handle).width).toBe("10px")
+    expect(getComputedStyle(handle).left).toBe("-5px")
+    const surface = document.querySelector<HTMLElement>("[data-transit-surface]")!
+    expect(Number.parseFloat(getComputedStyle(surface).paddingLeft || "0")).toBe(0)
+    expect(Number.parseFloat(getComputedStyle(surface).paddingRight || "0")).toBe(0)
+    fireEvent.click(screen.getByRole("button", { name: "展开" }))
+    expect(getComputedStyle(handle).display).toBe("none")
+  } finally { style.remove() }
 })

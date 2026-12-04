@@ -158,3 +158,8 @@ export interface GitLineBlame {
   uncommitted: boolean
 }
 
+export interface GitFileBlame {
+  commits: GitLineBlame[]
+  ranges: { start: number; count: number; commit: number }[]
+}
+

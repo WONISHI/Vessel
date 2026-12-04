@@ -2,9 +2,11 @@
 const fs = require("node:fs/promises")
 const path = require("node:path")
 const { createHash } = require("node:crypto")
+const { verifyOfflineResources } = require("./pack-offline-resources.cjs")
 const required = ["v9.3.0.24-1/web-apps/apps/api/documents/api.js", "v9.3.0.24-1/web-apps/apps/api/documents/preload.html", "v9.3.0.24-1/web-apps/apps/documenteditor/main/index.html", "v9.3.0.24-1/sdkjs/word/sdk-all.js", "x2t/x2t.js", "x2t/x2t.wasm"]
 module.exports = async (context) => {
   const root = context.electronPlatformName === "darwin" ? path.join(context.appOutDir, context.packager.appInfo.productFilename + ".app", "Contents/Resources") : path.join(context.appOutDir, "resources")
+  if (await fs.stat(path.join(root, "markitdown")).then(() => true, () => false)) throw new Error("Removed MarkItDown runtime must not be packaged")
   require("./verify-app-file-scope.cjs").verifyAppFileScope(path.join(root, "app.asar"))
   if (context.electronPlatformName === "darwin") {
     for (const name of ["vessel-auth", "vessel-clipboard"]) {
@@ -43,13 +45,14 @@ module.exports = async (context) => {
     await verifyPE(path.join(nativeRoot, "better-sqlite3/build/Release/better_sqlite3.node"), arch)
     await verifyPE(path.join(nativeRoot, "node-pty/prebuilds", `win32-${arch}`, "conpty.node"), arch)
   }
+  const officeManifest = await verifyOfflineResources(path.join(root, "office"))
+  console.log(`Packaged Office lossless resources OK: ${Object.keys(officeManifest.files).length} files`)
   for (const entry of required) {
     const original = await fs.readFile(path.resolve(__dirname, "../resources/office", entry))
-    const packed = await fs.readFile(path.join(root, "office", entry))
 
     /** Hashes hash. */
     const hash = (bytes) => createHash("sha256").update(bytes).digest("hex")
-    if (hash(original) !== hash(packed)) throw new Error(`ONLYOFFICE resource corrupted: ${entry}`)
+    if (hash(original) !== officeManifest.files[entry]?.sha256) throw new Error(`ONLYOFFICE resource corrupted: ${entry}`)
   }
   const office = path.join(root, "office/v9.3.0.24-1/web-apps/apps")
   async function verifyLanguages(directory) {
@@ -57,12 +60,14 @@ module.exports = async (context) => {
       const target = path.join(directory, entry.name)
       if (!entry.isDirectory()) continue
       if (entry.name === "locale" || entry.name === "formula-lang") {
-        const names = await fs.readdir(target)
+        const names = (await fs.readdir(target)).map(name => name.replace(/\.br$/, ""))
         const allowed = entry.name === "locale" ? /^(en|zh|zh-tw)\.json$/ : /^(en|zh|zh-tw)(_desc)?\.json$/
         for (const name of names.filter(name => name.endsWith(".json"))) {
           if (!allowed.test(name)) throw new Error(`Unsupported Office language packaged: ${target}/${name}`)
         }
-        for (const language of ["en", "zh", "zh-tw"]) await fs.access(path.join(target, `${language}.json`))
+        for (const language of ["en", "zh", "zh-tw"]) {
+          if (!names.includes(`${language}.json`)) throw new Error(`Missing Office language: ${target}/${language}.json`)
+        }
       } else await verifyLanguages(target)
     }
   }

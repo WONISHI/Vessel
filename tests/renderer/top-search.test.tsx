@@ -333,17 +333,44 @@ it('opens and switches full-page utility overlays without navigating or clearing
  expect(input.value).toBe('未保存内容')
 })
 
-it.each([['/editor', true], ['/editor/file', true], ['/resources', true], ['/browser', true], ['/api-client', true], ['/todos', false], ['/devtools/json', false], ['/git', false], ['/settings', false], ['/editor/graph', false]])('shows status-bar fallback tools only where supported: %s', (path, expected) => {
- setStatusBarVisible(false)
+it.each([['/editor', true], ['/editor/file', true], ['/resources', true], ['/resources/file', true], ['/browser', true], ['/api-client', true], ['/todos', false], ['/devtools/json', false], ['/git', false], ['/settings', false], ['/editor/graph', false]])('keeps page tools independent of status visibility and activity menus controlled by the activity toggle: %s', (path, expected) => {
+ setStatusBarVisible(true)
+ setActivityBarCollapsed(false)
  try {
   render(<MemoryRouter initialEntries={[path]}><TopSearch /></MemoryRouter>)
   expect(Boolean(screen.queryByRole('button', { name: '页面工具' }))).toBe(expected)
   expect(screen.getByRole('button', { name: '开发工具' }).querySelector('.codicon-developer-tools')).toBeTruthy()
   if (expected) {
+   expect(screen.queryByRole('button', { name: '活动栏菜单' })).toBeNull()
+   fireEvent.click(screen.getByLabelText('隐藏活动栏'))
+   expect(screen.getByRole('button', { name: '活动栏菜单' })).toBeTruthy()
+   expect(screen.getByRole('button', { name: '页面工具' })).toBeTruthy()
+   fireEvent.click(screen.getByLabelText('隐藏底部状态栏'))
+   expect(screen.getByRole('button', { name: '页面工具' })).toBeTruthy()
+   expect(screen.getByRole('button', { name: '活动栏菜单' })).toBeTruthy()
+   fireEvent.click(screen.getByLabelText('显示活动栏'))
+   expect(screen.queryByRole('button', { name: '活动栏菜单' })).toBeNull()
+   expect(screen.getByRole('button', { name: '页面工具' })).toBeTruthy()
    fireEvent.click(screen.getByLabelText('显示底部状态栏'))
+   expect(screen.getByRole('button', { name: '页面工具' })).toBeTruthy()
+   expect(screen.queryByRole('button', { name: '活动栏菜单' })).toBeNull()
+  } else {
+   act(() => setStatusBarVisible(false))
    expect(screen.queryByRole('button', { name: '页面工具' })).toBeNull()
   }
- } finally { cleanup(); setStatusBarVisible(true) }
+ } finally { cleanup(); setStatusBarVisible(true); setActivityBarCollapsed(false) }
+})
+
+it.each([true, false])('keeps only page tools in the standalone browser titlebar when statusVisible=%s', (statusVisible) => {
+ setStatusBarVisible(statusVisible)
+ setActivityBarCollapsed(true)
+ try {
+  render(<MemoryRouter initialEntries={['/browser']}><TopSearch standaloneBrowser /></MemoryRouter>)
+  expect(screen.getByRole('button', { name: '页面工具' })).toBeTruthy()
+  for (const name of ['待办', '开发工具', '中转站', '活动栏菜单', '显示活动栏', '隐藏底部状态栏', '显示底部状态栏']) expect(screen.queryByRole('button', { name })).toBeNull()
+  expect(screen.getByLabelText('搜索浏览器标签')).toBeTruthy()
+  expect(document.querySelector('.vessel-titlebar-clock')).toBeNull()
+ } finally { cleanup(); setStatusBarVisible(true); setActivityBarCollapsed(false) }
 })
 
 it.each(['/editor', '/resources'])('toggles the existing console and follows external visibility changes on %s', (path) => {

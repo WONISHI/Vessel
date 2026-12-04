@@ -7,6 +7,9 @@ import { WorkspaceRouteCache } from "@/components/workspace-route-cache"
 import { selectLastPinned } from "@/pages/resources/library-state"
 import { openResourceProject } from "@/pages/resources/open-project"
 
+// This test uses react-router-dom; the production route view uses Vessel's separate router.
+vi.mock("@/features/activity-dock/route-view", () => ({ ActivityRouteView: ({ id }: { id: string }) => id === "resources" ? <ResourceRoute /> : <div>其他功能页面</div> }))
+
 vi.mock("@/components/workspace/index", () => ({ default: function CachedProjectPage({ workspace }: { workspace: { name: string } }) {
   const [draft, setDraft] = useState("")
   return <section aria-label={workspace.name}><input aria-label={`${workspace.name} draft`} value={draft} onChange={event => setDraft(event.target.value)} /></section>
@@ -27,22 +30,22 @@ it("keeps Devly and its mounted document state after switching routes and return
     const navigate = useNavigate()
     return <>
       <button onClick={() => { void openResourceProject(devly) }}>切换 Devly</button>
-      <button onClick={() => navigate("/browser")}>浏览器</button>
+      <button onClick={() => navigate("/git")}>其他功能</button>
       <button onClick={() => { selectLastPinned(); navigate("/resources") }}>返回资源库</button>
     </>
   }
   render(<MemoryRouter initialEntries={["/resources"]}><Navigation /><Routes>
     <Route element={<WorkspaceRouteCache />}>
       <Route path="/resources" element={<ResourceRoute />} />
-      <Route path="/browser" element={<div>浏览器页面</div>} />
+      <Route path="/git" element={<div>其他功能页面</div>} />
     </Route>
   </Routes></MemoryRouter>)
   expect(screen.getByRole("region", { name: "Vessel" })).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "切换 Devly" }))
   const draft = await screen.findByRole("textbox", { name: "Devly draft" })
   fireEvent.change(draft, { target: { value: "preserve this draft" } })
-  fireEvent.click(screen.getByRole("button", { name: "浏览器", exact: true }))
-  await screen.findByText("浏览器页面")
+  fireEvent.click(screen.getByRole("button", { name: "其他功能", exact: true }))
+  await screen.findByText("其他功能页面")
   fireEvent.click(screen.getByRole("button", { name: "返回资源库" }))
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Devly draft" })).toBe(draft))
   expect((draft as HTMLInputElement).value).toBe("preserve this draft")

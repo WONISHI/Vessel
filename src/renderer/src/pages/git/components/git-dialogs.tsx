@@ -22,7 +22,7 @@ export function GitDialogs({ g }: { g: GitPageModel }) {
     <>
         {g.cloneParent && <GitCloneDialog parent={g.cloneParent} onClose={g.closeClone} onCloned={(path) => toast.success("克隆完成", { description: `${path}\n是否打开这个仓库？`, duration: 20000, action: { label: "打开仓库", onClick: () => g.setRepoPath(path) }, cancel: { label: "稍后", onClick: () => {} } })} />}
         {g.fetchRequest?.repoPath === repoPath && <FetchDialog key={"fetch:" + repoPath} repoPath={repoPath} initialRemote={g.fetchRequest.remote} onClose={() => g.setFetchRequest(null)} onFetch={g.submitFetch} />}
-        {g.pullRequest?.repoPath === repoPath && <PullDialog key={"pull:" + repoPath} repoPath={repoPath} initialRemote={g.pullRequest.remote} initialBranch={g.pullRequest.branch} onClose={() => g.setPullRequest(null)} onPull={g.submitPull} />}
+        {g.pullRequest?.repoPath === repoPath && <PullDialog key={"pull:" + repoPath} repoPath={repoPath} initialRemote={g.pullRequest.remote} initialBranch={g.pullRequest.branch} onClose={() => g.setPullRequest(null)} onPull={g.submitPull} onCancel={g.cancelPull} />}
         {g.pushRequest?.repoPath === repoPath && <PushDialog key={repoPath} repoPath={repoPath} initialRemote={g.pushRequest.remote} initialBranch={g.pushRequest.branch} onClose={() => g.setPushRequest(null)} onPush={g.submitPush} onCancel={g.cancelPush} />}
         <ConfirmDialog
           activityBarAccessible

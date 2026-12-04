@@ -20,7 +20,7 @@ export function useWorkspaceController(workspace: WorkspaceData, initialFile?: s
   const initialFileRef = useRef(initialFile)
   const initialFileConsumed = useRef(false)
   const base = scope === "resources" ? "/resources" : "/editor"
-  useDirectoryWatch(workspace.path)
+  useDirectoryWatch(workspace.path, active)
   const navigate = useNavigate()
 
   /** Returns file route. */

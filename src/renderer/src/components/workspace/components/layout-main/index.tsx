@@ -2,6 +2,7 @@ import { gitGraphTabRoot } from "../../../../../../shared/git-graph-tab"
 import "./console-motion.css"
 import { useConsolePresence } from "./use-console-presence"
 import { WorkspaceVisible } from "./document-cache"
+import { WorkspaceFullscreen } from "../../workspace-fullscreen-state"
 import { canOpenInDefaultBrowser } from "../../../../../../shared/browser-preview"
 import { addTransitFile } from "@/components/transit/state"
 import { FileThemeIcon } from "@/features/file-icons"
@@ -50,6 +51,7 @@ function TabFileName({ root, path, name }: { root: string; path: string; name: s
 
 /** 主区只负责标签导航和当前子路由出口。 */
 export default function LayoutMain({ resources = false }: { resources?: boolean }) {
+  const fullscreen = useContext(WorkspaceFullscreen)
   const ownsShortcuts = useActivityShortcutGuard()
   const { workspace, openFiles: files, activeFilePath, openWorkspaceFile, closeWorkspaceFile, closeWorkspaceFiles, navigateToWorkspaceHome } = useWorkspace()
   const [pinned, setPinned] = useState<string[]>(() => {
@@ -210,7 +212,7 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
       observer.disconnect()
       list.removeEventListener("scroll", updateEdges)
     }
-  }, [activeFilePath, activeSplitId, home, displayTabs.length])
+  }, [activeFilePath, activeSplitId, home, displayTabs.length, fullscreen])
   // Panel styles target its inner wrapper; order the actual keyed panels around the separator.
   const documentPanels = [
     <ResizablePanel
@@ -251,7 +253,7 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
   return (
     <StatusTarget.Provider value={statusTarget}>
       <main className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-white">
-        {!graphPage && <nav
+        {!graphPage && !fullscreen && <nav
           aria-label="已打开的标签"
           className="flex h-12 shrink-0 items-center gap-1 border-b border-[#e6e8eb] dark:border-[#444c56] bg-white px-2.5"
         >

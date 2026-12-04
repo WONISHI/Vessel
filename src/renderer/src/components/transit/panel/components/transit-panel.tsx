@@ -2,6 +2,7 @@ import { TransitTextPreview } from "@/components/transit/text-preview"
 import { lazyWithRetry } from "@/lib/lazy-retry"
 import { TransitDock, type TransitDockMode } from "@/components/transit/panel/components/transit-dock"
 import { TransitStatus } from "@/components/transit/panel/components/transit-status"
+import "@/components/ui/resize-handle.css"
 import "@/components/transit/panel/components/transit.css"
 import type { TransitFile } from "@vessel/type"
 import { WebPreview } from "@/components/transit/panel/components/web-preview"
@@ -9,7 +10,8 @@ import { addTransit, addTransitFile, selectTransit, useTransit } from "@/compone
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { ChevronLeft, ChevronRight, Clipboard, ClipboardPaste, Upload, FileText, Globe, PanelTopClose, PanelTopOpen, PanelBottomOpen, PanelBottomClose } from "lucide-react"
 import "@vscode/codicons/dist/codicon.css"
-import { Suspense, useCallback, useRef, useState } from "react"
+import { Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import { useActivityBarCollapsed } from "@/features/activity-bar/collapse"
 
@@ -62,6 +64,16 @@ export function TransitPanel() {
   const [full, setFull] = useState(false)
   const [position, setPosition] = useState({ x: 120, y: 70 })
   const gesture = useRef<{ x: number; y: number; left: number; top: number; width: number; height?: number; resize?: boolean } | null>(null)
+  const [resizing, setResizing] = useState(false)
+  const resizeCleanup = useRef<(() => void) | null>(null)
+  const stop = useCallback(() => {
+    gesture.current = null
+    const cleanup = resizeCleanup.current
+    resizeCleanup.current = null
+    cleanup?.()
+    setResizing(false)
+  }, [setResizing])
+  useEffect(() => stop, [dock, full, open, stop])
 
   /** Saves width. */
   const saveWidth = (value: number) => {
@@ -80,11 +92,6 @@ export function TransitPanel() {
     else setPosition({ x: Math.max(0, Math.min(window.innerWidth - Math.min(width, window.innerWidth), start.left + event.clientX - start.x)), y: Math.max(0, Math.min(window.innerHeight - 60, start.top + event.clientY - start.y)) })
   }
 
-  /** Stops stop. */
-  const stop = () => {
-    gesture.current = null
-  }
-
   const content = item && (
     <>
       <header
@@ -98,6 +105,7 @@ export function TransitPanel() {
         onPointerMove={move}
         onPointerUp={stop}
         onPointerCancel={stop}
+        onLostPointerCapture={stop}
         className="transit-bar transit-top-bar"
       >
         <SheetTitle className="sr-only">{item.title}</SheetTitle>
@@ -170,7 +178,7 @@ export function TransitPanel() {
         onInteractOutside={(e) => e.preventDefault()}
         onOpenAutoFocus={(e) => e.preventDefault()}
         style={{ left: activityCollapsed ? 0 : 52, width: activityCollapsed ? "100vw" : "calc(100vw - 52px)", top: 0, height: "100dvh" }}
-        className={`z-[240] pointer-events-none [&_.vessel-panel-separator]:pointer-events-auto !max-w-none border-0 bg-transparent p-0 shadow-none${dock === "floating" ? " data-[state=closed]:![--tw-exit-translate-x:0] data-[state=closed]:![--tw-exit-translate-y:0] data-[state=open]:![--tw-enter-translate-x:0] data-[state=open]:![--tw-enter-translate-y:0] data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95" : ""}`}
+        className={`z-[240] pointer-events-none !max-w-none border-0 bg-transparent p-0 shadow-none${dock === "floating" ? " data-[state=closed]:![--tw-exit-translate-x:0] data-[state=closed]:![--tw-exit-translate-y:0] data-[state=open]:![--tw-enter-translate-x:0] data-[state=open]:![--tw-enter-translate-y:0] data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95" : ""}`}
       >
         {/* Keep the preview at the same DOM location across dock/fullscreen changes. */}
         <div
@@ -190,16 +198,38 @@ export function TransitPanel() {
             aria-orientation={vertical ? "horizontal" : "vertical"}
             aria-valuemin={vertical ? 180 : 320}
             aria-valuenow={vertical ? height : width}
-            className={`vessel-panel-separator transit-resize-handle absolute touch-none ${full ? "hidden" : vertical ? `inset-x-0 h-2 cursor-row-resize ${dock === "top" ? "bottom-0" : "top-0"}` : `inset-y-0 w-2 cursor-col-resize ${dock === "right" ? "left-0" : "right-0"}`}`}
+            data-side={dock}
+            data-dragging={resizing || undefined}
+            data-title={vertical ? "上下拖动调整中转站高度" : "左右拖动调整中转站宽度"}
+            hidden={full}
+            className="vessel-resize-handle transit-resize-handle"
             onPointerDown={(event) => {
               if (event.button !== 0) return
               event.preventDefault()
+              stop()
               event.currentTarget.setPointerCapture(event.pointerId)
               gesture.current = { x: event.clientX, y: event.clientY, left: position.x, top: position.y, width, height, resize: true }
+              // Native guest views can intercept pointer events when the drag crosses their surface.
+              const style = document.createElement("style")
+              style.textContent = "webview, iframe { pointer-events: none !important; }"
+              document.head.append(style)
+              const handle = event.currentTarget, pointerId = event.pointerId
+              resizeCleanup.current = () => {
+                style.remove()
+                window.removeEventListener("pointerup", stop, true)
+                window.removeEventListener("pointercancel", stop, true)
+                window.removeEventListener("blur", stop)
+                if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId)
+              }
+              window.addEventListener("pointerup", stop, true)
+              window.addEventListener("pointercancel", stop, true)
+              window.addEventListener("blur", stop)
+              setResizing(true)
             }}
             onPointerMove={move}
             onPointerUp={stop}
             onPointerCancel={stop}
+            onLostPointerCapture={stop}
             onKeyDown={(event) => {
               if (vertical && ["ArrowUp", "ArrowDown"].includes(event.key)) {
                 event.preventDefault()
@@ -212,6 +242,7 @@ export function TransitPanel() {
           />
         </div>
       </SheetContent>
+      {resizing && createPortal(<div data-transit-resize-cover className="transit-resize-cover" style={{ cursor: vertical ? "row-resize" : "col-resize" }} />, document.body)}
     </Sheet>
   )
 }

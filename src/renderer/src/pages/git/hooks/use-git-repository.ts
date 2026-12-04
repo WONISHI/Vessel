@@ -1,6 +1,6 @@
 import { useGitSelectionState } from "./use-git-selection-state"
 import { useGitAutoFetch } from "./use-git-auto-fetch"
-import { reconcileGitFileSelection } from "../file-selection-state"
+import { captureGitFileOrder, reconcileGitFileSelection } from "../file-selection-state"
 import { getCommitDraft, syncMergeCommitDraft } from "@/pages/git/commit-drafts"
 import { type GitRemoteOperation } from "@/pages/git/components/operation-loading"
 import { toast } from "@/components/ui/sonner"
@@ -183,6 +183,7 @@ export function useGitRepository() {
       if (version !== historyVersion.current) return
       const applyRepository = () => {
         if (version !== historyVersion.current) return
+        const fileOrder = captureGitFileOrder(repoPath)
         setIsRepo(true)
         setCommitTotal(totalRes)
         setBranchCommitTotal(branchTotalRes ?? totalRes)
@@ -200,7 +201,7 @@ export function useGitRepository() {
         setStashes(stashRes || [])
         setUnpushedHashes(new Set(unpushedRes || []))
 
-        reconcileGitFileSelection(repoPath, statusRes)
+        reconcileGitFileSelection(repoPath, statusRes, fileOrder)
         setLoading(false)
       }
       // Capture the outgoing repository only once the destination data is ready.

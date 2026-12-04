@@ -1,14 +1,17 @@
 import { VirtualResults } from "@/components/workspace-file-picker/virtual-results"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Highlight } from "@/pages/search/components/highlight"
 import { initialRoot } from "@/pages/search/components/index-shared"
 import { useLiveSearchResults } from "@/pages/search/use-live-search-results"
-import { groupSearchResults } from "@/pages/search/group-search-results"
+import { createSearchResultGrouper } from "@/pages/search/group-search-results"
+import { createSearchRows } from "@/pages/search/search-result-rows"
 import { clearEditorSearchHighlights, setEditorSearchHighlights } from "@/pages/search/editor-search-highlights"
 import { replaceSearchResults } from "@/pages/search/replace-search-results"
 import { FileThemeIcon } from "@/features/file-icons"
 import { getFilePresentation } from "@/components/workspace/components/layout-aside/layout-workspace-sidebar/utils"
 import type { ContentMatch, ContentSearchResult } from "@vessel/type"
+import { CONTENT_SEARCH_DEFAULT_LIMIT, CONTENT_SEARCH_MAX_LIMIT } from "@vessel/type"
 import { ChevronDown, Ellipsis, File, FolderOpen, ListX, LoaderCircle, RefreshCw, ReplaceAll, Search, X } from "lucide-react"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 
@@ -56,9 +59,10 @@ export function SearchPanel({
   const [wholeWord, setWholeWord] = useState(false)
   const [regex, setRegex] = useState(false)
   const [includeIgnored, setIncludeIgnored] = useState(false)
+  const [maxResults, setMaxResults] = useState(CONTENT_SEARCH_DEFAULT_LIMIT)
   const [searchResult, setResult] = useState<ContentSearchResult>({ matches: [], truncated: false })
-  const liveResult = useLiveSearchResults(searchResult, query, regex, caseSensitive, wholeWord)
-  const searchKey = JSON.stringify([root, query, scope, include, exclude, caseSensitive, wholeWord, regex, includeIgnored])
+  const liveResult = useLiveSearchResults(searchResult, query, regex, caseSensitive, wholeWord, maxResults)
+  const searchKey = JSON.stringify([root, query, scope, include, exclude, caseSensitive, wholeWord, regex, includeIgnored, maxResults])
   const [dismissed, setDismissed] = useState<{ base: string; paths: Set<string> }>()
   const result = useMemo(() => dismissed?.base === searchKey
     ? { ...liveResult, matches: liveResult.matches.filter(match => !dismissed.paths.has(match.path)) }
@@ -67,30 +71,45 @@ export function SearchPanel({
   const [error, setError] = useState("")
   const sequence = useRef(0)
   const cancelSearch = useRef<(() => void) | undefined>(undefined)
+  const [activeSearch, setActiveSearch] = useState({ key: searchKey, refresh })
+  // A new query must never briefly display the previous query's counts or clickable rows.
+  if (activeSearch.key !== searchKey || activeSearch.refresh !== refresh) {
+    setActiveSearch({ key: searchKey, refresh })
+    setDismissed(previous => previous?.base === searchKey ? previous : undefined)
+    setResult({ matches: [], truncated: false })
+    setError("")
+    setBusy(Boolean(root && query))
+  }
 
   useEffect(() => {
     const request = ++sequence.current
     window.electronAPI.cancelContentSearch()
-    setDismissed(previous => previous?.base === searchKey ? previous : undefined)
-    setResult({ matches: [], truncated: false })
-    setError("")
     if (!root || !query) {
-      setBusy(false)
-      return
+      return () => { ++sequence.current }
     }
-    setBusy(true)
     const requestId = crypto.randomUUID()
+    let chunks: ContentMatch[][] = []
+    let progressTimer: ReturnType<typeof setTimeout> | undefined
+    const flushProgress = () => {
+      clearTimeout(progressTimer)
+      progressTimer = undefined
+      if (sequence.current !== request || !chunks.length) return
+      const matches = chunks.flat()
+      chunks = []
+      setResult(previous => ({ ...previous, matches: previous.matches.concat(matches) }))
+    }
     const off = typeof window.electronAPI.onContentSearchProgress === "function" ? window.electronAPI.onContentSearchProgress(progress => {
       if (sequence.current !== request || progress.requestId !== requestId) return
-      setResult(previous => ({ matches: previous.matches.concat(progress.matches), truncated: false }))
+      chunks.push(progress.matches)
+      progressTimer ??= setTimeout(flushProgress, 100)
     }) : undefined
     const timer = setTimeout(() => {
       void window.electronAPI
-        .searchContent({ requestId: off ? requestId : undefined, root, query, paths: scope.split(/[,，\n]/).map((path) => path.trim()).filter(Boolean), include, exclude, caseSensitive, wholeWord, regex, includeIgnored })
+        .searchContent({ requestId: off ? requestId : undefined, root, query, paths: scope.split(/[,，\n]/).map((path) => path.trim()).filter(Boolean), include, exclude, caseSensitive, wholeWord, regex, includeIgnored, maxResults })
         .then(
           (value) => {
             if (sequence.current === request) {
-              if (off) setResult(previous => ({ ...previous, truncated: value.truncated }))
+              if (off) { flushProgress(); setResult(previous => ({ ...previous, truncated: value.truncated })) }
               else setResult(value)
             }
           },
@@ -108,6 +127,8 @@ export function SearchPanel({
       disposed = true
       ++sequence.current
       clearTimeout(timer)
+      clearTimeout(progressTimer)
+      chunks = []
       off?.()
       window.electronAPI.cancelContentSearch()
     }
@@ -116,9 +137,10 @@ export function SearchPanel({
       dispose()
       if (cancelSearch.current === dispose) cancelSearch.current = undefined
     }
-  }, [root, query, scope, include, exclude, caseSensitive, wholeWord, regex, includeIgnored, refresh, searchKey])
+  }, [root, query, scope, include, exclude, caseSensitive, wholeWord, regex, includeIgnored, maxResults, refresh, searchKey])
 
-  const groups = useMemo(() => groupSearchResults(result.matches), [result])
+  const [groupResults] = useState(createSearchResultGrouper)
+  const groups = useMemo(() => groupResults(result.matches), [result.matches, groupResults])
   const clearResults = () => {
     cancelSearch.current?.()
     const empty = { matches: [], truncated: false }
@@ -156,15 +178,8 @@ export function SearchPanel({
     setEditorSearchHighlights(highlightOwner.current, { query, regex, caseSensitive, wholeWord, paths: new Set(groups.map(([path]) => path)), selected })
   }, [groups, query, regex, caseSensitive, wholeWord, selected])
 
-  const rows = useMemo(() => {
-    type Row = { kind: "file"; key: string; path: string; matches: ContentMatch[] } | { kind: "match"; key: string; match: ContentMatch }
-    const result: Row[] = []
-    for (const [path, matches] of groups) {
-      result.push({ kind: "file", key: path, path, matches })
-      if (!collapsed.has(path)) matches.forEach((match, index) => result.push({ kind: "match", key: `${path}:${index}`, match }))
-    }
-    return result
-  }, [groups, collapsed])
+  const [buildRows] = useState(createSearchRows)
+  const rows = useMemo(() => buildRows(groups, collapsed), [groups, collapsed, buildRows])
 
   return (
     <aside className="vessel-search-sidebar flex h-full min-h-0 flex-col">
@@ -266,13 +281,20 @@ export function SearchPanel({
             value={exclude}
             onChange={(event) => setExclude(event.target.value)}
           />
+          <label className="flex items-center gap-2 text-[11px] text-stone-500">
+            结果上限
+            <input className="search-filter min-w-0 flex-1" type="number" aria-label="搜索结果上限" min={1} max={CONTENT_SEARCH_MAX_LIMIT} value={maxResults} disabled={replacing} onChange={event => {
+              const value = event.target.valueAsNumber
+              if (Number.isInteger(value) && value > 0 && value <= CONTENT_SEARCH_MAX_LIMIT) setMaxResults(value)
+            }} />
+          </label>
         </div>}
         <label className="flex items-center gap-2 text-[11px] text-stone-500">
-          <input
-            type="checkbox"
+          <Checkbox
+            aria-label="包含被忽略文件"
             disabled={replacing}
             checked={includeIgnored}
-            onChange={(event) => setIncludeIgnored(event.target.checked)}
+            onCheckedChange={(checked) => setIncludeIgnored(checked === true)}
           />
           包含被忽略文件
         </label>
@@ -283,7 +305,7 @@ export function SearchPanel({
         className="px-3 pb-2 text-[11px] text-stone-400"
       >
         {`${result.matches.length} 处匹配 · ${groups.length} 个文件${replacing ? " · 替换中…" : busy ? " · 搜索中…" : ""}`}
-        {result.truncated && "（结果已截断，请缩小范围）"}
+        {result.truncated && `（仅显示结果子集，上限 ${maxResults} 处；请缩小范围或在更多选项中调整上限）`}
       </div>
       {error && (
         <p

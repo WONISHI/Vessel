@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { toast } from "sonner"
 import { localFileURL } from '@vessel/utils'
@@ -21,7 +21,7 @@ it.each([
 })
 vi.mock("@vessel/react-router", () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock("@/components/workspace/hooks/useWorkspace", () => ({ useWorkspace: () => ({ workspace: { path: "/workspace" }, openFiles: [] }) }))
-beforeEach(() => { window.electronAPI = { ...window.electronAPI, getSettings: vi.fn(async () => ({})) } })
+beforeEach(() => { window.electronAPI = { ...window.electronAPI, getSettings: vi.fn(async () => ({})), readClipboardFiles: vi.fn(async () => []), copyWorkspaceFiles: vi.fn(async () => {}), pasteWorkspaceFiles: vi.fn(async () => []) } })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 it("keeps the file highlighted until its Radix context menu closes", () => {
   render(
@@ -103,4 +103,60 @@ it("reports editor launch failures instead of silently ignoring them", async () 
  fireEvent.contextMenu(screen.getByRole("button", { name: "file.md" }))
  fireEvent.click(screen.getByRole("menuitem", { name: "在编辑器中打开" }))
  await vi.waitFor(() => expect(error).toHaveBeenCalledWith("Error: 找不到编辑器"))
+})
+
+it.each([
+  { name: "folder", path: "/workspace/folder", type: "directory" as const, destination: "/workspace/folder" },
+  { name: "file.txt", path: "/workspace/folder/file.txt", type: "file" as const, destination: "/workspace/folder" }
+])("offers current clipboard files and pastes into the $type destination", async ({ destination, ...node }) => {
+  window.electronAPI.readClipboardFiles = vi.fn(async () => ["/outside/copied.txt"])
+  const onChanged = vi.fn()
+  render(<FileActions node={node} onChanged={onChanged}><button>{node.name}</button></FileActions>)
+  expect(window.electronAPI.readClipboardFiles).not.toHaveBeenCalled()
+  fireEvent.contextMenu(screen.getByRole("button", { name: node.name }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "粘贴", exact: true }))
+  expect(window.electronAPI.pasteWorkspaceFiles).toHaveBeenCalledExactlyOnceWith("/workspace", destination)
+  await waitFor(() => expect(onChanged).toHaveBeenCalledOnce())
+})
+
+it("hides paste when newly copied content is text rather than keeping the old copied files", async () => {
+  const read = vi.fn().mockResolvedValueOnce(["/outside/file.txt"]).mockResolvedValueOnce([])
+  window.electronAPI.readClipboardFiles = read
+  render(<FileActions node={{ name: "folder", path: "/workspace/folder", type: "directory" }} onChanged={vi.fn()}><button>folder</button></FileActions>)
+  const row = screen.getByRole("button", { name: "folder" })
+  fireEvent.contextMenu(row)
+  await screen.findByRole("menuitem", { name: "粘贴", exact: true })
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" })
+  fireEvent.contextMenu(row)
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+  expect(screen.queryByRole("menuitem", { name: "粘贴", exact: true })).toBeNull()
+})
+
+it("copies all selected files to the system clipboard", async () => {
+  const nodes = [{ name: "a.txt", path: "/workspace/a.txt", type: "file" as const }, { name: "b.txt", path: "/workspace/b.txt", type: "file" as const }]
+  render(<FileActions node={nodes[0]} selectedNodes={nodes} onChanged={vi.fn()}><button>files</button></FileActions>)
+  fireEvent.contextMenu(screen.getByRole("button", { name: "files" }))
+  fireEvent.click(screen.getByRole("menuitem", { name: "复制", exact: true }))
+  await waitFor(() => expect(window.electronAPI.copyWorkspaceFiles).toHaveBeenCalledExactlyOnceWith("/workspace", nodes.map(node => node.path)))
+})
+
+it("ignores clipboard reads that finish after the menu closes", async () => {
+  let finish!: (paths: string[]) => void
+  window.electronAPI.readClipboardFiles = vi.fn(() => new Promise<string[]>((resolve) => { finish = resolve }))
+  render(<FileActions node={{ name: "folder", path: "/workspace/folder", type: "directory" }} onChanged={vi.fn()}><button>folder</button></FileActions>)
+  fireEvent.contextMenu(screen.getByRole("button", { name: "folder" }))
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" })
+  await act(async () => finish(["/outside/old.txt"]))
+  expect(screen.queryByRole("menuitem", { name: "粘贴", exact: true })).toBeNull()
+})
+
+it("reports a failed paste without claiming the directory changed", async () => {
+  const error = vi.spyOn(toast, "error").mockImplementation(() => "error"), onChanged = vi.fn()
+  window.electronAPI.readClipboardFiles = vi.fn(async () => ["/outside/file.txt"])
+  window.electronAPI.pasteWorkspaceFiles = vi.fn().mockRejectedValue(new Error("剪贴板中没有可粘贴的文件"))
+  render(<FileActions node={{ name: "folder", path: "/workspace/folder", type: "directory" }} onChanged={onChanged}><button>folder</button></FileActions>)
+  fireEvent.contextMenu(screen.getByRole("button", { name: "folder" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "粘贴", exact: true }))
+  await waitFor(() => expect(error).toHaveBeenCalledWith("Error: 剪贴板中没有可粘贴的文件"))
+  expect(onChanged).not.toHaveBeenCalled()
 })

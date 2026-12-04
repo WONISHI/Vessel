@@ -4,23 +4,30 @@ import { getBrowserDefaultZoom, subscribeBrowserDefaultZoom } from "./default-zo
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react"
 import { newTab, type Tab } from "./components/index-shared"
 import { pinnedTabsFirst } from "./tab-order"
+import { getStandaloneBrowserState } from "./standalone-state"
 
 type WindowTabs = { tabs: Tab[]; active: string; partition: string }
 type Windows = { user: WindowTabs; private?: WindowTabs; incognito: boolean }
 
 /** Keep both windows alive, but expose and persist only the appropriate collection. */
 export function useBrowserWindows(initial: { tabs: Tab[]; activeId: string }) {
-  const [windows, render] = useState<Windows>(() => ({ user: { tabs: pinnedTabsFirst(initial.tabs), active: initial.activeId, partition: "persist:vessel-browser" }, incognito: false }))
+  const standalone = getStandaloneBrowserState()
+  const [windows, render] = useState<Windows>(() => {
+    const user = { tabs: pinnedTabsFirst(initial.tabs), active: initial.activeId, partition: "persist:vessel-browser" }
+    if (!standalone?.privatePartition) return { user, incognito: false }
+    const blank = newTab()
+    return { user: { tabs: [blank], active: blank.id, partition: "persist:vessel-browser" }, private: { ...user, partition: standalone.privatePartition }, incognito: true }
+  })
   const current = useRef(windows)
   const recoveryPending = useRef(false)
   const recoveryToast = useRef<string | number | undefined>(undefined)
   const savePrivate = useCallback((value: WindowTabs | undefined) => {
-    if (!value) return
+    if (!value || standalone) return
     void window.electronAPI.localState?.set(PRIVATE_TABS_KEY, privateTabSnapshot(value.tabs, value.active)).catch(error => {
       console.error("保存无痕标签失败", error)
       toast.error("保存无痕标签失败")
     })
-  }, [])
+  }, [standalone])
   useEffect(() => {
     if (!recoveryPending.current) savePrivate(windows.private)
   }, [windows.private, savePrivate])

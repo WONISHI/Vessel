@@ -13,13 +13,14 @@ import { shareFilesToWechat } from "./share-wechat"
 import { disposeCodeDefinitions, getCodeDefinitions } from "@main/diagnostics/code-definitions"
 import { disposeCodeDiagnostics, getCodeDiagnostics, getProjectDiagnostics, getProjectLanguage } from "@main/diagnostics/code-diagnostics"
 import { writeProjectEdits } from "@main/files/project-text-edits"
-import { formatVueFile } from "@main/files/vue-formatting"
+import { formatCodeFile, formatVueFile } from "@main/files/vue-formatting"
 import { BaseModule } from "@main/modules/base/index"
 import { copyImage } from "@main/modules/files/copy-image"
 import { readImageFile } from "@main/modules/files/image-file"
 import { collectMarkdownImages, readObsidianImage, resolveObsidianImageFile } from "@main/modules/files/obsidian-image"
 import { attachmentDirectory, saveObsidianImage } from "@main/modules/files/save-obsidian-image"
 import { transferWorkspaceFiles } from "@main/modules/files/transfer-workspace-files"
+import { copyWorkspaceFiles, pasteWorkspaceFiles, readClipboardFiles } from "./clipboard-files"
 import { readWikiLink } from "@main/modules/files/wiki-link"
 import { app, clipboard, ipcMain, shell } from "electron"
 import { execFile } from "node:child_process"
@@ -167,6 +168,7 @@ export class FilesModule extends BaseModule {
     ipcMain.handle("code:apply-project-edits", (_event, root, edits) => applyProjectEdits(root, edits))
     ipcMain.handle("search:replace", (_event, root, edits) => applyProjectEdits(root, edits, true))
     ipcMain.handle("code:format-vue", (_event, path, source, options) => formatVueFile(path, source, options))
+    ipcMain.handle("code:format-file", (_event, path, source, options) => formatCodeFile(path, source, options))
     ipcMain.handle("workspace:restoreTabs", (_event, root: string, paths: string[]) => restoreWorkspaceTabs(root, paths))
     ipcMain.handle("workspace:openInEditor", (_event, root: unknown, filePath?: unknown) => openProjectInEditor(root, filePath))
     ipcMain.handle("workspace:revealFile", async (_event, root: string, path: string) => {
@@ -235,6 +237,9 @@ export class FilesModule extends BaseModule {
     ipcMain.handle("obsidian:collectImages", (_event, root: string, documentPath: string) => collectMarkdownImages(root, documentPath))
     ipcMain.handle("obsidian:readImage", (_event, root, documentPath, reference) => readObsidianImage(root, documentPath, reference))
     ipcMain.handle("workspace:transferFiles", (_event, root, paths, destination, external, duplicate) => transferWorkspaceFiles(root, paths, destination, external, duplicate === true))
+    ipcMain.handle("workspace:clipboardFiles", () => readClipboardFiles())
+    ipcMain.handle("workspace:copyFiles", (_event, root, paths) => copyWorkspaceFiles(root, paths))
+    ipcMain.handle("workspace:pasteFiles", (_event, root, destination) => pasteWorkspaceFiles(root, destination))
     ipcMain.handle("workspace:mutateFile", (_event, root, path, name) => mutateWorkspaceFile(root, path, name))
     ipcMain.handle("workspace:graph", (event, root: unknown, requestId?: string) => {
       watchGraphOwner(event.sender)
@@ -283,6 +288,7 @@ export class FilesModule extends BaseModule {
     ipcMain.removeHandler("code:apply-project-edits")
     ipcMain.removeHandler("search:replace")
     ipcMain.removeHandler("code:format-vue")
+    ipcMain.removeHandler("code:format-file")
     disposeCodeDiagnostics()
     ipcMain.removeHandler("workspace:restoreTabs")
     ipcMain.removeHandler("workspace:openInEditor")
@@ -300,6 +306,9 @@ export class FilesModule extends BaseModule {
     ipcMain.removeHandler("attachments:list")
     ipcMain.removeHandler("obsidian:saveImage")
     ipcMain.removeHandler("workspace:transferFiles")
+    ipcMain.removeHandler("workspace:clipboardFiles")
+    ipcMain.removeHandler("workspace:copyFiles")
+    ipcMain.removeHandler("workspace:pasteFiles")
     ipcMain.removeHandler("workspace:mutateFile")
     ipcMain.removeHandler("file:readContent")
     ipcMain.removeHandler("file:saveContent")

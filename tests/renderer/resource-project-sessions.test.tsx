@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { MemoryRouter } from 'react-router-dom'
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
@@ -18,8 +18,9 @@ vi.mock("@xterm/xterm", () => ({ Terminal: class {
  onData() { return { dispose: vi.fn() } }
 } }))
 vi.mock("@xterm/addon-fit", () => ({ FitAddon: class { fit = vi.fn() } }))
-vi.mock("@/components/workspace/index", () => ({ default: function Project({ workspace }: { workspace: { name: string; path: string } }) {
+vi.mock("@/components/workspace/index", () => ({ default: function Project({ workspace, onCacheProtectionChange }: { workspace: { name: string; path: string }; onCacheProtectionChange?: (path: string, protectedEditor: boolean) => void }) {
  const [draft, setDraft] = useState("")
+ useEffect(() => { onCacheProtectionChange?.(workspace.path, workspace.name === "Office") }, [workspace.path, workspace.name, onCacheProtectionChange])
  return <section aria-label={workspace.name}><input aria-label={`${workspace.name} draft`} value={draft} onChange={event => setDraft(event.target.value)} /><TerminalPanel root={workspace.path}/></section>
 } }))
 vi.mock("@/components/workspace-welcome/index", () => ({ default: () => <div>选择项目</div> }))
@@ -52,4 +53,17 @@ it("keeps independent drafts and running terminal output across project switches
  expect((draftB as HTMLInputElement).value).toBe("unsaved B")
  expect(start).toHaveBeenCalledTimes(2)
  expect(close).not.toHaveBeenCalled()
+})
+it("evicts older safe projects while protecting office editors", async () => {
+ vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); disconnect = vi.fn() })
+ vi.stubGlobal("electronAPI", { getAppState: vi.fn().mockResolvedValue([]), setAppState: vi.fn().mockResolvedValue(undefined), terminalStart: vi.fn().mockResolvedValue({ id: "cache", cwd: "/" }), terminalClose: vi.fn().mockResolvedValue(undefined), terminalResize: vi.fn().mockResolvedValue(undefined), onTerminalData: () => () => {} })
+ const view = render(<MemoryRouter><ResourceRoute /></MemoryRouter>)
+ for (const name of ["Office", "A", "B", "C"]) await act(async () => { await openResourceProject({ name, path: `/sessions/${name}` }) })
+ expect(view.container.querySelector('[aria-label="Office"]')).toBeTruthy()
+ expect(view.container.querySelector('[aria-label="A"]')).toBeNull()
+ expect(view.container.querySelectorAll('input[aria-label$=" draft"]')).toHaveLength(3)
+ for (const name of ["Office", "D"]) await act(async () => { await openResourceProject({ name, path: `/sessions/${name}` }) })
+ expect(view.container.querySelector('[aria-label="Office"]')).toBeTruthy()
+ expect(view.container.querySelector('[aria-label="B"]')).toBeNull()
+ expect(view.container.querySelectorAll('input[aria-label$=" draft"]')).toHaveLength(3)
 })

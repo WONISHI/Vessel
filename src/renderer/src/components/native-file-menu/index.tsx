@@ -1,6 +1,7 @@
 import type { FileMenuCommand, FileMenuState } from "@vessel/type"
 import type { FilePickerWorkspace } from "@/components/workspace-file-picker/types"
 import { codeEditors } from "@/components/core/canvas/variants/code/search-bridge"
+import { manualCodeSavers } from "@/components/core/canvas/variants/code/manual-save"
 import { markdownDocuments } from "./document-bridge"
 import { useRouter } from "@vessel/react-router"
 import { useLocation } from "react-router-dom"
@@ -96,7 +97,12 @@ export function NativeFileMenu() {
       if (command === "close-tab") { context.closeFile?.(path); return }
       const content = markdown?.content() ?? code?.getValue()
       if (content === undefined) return
-      if (command === "save") { await window.electronAPI.saveContent(path, content); toast.success("已保存"); return }
+      if (command === "save") {
+        const saveCode = code && manualCodeSavers.get(code)
+        if (saveCode) await saveCode()
+        else await window.electronAPI.saveContent(path, content)
+        toast.success("已保存"); return
+      }
       if (command === "export-pdf" && markdown) {
         const selected = await window.electronAPI.fileMenuDialog({ action: "pdf", defaultPath: path.replace(/\.[^.\\/]+$/, ".pdf"), html: await markdown.html() })
         if (selected) toast.success("PDF 已导出")

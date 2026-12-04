@@ -36,7 +36,7 @@ function OperationLoadingContent({ operation, branch, inline = false, repoPath, 
         {branch && <div className="mt-3 flex min-w-0 items-center gap-1.5 text-xs text-stone-600 dark:text-slate-300"><GitBranch aria-hidden className="size-3.5 shrink-0" /><span className="truncate">{branch}</span></div>}
         <div aria-hidden className="mt-5 h-1 overflow-hidden rounded-full bg-stone-100 dark:bg-slate-600/50"><div className="git-operation-progress h-full w-1/3 rounded-full bg-emerald-500 dark:bg-emerald-400" /></div>
         <div className="mt-3 flex items-center justify-between gap-2 text-[10px] text-stone-400 dark:text-slate-400"><span>{seconds >= 10 ? "远端响应较慢，请耐心等待" : "正在处理，请稍候"}</span><span className="shrink-0 tabular-nums">已等待 {seconds} 秒</span></div>
-        {onCancel && <div className="mt-4 flex justify-end"><Button type="button" variant="outline" size="sm" className="git-tag-cancel h-7 text-xs" onClick={onCancel} disabled={cancelling}>{cancelling ? "正在取消…" : "取消推送"}</Button></div>}
+        {onCancel && <div className="mt-4 flex justify-end"><Button type="button" variant="outline" size="sm" className="git-tag-cancel h-7 text-xs" onClick={onCancel} disabled={cancelling}>{cancelling ? "正在取消…" : { push: "取消推送", pull: "取消拉取", fetch: "取消抓取" }[operation]}</Button></div>}
       </section>
     </div>
   )

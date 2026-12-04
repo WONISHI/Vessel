@@ -75,10 +75,12 @@ function createDiagnosticsQueue(idleMs: number) {
       try { pump() } catch { dispose() }
     })
   }
-  return { enqueue, state, dispose }
+  return { enqueue, state, dispose, invalidate: () => worker?.postMessage({ kind: 'invalidate' }) }
 }
 const interactive = createDiagnosticsQueue(60_000)
 const background = createDiagnosticsQueue(15_000)
+// 缓存驻留在各 Worker 中，只清主进程状态没有效果；两个队列都需收到失效消息。
+export function invalidateCodeDiagnosticConfigurations() { interactive.invalidate(); background.invalidate() }
 export function disposeCodeDiagnostics() { interactive.dispose(); background.dispose() }
 export function getCodeDiagnosticsState() {
   const workers = [interactive.state(), background.state()]
@@ -132,6 +134,10 @@ export async function getProjectLanguage(value: unknown): Promise<ProjectLanguag
   const common = { ...payload, path: payload.path }
   let language: ProjectLanguageRequest
   switch (request.kind) {
+    case 'inlayHints':
+      if (!nonnegativeInteger(request.start) || !nonnegativeInteger(request.length) || request.length > 5_000_000) throw new Error('提示范围无效')
+      language = { ...common, kind: request.kind, start: request.start, length: request.length }
+      break
     case 'definition': case 'hover': case 'signature': case 'prepareRename':
       if (!nonnegativeInteger(request.offset)) throw new Error('代码位置无效')
       language = { ...common, kind: request.kind, offset: request.offset }

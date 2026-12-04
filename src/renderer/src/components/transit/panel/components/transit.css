@@ -8,22 +8,16 @@
 }
 /* Keep the preview layout independent of utility styles loaded by other pages. */
 .transit-sheet { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.transit-resize-handle { z-index: 30; -webkit-app-region: no-drag; }
-.transit-resize-handle::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  border-radius: 999px;
-  background: var(--transit-faint);
-  pointer-events: none;
-  transition: background-color 150ms ease;
-}
-.transit-resize-handle[aria-orientation="horizontal"]::after { width: 44px; height: 4px; }
-.transit-resize-handle[aria-orientation="vertical"]::after { width: 4px; height: 44px; }
-.transit-resize-handle:is(:hover, :focus-visible, :active)::after { background: var(--transit-green); }
-.transit-resize-handle:focus-visible { outline: 2px solid var(--transit-green); outline-offset: -2px; }
+.transit-sheet { isolation: isolate; }
+.transit-resize-handle { position: absolute; display: block; z-index: 30; user-select: none; pointer-events: auto; -webkit-app-region: no-drag; }
+.transit-resize-handle[hidden] { display: none; }
+/* Centre the transparent hit area on the boundary without reserving content space. */
+.transit-resize-handle[data-side="right"] { left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; }
+.transit-resize-handle[data-side="left"] { right: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; }
+.transit-resize-handle[data-side="floating"] { right: 0; top: 0; bottom: 0; width: 10px; cursor: col-resize; }
+.transit-resize-handle[data-side="top"] { bottom: -5px; left: 0; right: 0; height: 10px; cursor: row-resize; }
+.transit-resize-handle[data-side="bottom"] { top: -5px; left: 0; right: 0; height: 10px; cursor: row-resize; }
+.transit-resize-cover { position: fixed; inset: 0; z-index: 1000; touch-action: none; user-select: none; -webkit-app-region: no-drag; }
 html.dark :is(.transit-sheet, .transit-dock-menu) {
   --transit-bg: #23272d; --transit-soft: #20242a; --transit-status: #20242a;
   --transit-border: #30353c; --transit-strong-border: #444c56; --transit-hover: #ffffff0f;

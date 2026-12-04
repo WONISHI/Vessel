@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process"
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { createRequire } from "node:module"
-import { dirname, resolve } from "path"
+import { dirname, relative, resolve } from "path"
 import svgr from "vite-plugin-svgr"
 import { fileURLToPath } from "node:url"
 
@@ -63,11 +63,28 @@ function localFileIconAssets() {
 }
 
 function localMattingAssets() {
+  let output: string | undefined
   return {
     name: "vessel-local-matting-assets",
-    configResolved() {
+    configResolved(config: { command: string; build: { outDir: string } }) {
       // Fail before packaging if the offline runtime is incomplete. Never fetch at runtime.
       execFileSync(process.execPath, [resolveFromRoot("scripts/prepare-matting-assets.cjs"), "--check"], { stdio: "inherit", cwd: projectRoot })
+      if (config.command === "build") output = resolve(config.build.outDir, "vendor/imgly/1.7.0")
+    },
+    async closeBundle() {
+      if (!output) return
+      // Keep the exact IS-Net FP16 model and local runtime; gzip affects storage only, never inference settings.
+      // The Worker decodes hash-named chunks before IMG.LY validates lengths and assembles the model Blob.
+      const { packOfflineResources, verifyOfflineResources } = createRequire(import.meta.url)(resolveFromRoot("scripts/pack-offline-resources.cjs"))
+      const source = resolveFromRoot("src/renderer/public/vendor/imgly/1.7.0")
+      const resources = JSON.parse(readFileSync(resolve(source, "resources.json"), "utf8"))
+      const required = new Set(["resources.json", "LICENSE.md", "ThirdPartyLicenses.json"])
+      for (const key of ["/models/isnet_fp16", "/onnxruntime-web/ort-wasm-simd-threaded.wasm", "/onnxruntime-web/ort-wasm-simd-threaded.mjs"]) {
+        for (const chunk of resources[key].chunks) required.add(chunk.name)
+      }
+      const manifest = await packOfflineResources(source, output, { format: "gzip", include: (file: string) => required.has(relative(source, file)), compress: (name: string) => /^[a-f0-9]{64}$/.test(name) })
+      await verifyOfflineResources(output)
+      console.log(`Matting lossless assets: ${(manifest.originalBytes / 2 ** 20).toFixed(1)} -> ${(manifest.storedBytes / 2 ** 20).toFixed(1)} MiB`)
     }
   }
 }
@@ -83,6 +100,8 @@ function localOcrAssets() {
       for (const file of ["ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"]) {
         copyLocalAssets(resolveFromRoot(source, file), resolveFromRoot(destination, file))
       }
+      // Older WebGPU builds left JSEP copies in this generated directory. CPU/WASM mode never requests them.
+      for (const file of ["ort-wasm-simd-threaded.jsep.mjs", "ort-wasm-simd-threaded.jsep.wasm"]) rmSync(resolveFromRoot(destination, file), { force: true })
     }
   }
 }
@@ -233,15 +252,19 @@ function jsonShareMonacoAssets() {
   } }
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   main: {
     plugins: [{ name: 'vessel-complete-esearch', configResolved() {
       execFileSync(process.execPath, [resolveFromRoot('scripts/prepare-esearch-full.mjs')], { cwd: projectRoot, stdio: 'inherit' })
       execFileSync(process.execPath, [resolveFromRoot('scripts/prepare-esearch-full-assets.cjs'), '--ensure'], { cwd: projectRoot, stdio: 'inherit' })
     } }, workspaceGraphAssets(), macPasswordAuthentication(), jsonShareMonacoAssets()],
     root: projectRoot,
+    // 生产压缩普通注释与局部标识符；保留函数/类名称，避免影响依赖的名称反射及错误诊断。
+    // 许可证注释继续内联保留，不使用 drop console/debugger 或属性名混淆改变运行行为。
+    esbuild: { keepNames: true, legalComments: "inline" },
     // Workspace 包导出 TS 源码，必须编译进产物，不能留给 Electron require。
     build: {
+      minify: command === "build" ? "esbuild" : false,
       rollupOptions: { input: { index: resolveFromRoot("src/main/index.ts"), "code-diagnostics-worker": resolveFromRoot("src/main/diagnostics/code-diagnostics-worker.ts"), "workspace-graph-worker": resolveFromRoot("src/main/workspace/graph-worker.ts"), "json-share/client": resolveFromRoot("src/renderer/src/pages/debug/json/share-client.ts") } },
       externalizeDeps: { exclude: ["@vessel/obsidian", "@vessel/utils", "@vessel/react-router", "@vessel/sync", "@vessel/type"] }
     },
@@ -262,7 +285,10 @@ export default defineConfig({
   },
   preload: {
     root: projectRoot,
+    // 与 main 使用相同规则；serve 不压缩，保留开发调试可读性及完整的 IPC 导出名称。
+    esbuild: { keepNames: true, legalComments: "inline" },
     build: {
+      minify: command === "build" ? "esbuild" : false,
       rollupOptions: { input: { index: resolveFromRoot("src/preload/index.ts"), clipboard: resolveFromRoot("src/preload/clipboard.ts"), "browser-guest": resolveFromRoot("src/preload/browser-guest.ts"), "browser-devtools": resolveFromRoot("src/preload/browser-devtools.ts") } },
       externalizeDeps: { exclude: ["@electron-toolkit/preload", "@vessel/obsidian", "@vessel/utils", "@vessel/react-router", "@vessel/sync", "@vessel/type"] }
     },
@@ -285,7 +311,8 @@ export default defineConfig({
   renderer: {
     root: resolveFromRoot("src/renderer"),
     define: {
-      "process.env.IS_PREACT": JSON.stringify("false")
+      "process.env.IS_PREACT": JSON.stringify("false"),
+      "import.meta.env.VESSEL_PACKED_MATTING": JSON.stringify(command === "build")
     },
     worker: { format: "es" },
     optimizeDeps: { exclude: ["wasm-onlyoffice-sdk", "@vessel/obsidian"] },
@@ -316,4 +343,4 @@ export default defineConfig({
     },
     plugins: [originalGitGraphPlugin(projectRoot), guestScriptPlugin(projectRoot), localMattingAssets(), localOcrAssets(), localVditorAssets(), localFileIconAssets(), patchScreenShotPlugin(), react(), svgr()]
   }
-})
+}))

@@ -1,6 +1,7 @@
 import type { CodeDiagnostic, ProjectDiagnosticsRequest, ProjectDiagnosticsResult } from "@vessel/type"
 import { proxyCreateProgram } from "@volar/typescript/lib/node/proxyCreateProgram"
 import { createParsedCommandLine, getDefaultCompilerOptions } from "@vue/language-core"
+import { cachedProjectConfiguration } from "./project-configuration-cache"
 import { statSync } from "node:fs"
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import ts from "typescript"
@@ -17,8 +18,8 @@ const configMessage = (diagnostic: ts.Diagnostic) => `TS${diagnostic.code} ${ts.
 const extraExtensions: ts.FileExtensionInfo[] = [{ extension: ".vue", isMixedContent: true, scriptKind: ts.ScriptKind.Deferred }]
 
 // Project configuration is read as data. Only Vessel's bundled language plugin runs.
-function readVueConfig(path: string) {
-  const text = ts.sys.readFile(path)
+function readVueConfig(path: string, readFile = ts.sys.readFile) {
+  const text = readFile(path)
   if (text === undefined) return undefined
   const { config, error } = ts.parseConfigFileTextToJson(path, text)
   if (error || !config?.vueCompilerOptions) return text
@@ -50,13 +51,20 @@ export function prepareProject(request: ProjectDiagnosticsRequest) {
   const target = request.path && resolve(request.path)
   if (target && !withinProject(target)) throw new Error("检查文件必须位于当前项目内")
   const documents = new Map(request.documents.filter(({ path }) => withinProject(path)).map(({ path, content }) => [canonical(path), content]))
+  // 配置缓存与编辑缓冲区分开：连续请求可以复用 contexts，但每次必须使用本次 documents。
+  // key 包含 target，因为同目录的不同文件可能被不同 tsconfig 的 include/exclude 覆盖。
+  const { contexts, configurationErrors } = cachedProjectConfiguration(`${root}\0${target ?? ""}`, system => prepareConfiguration(root, target, withinProject, system))
+  return { target, documents, withinProject, contexts, configurationErrors }
+}
+
+function prepareConfiguration(root: string, target: string | undefined, withinProject: (path: string) => boolean, system: typeof ts.sys) {
   const configurationErrors = new Set<string>()
 
   const configs = target ? nearestConfigs(root, dirname(target)) : ts.sys.readDirectory(root, [".json"], ignored, configNames.map(name => `**/${name}`)).sort()
   const parsedConfigs = new Map<string, ts.ParsedCommandLine>()
   const readConfig = (path: string) => {
-    const config = ts.readJsonConfigFile(path, ts.sys.readFile)
-    const parsed = ts.parseJsonSourceFileConfigFileContent(config, ts.sys, dirname(path), undefined, path, undefined, extraExtensions)
+    const config = ts.readJsonConfigFile(path, system.readFile)
+    const parsed = ts.parseJsonSourceFileConfigFileContent(config, system, dirname(path), undefined, path, undefined, extraExtensions)
     for (const diagnostic of parsed.errors) {
       if (diagnostic.code !== 18003) configurationErrors.add(`${relative(root, path)} · ${configMessage(diagnostic)}`)
     }
@@ -77,23 +85,23 @@ export function prepareProject(request: ProjectDiagnosticsRequest) {
   }
   const projects = [...parsedConfigs.values()]
   const selected = target ? projects.filter(project => project.fileNames.some(path => canonical(path) === canonical(target))) : projects
-  const contexts = selected.map(project => compilerContext(root, project.fileNames, project.options, project.projectReferences))
+  const contexts = selected.map(project => compilerContext(root, project.fileNames, project.options, project.projectReferences, system))
   if ((target || !projects.length) && !selected.length) {
     const inferredFiles = projects.length ? [] : ts.sys.readDirectory(root, sourceExtensions, ignored)
     const rootNames = target ? [...new Set([...inferredFiles, target])] : inferredFiles
     contexts.push(compilerContext(root, rootNames, {
       target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
       jsx: ts.JsxEmit.Preserve, strict: true, skipLibCheck: true
-    }))
+    }, undefined, system))
   }
-  return { target, documents, withinProject, contexts, configurationErrors: [...configurationErrors] }
+  return { contexts, configurationErrors: [...configurationErrors] }
 }
 
-function compilerContext(root: string, rootNames: string[], compilerOptions: ts.CompilerOptions, references?: readonly ts.ProjectReference[]) {
+function compilerContext(root: string, rootNames: string[], compilerOptions: ts.CompilerOptions, references?: readonly ts.ProjectReference[], system = ts.sys) {
   const options: ts.CompilerOptions = { ...compilerOptions, noEmit: true, allowNonTsExtensions: true }
   const directory = options.configFilePath ? dirname(String(options.configFilePath)) : root
   const vueOptions = options.configFilePath
-    ? createParsedCommandLine(ts, { ...ts.sys, readFile: readVueConfig }, String(options.configFilePath).replace(/\\/g, "/")).vueOptions
+    ? createParsedCommandLine(ts, { ...system, readFile: path => readVueConfig(path, system.readFile) }, String(options.configFilePath).replace(/\\/g, "/")).vueOptions
     : getDefaultCompilerOptions()
   return { directory, rootNames, options, vueOptions, references }
 }

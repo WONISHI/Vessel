@@ -1,6 +1,14 @@
 import { expect, it, vi } from 'vitest'
 import { browserPopupOverlapsPane, popupOverlapsPane, watchBrowserPopupOverlap } from '@/pages/browser/popup-overlap'
 const pane={left:960,right:1400,top:160,bottom:900,width:440,height:740}
+it('lets calendar outside clicks reach its dismiss layer over the native console', () => {
+ const layer = document.createElement('div')
+ layer.dataset.calendarDismissLayer = ''
+ layer.getBoundingClientRect = () => ({left:0,right:1400,top:0,bottom:900,width:1400,height:900} as DOMRect)
+ document.body.append(layer)
+ try { expect(browserPopupOverlapsPane(pane)).toBe(true) } finally { layer.remove() }
+ expect(browserPopupOverlapsPane(pane)).toBe(false)
+})
 it('ignores the browser docking frame while preserving occlusion from another floating activity', () => {
  const sheet = document.createElement('div')
  sheet.setAttribute('role', 'dialog'); sheet.dataset.state = 'open'; sheet.dataset.activityDock = 'browser'

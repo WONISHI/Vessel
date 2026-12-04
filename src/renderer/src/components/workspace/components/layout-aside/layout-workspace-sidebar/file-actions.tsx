@@ -11,13 +11,11 @@ import { useWorkspace } from "@/components/workspace/hooks/useWorkspace"
 import type { WorkspaceNode } from "@/components/workspace/types/workspace"
 import { useRouter } from "@vessel/react-router"
 import { localFileURL } from "@vessel/utils"
-import { Columns2, ArrowLeft, ArrowRight, ExternalLink, Code, Copy, FileDown, File, FilePlus2, FolderOpen, FolderPlus, Globe, Send, Pencil, Pin, Paperclip, Search, Trash2, Images, SquareTerminal } from "lucide-react"
+import { Columns2, ArrowLeft, ArrowRight, ExternalLink, Code, Copy, ClipboardPaste, FileDown, File, FilePlus2, FolderOpen, FolderPlus, Globe, Send, Pencil, Pin, Paperclip, Search, Trash2, Images, SquareTerminal } from "lucide-react"
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
 const PdfExportDialog = lazyWithRetry(() => import("@/components/pdf-export/pdf-export-dialog"))
-
-let copiedFiles: string[] = []
 
 /** 普通文件右键菜单，成功后更新标签与目录缓存。删除使用系统废纸篓。 */
 export function FileActions({
@@ -44,6 +42,15 @@ export function FileActions({
   const router = useRouter()
   const [pdfExportOpen, setPdfExportOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [hasClipboardFiles, setHasClipboardFiles] = useState(false)
+  useEffect(() => {
+    if (!menuOpen || multiple) return
+    let active = true
+    void window.electronAPI.readClipboardFiles().then((paths) => {
+      if (active) setHasClipboardFiles(paths.length > 0)
+    }).catch(() => { if (active) setHasClipboardFiles(false) })
+    return () => { active = false }
+  }, [menuOpen, multiple])
   const [attachmentsEnabled, setAttachmentsEnabled] = useState(false)
   const imageFile = node.type !== "directory" && /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(node.name)
   useEffect(() => {
@@ -210,7 +217,7 @@ export function FileActions({
   }
   return (
     <>
-      <ContextMenu onOpenChange={setMenuOpen}>
+      <ContextMenu onOpenChange={(open) => { setHasClipboardFiles(false); setMenuOpen(open) }}>
         <ContextMenuTrigger asChild>
           <div
             data-file-context-open={menuOpen}
@@ -343,31 +350,33 @@ export function FileActions({
             </ContextMenuItem>
           )}
           <ContextMenuItem
+            disabled={busy}
             onSelect={() => {
-              copiedFiles = targets.map((item) => item.path)
+              setBusy(true)
+              void window.electronAPI.copyWorkspaceFiles(workspace.path, targets.map((item) => item.path))
+                .catch((error) => toast.error(String(error)))
+                .finally(() => setBusy(false))
             }}
           >
             <Copy />
             复制
           </ContextMenuItem>
-          {!multiple && copiedFiles.length > 0 && (
+          {!multiple && hasClipboardFiles && (
             <ContextMenuItem
               disabled={busy}
               onSelect={() => {
-                const sources = copiedFiles
                 const destination = node.type === "directory" ? node.path : node.path.replace(/[\\/][^\\/]+$/, "")
                 setBusy(true)
                 void window.electronAPI
-                  .transferWorkspaceFiles(workspace.path, sources, destination, true, true)
+                  .pasteWorkspaceFiles(workspace.path, destination)
                   .then(() => {
-                    if (copiedFiles === sources) copiedFiles = []
                     onChanged()
                   })
                   .catch((error) => toast.error(String(error)))
                   .finally(() => setBusy(false))
               }}
             >
-              <Copy />
+              <ClipboardPaste />
               粘贴
             </ContextMenuItem>
           )}

@@ -1,6 +1,8 @@
 import { removeBackground } from "@vessel/image-matting"
+import { installBundledGzipFetch } from "./bundled-gzip-fetch"
 
 self.onmessage = async (event: MessageEvent<{ image: Blob; publicPath: string }>) => {
+  const restore = import.meta.env.VESSEL_PACKED_MATTING ? installBundledGzipFetch(event.data.publicPath) : undefined
   try {
     const blob = await removeBackground(event.data.image, {
       publicPath: event.data.publicPath,
@@ -15,5 +17,5 @@ self.onmessage = async (event: MessageEvent<{ image: Blob; publicPath: string }>
     self.postMessage({ blob })
   } catch (error) {
     self.postMessage({ error: error instanceof Error ? error.message : String(error) })
-  }
+  } finally { restore?.() }
 }

@@ -1,4 +1,5 @@
-import * as GG from '../out/types'; // Import types from back-end (requires `npm run compile-src`)
+// Vessel bundles the backend source directly; no upstream out/types declarations are generated.
+import * as GG from '../src/types';
 
 declare global {
 

@@ -10,9 +10,11 @@ All three notices are also included in the isolated Webview document.
 
 ## What is ported
 
-The active Git history and project Git Graph tab both mount
-`src/renderer/src/components/git-graph/original-view.tsx`. They run the actual
-upstream `web` scripts and CSS, rather than a React recreation of the table.
+Only the separate project Git Graph tab mounts
+`src/renderer/src/components/git-graph/original-view.tsx`, running the actual
+upstream `web` scripts and CSS. The Git activity's history page retains its
+existing `@tomplum/react-git-log` tree and file/diff panes. Alternative history
+themes are still under evaluation; no theme selector or replacement is enabled.
 
 | Original feature | Vessel integration |
 | --- | --- |
@@ -41,6 +43,9 @@ bound view to a different repository through the Webview protocol.
 - The iframe has scripts enabled without same-origin privileges. Requests and
   state updates are checked against the frame and a fresh per-instance token.
   Its CSP permits the bundled scripts/styles and data images only.
+- The app CSP includes build-generated SHA-256 hashes for the bridge and original
+  Webview script, because `srcdoc` inherits its parent's policy. Bootstrap data is
+  a separate JSON data block so changing repositories never invalidates those hashes.
 - The VS Code configuration/URI/event interfaces are replaced by
   `upstream/src/vessel-host.ts`. `DataSource` uses a buffer-preserving Vessel Git
   launcher instead of the extension's separate askpass server; `iconv-lite`

@@ -155,19 +155,33 @@ export function useGitCommitActions(repo: GitRepositoryState, requestConfirmatio
   }
 
   const [pullRequest, setPullRequest] = useState<{ repoPath: string; remote?: string; branch?: string } | null>(null)
+  const activePull = useRef<{ repoPath: string; id: string } | null>(null)
+  const cancelPull = async () => {
+    const request = activePull.current
+    return request ? window.electronAPI.git.cancelPull(request.repoPath, request.id) : false
+  }
   const handlePull = (remote?: string, branch?: string) => {
     if (!remotePendingRef.current) setPullRequest({ repoPath, remote, branch })
   }
   const submitPull = async (selection: GitPullSelection) => {
     if (remotePendingRef.current) throw new Error("已有远程操作正在进行，请稍后重试")
+    const operation = { repoPath, id: crypto.randomUUID() }
+    activePull.current = operation
     remotePendingRef.current = true
     setRemoteOperation("pull")
     setLoading(true)
     try {
-      const res = await window.electronAPI.git.pull(repoPath, selection.remote, selection.branch, selection.options)
+      const res = await window.electronAPI.git.pull(repoPath, selection.remote, selection.branch, selection.options, operation.id)
       toast.success("拉取成功", { description: res.output ? <GitOutputDetails output={res.output} /> : undefined })
       await refresh()
+    } catch (error) {
+      if (cleanGitErrorMessage(error) === "拉取已取消") {
+        await refresh()
+        toast.info("拉取已取消")
+      }
+      throw error
     } finally {
+      if (activePull.current === operation) activePull.current = null
       remotePendingRef.current = false
       setRemoteOperation(null)
       setLoading(false)
@@ -238,5 +252,5 @@ export function useGitCommitActions(repo: GitRepositoryState, requestConfirmatio
     }
   }
 
-  return { fetchRequest, setFetchRequest, submitFetch, pullRequest, setPullRequest, submitPull, pushRequest, setPushRequest, submitPush, cancelPush, tagTarget, setTagTarget, handleCheckoutCommit, handleCreateTag, handleResetBranch, handleUndoLastCommit, handleRevertCommit, handleOpenRemoteCommit, handleCommit, handleCheckoutBranch, handleDeleteBranch, handleMergeBranch, handlePull, handlePush, handleFetch, handleInitRepo }
+  return { fetchRequest, setFetchRequest, submitFetch, pullRequest, setPullRequest, submitPull, cancelPull, pushRequest, setPushRequest, submitPush, cancelPush, tagTarget, setTagTarget, handleCheckoutCommit, handleCreateTag, handleResetBranch, handleUndoLastCommit, handleRevertCommit, handleOpenRemoteCommit, handleCommit, handleCheckoutBranch, handleDeleteBranch, handleMergeBranch, handlePull, handlePush, handleFetch, handleInitRepo }
 }

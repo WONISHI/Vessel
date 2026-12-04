@@ -41,7 +41,8 @@ export async function withGitAuthentication<T>(sender: WebContents, action: () =
     }), async () => {
       try { return await action() }
       catch (error) {
-        if (!rejected) throw error
+        // A cancelled operation must not restart through the credential retry path.
+        if (!rejected || (error instanceof Error && ["拉取已取消", "推送已取消"].includes(error.message))) throw error
         rejected = false
         return action()
       }

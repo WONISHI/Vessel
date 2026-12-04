@@ -1,5 +1,6 @@
 import { generalSettings, parseIgnoredPatterns } from "@main/settings/settings"
 import type { ContentMatch, ContentSearchOptions, ContentSearchResult } from "@vessel/type"
+import { CONTENT_SEARCH_DEFAULT_LIMIT, CONTENT_SEARCH_MAX_LIMIT } from "@vessel/type"
 import { rgPath } from "@vscode/ripgrep"
 import { BrowserWindow, dialog, type WebContents } from "electron"
 import { spawn, type ChildProcess } from "node:child_process"
@@ -46,6 +47,8 @@ async function filterScopedFiles(root: string, files: string[], args: string[], 
 export async function searchContent(options: ContentSearchOptions, signal?: AbortSignal, onProgress?: (matches: ContentMatch[]) => void): Promise<ContentSearchResult> {
   if (!options || typeof options.root !== "string" || !isAbsolute(options.root) || typeof options.query !== "string" || options.query.length > 4096) throw new Error("搜索参数无效")
   if (signal?.aborted) throw new Error("搜索已取消")
+  const limit = options.maxResults ?? CONTENT_SEARCH_DEFAULT_LIMIT
+  if (!Number.isInteger(limit) || limit < 1 || limit > CONTENT_SEARCH_MAX_LIMIT) throw new Error("搜索结果上限无效")
   const root = await realpath(options.root)
   if (!(await stat(root)).isDirectory()) throw new Error("搜索范围必须是文件夹")
   if (options.paths !== undefined && (!Array.isArray(options.paths) || options.paths.length > 100 || options.paths.some((path) => typeof path !== "string" || !path.trim() || path.length > 4096))) throw new Error("搜索范围无效")
@@ -62,7 +65,7 @@ export async function searchContent(options: ContentSearchOptions, signal?: Abor
   }
   const targets = [...new Set(paths)].filter((path, _index, all) => !all.some((parent) => parent !== path && (parent === "." || path.startsWith(`${parent}${sep}`))))
   if (!options.query) return { matches: [], truncated: false }
-  const args = ["--json", "--hidden", "--glob", "!.git/**", "--color", "never"]
+  const args = ["--json", "--no-config", "--hidden", "--glob", "!**/.git/**", "--color", "never"]
   if (!options.includeIgnored) {
     for (const pattern of parseIgnoredPatterns(generalSettings().ignoredFiles)) {
       args.push("--glob", `!${pattern}/**`, "--glob", `!${pattern}`)
@@ -92,6 +95,7 @@ export async function searchContent(options: ContentSearchOptions, signal?: Abor
   return new Promise((resolveResult, reject) => {
     const child: ChildProcess = spawn(rgPath.replace(/app\.asar([/\\])/, "app.asar.unpacked$1"), args, { cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] })
     const matches: ContentMatch[] = []
+    let truncated = false
     let sent = 0
     let batchTimer: ReturnType<typeof setTimeout> | undefined
     const flush = () => {
@@ -122,7 +126,7 @@ export async function searchContent(options: ContentSearchOptions, signal?: Abor
       stderr = (stderr + chunk).slice(0, 4096)
     })
     child.stdout!.on("data", (chunk: string) => {
-      if (signal?.aborted) return
+      if (signal?.aborted || truncated) return
       pending += chunk
       let newline: number
       while ((newline = pending.indexOf("\n")) >= 0) {
@@ -135,23 +139,22 @@ export async function searchContent(options: ContentSearchOptions, signal?: Abor
             text = data.lines.text.replace(/\r?\n$/, "")
           const bytes = Buffer.from(text)
           let byteOffset = 0, textOffset = 0
-          const ranges = data.submatches.map((match: { start: number; end: number }) => {
+          for (const match of data.submatches as { start: number; end: number }[]) {
+            // Read one extra occurrence before declaring truncation: an exact-limit result is complete.
+            if (matches.length === limit) { truncated = true; child.kill(); return }
             const start = textOffset + bytes.subarray(byteOffset, match.start).toString("utf8").length
             const end = start + bytes.subarray(match.start, match.end).toString("utf8").length
             byteOffset = match.end
             textOffset = end
-            return { start, end }
-          })
-          for (const range of ranges) {
-            const start = Math.max(0, range.start - 120)
-            const end = Math.min(text.length, range.end + 240)
+            const previewStart = Math.max(0, start - 120)
+            const previewEnd = Math.min(text.length, end + 240)
             matches.push({
               path: resolve(root, data.path.text),
               relativePath: data.path.text.replace(/^\.\//, ""),
               line: data.line_number,
-              column: range.start + 1,
-              text: text.slice(start, end),
-              ranges: [{ start: range.start - start, end: range.end - start }]
+              column: start + 1,
+              text: text.slice(previewStart, previewEnd),
+              ranges: [{ start: start - previewStart, end: end - previewStart }]
             })
             if (onProgress) {
               if (matches.length - sent >= 1000) flush()
@@ -171,8 +174,8 @@ export async function searchContent(options: ContentSearchOptions, signal?: Abor
     child.once("close", (code) => {
       cleanup()
       if (signal?.aborted) reject(new Error("搜索已取消"))
-      else if (code !== 0 && code !== 1) reject(new Error(stderr.trim() || "搜索引擎退出异常"))
-      else { flush(); resolveResult({ matches, truncated: false }) }
+      else if (!truncated && code !== 0 && code !== 1) reject(new Error(stderr.trim() || "搜索引擎退出异常"))
+      else { flush(); resolveResult({ matches, truncated }) }
     })
   })
 }

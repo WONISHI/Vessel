@@ -86,7 +86,7 @@ export function BrowserTabs({ b }: { b: BrowserPageModel }) {
                   </button>
                 </div>
               </ContextMenuTrigger>
-              <ContextMenuContent data-browser-site-menu="" style={siteAccentStyle(item.faviconColor)} className="w-52">
+              <ContextMenuContent data-browser-site-menu="" style={siteAccentStyle(tab.faviconColor)} className="w-52">
                 <ContextMenuItem onSelect={() => addTabRightOf(item.id)}>
                   <Plus />
                   在右侧新增标签页

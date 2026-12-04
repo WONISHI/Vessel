@@ -1,5 +1,6 @@
 import { isLocalOfficeServiceWorker, LOCAL_OFFICE_SERVICE_WORKER } from "./local-service-worker"
 import { hideOfficeFeatureTips } from "./hide-feature-tips"
+import { readOfficeResource } from "./read-office-resource"
 import { app, BrowserWindow, dialog, type WebContents } from "electron"
 import { readFile, realpath, rename, stat, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
@@ -50,7 +51,7 @@ export function serveOffice() {
           res.writeHead(403).end()
           return
         }
-        let data = await readFile(path)
+        let data = isOffice ? await readOfficeResource(root, path) : await readFile(path)
         if (isOffice && /\/web-apps\/apps\/[^/]+\/main\/app\.js$/.test(pathname)) {
           data = Buffer.from(hideOfficeFeatureTips(data.toString("utf8")))
         }

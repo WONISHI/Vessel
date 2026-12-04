@@ -19,6 +19,7 @@ import { getDatabaseStorageBytes } from "./system-info"
 import type { SystemInfo } from "@vessel/type"
 import { readdir, realpath } from "fs/promises"
 import { directoryNodes } from "./directory-nodes"
+import { filterGitIgnoredEntries } from "./git-ignored-entries"
 import { workspaceSessions } from "./workspace-sessions"
 import { workspaceSession } from "./workspace-session-store"
 import { basename, extname, isAbsolute, join, relative, resolve } from "path"
@@ -115,7 +116,7 @@ export class WelcomeModule extends BaseModule {
 
       this.registerHandler("workspace:scanActivity", (_event, root: string) => scanWorkspaceActivity(root))
 
-      this.registerHandler("workspace:readDirectory", async (_event, root: string, directory: string, options?: { includeIgnored?: boolean; hideAttachmentFolders?: boolean; metadata?: boolean }) => {
+      this.registerHandler("workspace:readDirectory", async (_event, root: string, directory: string, options?: { includeIgnored?: boolean; respectGitIgnore?: boolean; hideAttachmentFolders?: boolean; metadata?: boolean }) => {
         if (typeof root !== "string" || typeof directory !== "string") throw new TypeError("目录路径必须为字符串")
         const rootRealPath = realpath(root)
         const [rootPath, directoryPath] = await Promise.all([rootRealPath, directory === root ? rootRealPath : realpath(directory)])
@@ -133,7 +134,8 @@ export class WelcomeModule extends BaseModule {
           if (entry.isDirectory() && hiddenFolders.has(join(childPath, entry.name))) return false
           return (entry.isDirectory() || entry.isFile() || entry.isSymbolicLink()) && (options?.includeIgnored === true || !isIgnoredEntry(entry.name, ignoredPatterns))
         })
-        return directoryNodes(directoryPath, filtered, options?.metadata !== false, rootPath)
+        const visible = options?.respectGitIgnore === true ? await filterGitIgnoredEntries(directoryPath, filtered) : filtered
+        return directoryNodes(directoryPath, visible, options?.metadata !== false, rootPath)
       })
 
       this.registerHandler("workspace-session:get", async (_event, key: string) => {

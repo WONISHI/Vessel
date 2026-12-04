@@ -15,6 +15,7 @@ import { sortWorkspaceNodes, type FileSortBy, type FileSortOrder } from "@/compo
 import { useShowGitDecorations } from "@/features/file-icons/state"
 import { refreshGitDecorations } from "@/features/git-decorations"
 import { useFileChanges } from "@/components/workspace/hooks/file-changes"
+import { WorkspaceVisible } from "@/components/workspace/components/layout-main/document-cache"
 import { useWorkspace } from "@/components/workspace/hooks/useWorkspace"
 import type { WorkspaceNode } from "@/components/workspace/types/workspace"
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
@@ -77,15 +78,16 @@ export default function WorkspaceTree({
   const selectionRoot = useRef<HTMLDivElement>(null)
   const { rowHeight, indent, gap } = layout
   const showGit = useShowGitDecorations()
+  const visible = useContext(WorkspaceVisible)
   // Git status only changes with Git activity: refresh on mount, focus and Git page events, never per edit.
   useEffect(() => {
-    if (!showGit || !workspace.path) return
+    if (!visible || !showGit || !workspace.path) return
     const refresh = () => { void refreshGitDecorations(workspace.path) }
     refresh()
     window.addEventListener("focus", refresh)
     window.addEventListener("vessel:git-changed", refresh)
     return () => { window.removeEventListener("focus", refresh); window.removeEventListener("vessel:git-changed", refresh) }
-  }, [showGit, workspace.path])
+  }, [showGit, workspace.path, visible])
   const [selection, setSelection] = useState<string[]>([])
   const anchor = useRef<string | undefined>(undefined)
   useEffect(() => {
@@ -183,6 +185,16 @@ export default function WorkspaceTree({
     const parents = new Set(changes.filter((change) => change.type !== "update").map((change) => change.path.replace(/[\\/][^\\/]+$/, "")))
     for (const parent of parents) if (parent === workspace.path || directories[parent]) void loadDirectoryChildren(parent)
   })
+  useEffect(() => {
+    const resumed = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== workspace.path || recent) return
+      // 项目隐藏时原生监听可能已释放。重新读取根目录和展开目录，保留已有行与滚动位置。
+      // 不清空目录缓存；loadDirectoryChildren 的 pending 表负责合并同目录的重复请求。
+      for (const path of new Set([workspace.path, ...expandedFolders])) void loadDirectoryChildren(path)
+    }
+    window.addEventListener("vessel:workspace-watch-resumed", resumed)
+    return () => window.removeEventListener("vessel:workspace-watch-resumed", resumed)
+  }, [workspace.path, expandedFolders, recent])
 
   /** Performs the transfer operation. */
   const transfer = async (paths: string[], destination: string, external: boolean) => {

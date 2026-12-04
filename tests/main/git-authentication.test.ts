@@ -49,3 +49,13 @@ it("declines background authentication without opening a credential dialog", asy
   expect(sender.send).not.toHaveBeenCalled()
   expect(ipcMain.listenerCount("git:auth-response")).toBe(0)
 })
+
+it.each(["拉取已取消", "推送已取消"])("does not retry %s after an earlier credential rejection", async (message) => {
+  mode.rejected = true
+  const sender = Object.assign(new EventEmitter(), { id: 12, isDestroyed: () => false, send: vi.fn() })
+  const action = vi.fn().mockRejectedValueOnce(new Error(message)).mockResolvedValue("must not run")
+  try {
+    await expect(withGitAuthentication(sender as unknown as WebContents, action)).rejects.toThrow(message)
+    expect(action).toHaveBeenCalledOnce()
+  } finally { mode.rejected = false }
+})

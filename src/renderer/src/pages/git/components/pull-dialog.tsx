@@ -12,12 +12,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cleanGitErrorMessage } from "@/pages/git/utils"
 import { toast } from "@/components/ui/sonner"
 
-export function PullDialog({ repoPath, initialRemote, initialBranch, onClose, onPull }: { repoPath: string; initialRemote?: string; initialBranch?: string; onClose: () => void; onPull: (selection: GitPullSelection) => Promise<void> }) {
+export function PullDialog({ repoPath, initialRemote, initialBranch, onClose, onPull, onCancel }: { repoPath: string; initialRemote?: string; initialBranch?: string; onClose: () => void; onPull: (selection: GitPullSelection) => Promise<void>; onCancel?: () => Promise<boolean> }) {
   const [info, setInfo] = useState<GitPushInfo>()
   const [remote, setRemote] = useState("")
   const [branch, setBranch] = useState("")
   const [options, setOptions] = useState<GitPullOptions>({ commit: true, log: false, noFastForward: false, rebase: false })
   const [busy, setBusy] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState("")
   const current = info?.branches.find((item) => item.current)
@@ -52,14 +53,24 @@ export function PullDialog({ repoPath, initialRemote, initialBranch, onClose, on
     if (busy || refreshing || !remote || !branch || !current) return
     setBusy(true); setError("")
     try { await onPull({ remote, branch, options }); onClose() }
-    catch (reason) { toast.error(cleanGitErrorMessage(reason)) }
-    finally { setBusy(false) }
+    catch (reason) {
+      const message = cleanGitErrorMessage(reason)
+      if (message === "拉取已取消") onClose()
+      else toast.error(message)
+    }
+    finally { setBusy(false); setCancelling(false) }
+  }
+  const cancel = async () => {
+    if (!onCancel || cancelling) return
+    setCancelling(true)
+    try { if (!await onCancel()) setCancelling(false) }
+    catch (reason) { setCancelling(false); toast.error(cleanGitErrorMessage(reason)) }
   }
   const names = [...new Set([branch, ...(info ? branchesFor(info, remote) : [])].filter(Boolean))]
   return <GitPageDialog open onOpenChange={(open) => { if (!open && !busy && !refreshing) onClose() }}>
     <GitPageDialogContent showCloseButton={!busy && !refreshing} className={`git-dialog git-tag-dialog flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 ${busy ? "max-w-[320px] border-0" : "max-w-[460px]"}`} onInteractOutside={(event) => { if (busy || refreshing) event.preventDefault() }}>
       <RemoteDialogHeader hidden={busy} icon={<Download className="size-4" />} title="拉取分支" description="选择远程分支，将更新整合到当前本地分支。" />
-      {busy ? <GitOperationLoading inline operation="pull" branch={current?.name || branch} /> : <form className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); void submit() }}>
+      {busy ? <GitOperationLoading inline operation="pull" repoPath={repoPath} branch={current?.name || branch} onCancel={onCancel ? () => { void cancel() } : undefined} cancelling={cancelling} /> : <form className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); void submit() }}>
         <fieldset disabled={refreshing} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto px-5 py-4 text-xs">
           <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2">
             <span className="text-right text-stone-500 dark:text-stone-400">从仓库拉取</span><Select value={remote} disabled={!info?.remotes.length} onValueChange={(value) => { if (!value || !info) return; setRemote(value); const names = branchesFor(info, value); setBranch(names.includes(current?.name || "") ? current!.name : names[0] || "") }}><SelectTrigger aria-label="从仓库拉取" className="git-tag-field h-8 w-full text-xs"><SelectValue placeholder="选择仓库" /></SelectTrigger><SelectContent>{info?.remotes.map((item) => <SelectItem key={item.name} value={item.name}>{item.name}</SelectItem>)}</SelectContent></Select>

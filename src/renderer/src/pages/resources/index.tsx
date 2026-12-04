@@ -7,7 +7,7 @@ import { RouteLoading } from "@/components/ui/route-loading"
 import { useNavigate } from "react-router-dom"
 import WorkspacePage from "@/components/workspace/index"
 import type { WorkspaceData } from "@vessel/type"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { readLibraryMeta, rememberLibraryProject } from "./library-state"
 import { readSelectedResourceProject, restoreSelectedResourceProject, selectResourceProject } from "./current-project"
 
@@ -59,7 +59,34 @@ export function ResourceRoute() {
     return () => window.removeEventListener("vessel:resource-changed", update)
   }, [])
   const [visited, setVisited] = useState<Record<string, WorkspaceData>>({})
+  // 2026-12 性能优化：项目切换只隐藏 DOM 会保留整棵工作区及其后台任务，需同时限制挂载数量。
+  // 这里的保护状态由工作区上报；尚未上报时也不能假定安全，避免恢复会话期间误卸载 Office。
+  const protection = useRef(new Map<string, boolean>())
+  const [cacheRevision, setCacheRevision] = useState(0)
+  const reportProtection = useCallback((path: string, protectedEditor: boolean) => {
+    if (protection.current.get(path) === protectedEditor) return
+    protection.current.set(path, protectedEditor)
+    setCacheRevision(value => value + 1)
+  }, [])
   if (project && !visited[project.path]) setVisited((previous) => ({ ...previous, [project.path]: { name: project.name, path: project.path, files: [] } }))
+  useEffect(() => {
+    // 按访问顺序保留最近三个项目；当前项目和 Office/绘图项目不参与淘汰，故三是软上限。
+    // 可淘汰编辑器沿用 document-cache 的判定：文本草稿/视图由 document-session 保留，标签由会话恢复。
+    // 修改淘汰规则时同时核对 resource-project-sessions.test.tsx，不能只按数量强制卸载所有编辑器。
+    setVisited(previous => {
+      const entries = Object.entries(previous)
+      const current = entries.find(([path]) => path === project?.path)
+      const ordered = [...entries.filter(([path]) => path !== project?.path), ...(current ? [current] : [])]
+      let remaining = ordered.length
+      const retained = ordered.filter(([path]) => {
+        if (remaining <= 3 || path === project?.path || protection.current.get(path) !== false) return true
+        protection.current.delete(path)
+        remaining--
+        return false
+      })
+      return retained.every(([path], index) => entries[index]?.[0] === path) && retained.length === entries.length ? previous : Object.fromEntries(retained)
+    })
+  }, [project?.path, cacheRevision])
 
   useEffect(() => {
     if (project?.initialFile) {
@@ -87,6 +114,7 @@ export function ResourceRoute() {
             initialFile={entry.path === project?.path ? project.initialFile : undefined}
             scope="resources"
             active={entry.path === project?.path}
+            onCacheProtectionChange={reportProtection}
           />
         </div>
       ))}

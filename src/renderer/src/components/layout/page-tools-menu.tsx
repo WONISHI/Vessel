@@ -2,7 +2,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { gitGraphTabPath } from "../../../../shared/git-graph-tab"
 import { useOpenedResourceProjects } from "@/pages/resources/opened-projects"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { Check, CircleQuestionMark, History, ExternalLink, FolderOpen, GitBranch, Blocks, Maximize, Minimize, PanelLeftClose, PanelLeftOpen, PanelTopClose, PanelTopOpen, RefreshCcw, Search, SquareTerminal } from "lucide-react"
+import { Check, CircleQuestionMark, History, ExternalLink, FolderOpen, GitBranch, Blocks, Maximize, Minimize, PanelLeftClose, PanelLeftOpen, PanelTopClose, PanelTopOpen, RefreshCcw, Search, SquareTerminal, AppWindow } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { useWorkspaceSync } from "./use-workspace-sync"
@@ -17,9 +17,10 @@ import { useProjectSwitchConfirmation } from "@/pages/resources/use-project-swit
 import type { FilePickerRequest, FilePickerWorkspace } from "@/components/workspace-file-picker/types"
 import { ApiHelpDialog } from "@/pages/postman/components/api-help-dialog"
 import { cn } from "@/lib/utils"
+import type { WorkspaceFullscreenControl } from "@/components/workspace/workspace-fullscreen-state"
 import "@vscode/codicons/dist/codicon.css"
 
-export function PageToolsMenu({ browser }: { browser: boolean }) {
+export function PageToolsMenu({ browser, standaloneBrowser = false }: { browser: boolean; standaloneBrowser?: boolean }) {
   const tabs = useBrowserTabs()
   const activeURL = tabs.find(tab => tab.active)?.url ?? ""
   const [externalURL, setExternalURL] = useState<string | null>(null)
@@ -31,6 +32,19 @@ export function PageToolsMenu({ browser }: { browser: boolean }) {
   const [consoleOpen, setConsoleOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const sidebarAction = useRef<((open: boolean) => void) | undefined>(undefined)
+  const [pageFullscreen, setPageFullscreen] = useState(false)
+  const [canFullscreen, setCanFullscreen] = useState(false)
+  const fullscreenAction = useRef<((fullscreen: boolean) => void) | undefined>(undefined)
+  const requestFullscreen = () => {
+    fullscreenAction.current = undefined
+    setCanFullscreen(false)
+    const receive: WorkspaceFullscreenControl = (fullscreen, change) => {
+      setPageFullscreen(fullscreen)
+      setCanFullscreen(true)
+      fullscreenAction.current = change
+    }
+    window.dispatchEvent(new CustomEvent("vessel:request-workspace-fullscreen", { detail: receive }))
+  }
   const requestSidebar = () => window.dispatchEvent(new CustomEvent("vessel:request-page-sidebar-state", {
     detail: (open: boolean, change: (open: boolean) => void) => { setSidebarOpen(open); sidebarAction.current = change }
   }))
@@ -92,7 +106,7 @@ export function PageToolsMenu({ browser }: { browser: boolean }) {
   return <><DropdownMenu modal={false} onOpenChange={(open) => {
     if (!open) return
     if (!browser && !apiClient) window.dispatchEvent(new Event("vessel:request-workspace-console-state"))
-    if (workspace || resources) { requestSidebar(); requestEditorRoot() }
+    if (workspace || resources) { requestSidebar(); requestEditorRoot(); requestFullscreen() }
     if (workspace) window.dispatchEvent(new Event("vessel:request-page-sync-state"))
   }}>
     <DropdownMenuTrigger asChild><button type="button" aria-label="页面工具" data-title="页面工具" className="flex size-6 items-center justify-center rounded text-stone-500 hover:bg-stone-200 dark:text-stone-400 dark:hover:bg-white/10"><i aria-hidden="true" className="codicon codicon-tools !text-base" /></button></DropdownMenuTrigger>
@@ -114,9 +128,11 @@ export function PageToolsMenu({ browser }: { browser: boolean }) {
           <Search />快捷操作<span className="ml-auto text-[10px] opacity-70">Ctrl + 空格</span>
         </DropdownMenuItem>}
         <DropdownMenuItem className={itemClass} onSelect={() => window.dispatchEvent(new Event("vessel-browser-open-find"))}><Search />搜索</DropdownMenuItem>
+        {!standaloneBrowser && <DropdownMenuItem className={itemClass} onSelect={() => window.dispatchEvent(new Event("vessel-browser-detach-tab"))}><AppWindow />在独立窗口中打开</DropdownMenuItem>}
         <DropdownMenuItem className={itemClass} disabled={!isOpenableUrl(activeURL)} onSelect={() => setExternalURL(activeURL)}><ExternalLink />在默认浏览器中打开</DropdownMenuItem>
       </> : <>
         <DropdownMenuItem className={itemClass} onSelect={() => window.dispatchEvent(new Event("vessel:toggle-workspace-console"))}><SquareTerminal />{consoleOpen ? "关闭控制台" : "打开控制台"}</DropdownMenuItem>
+        {(workspace || resources) && <DropdownMenuItem className={itemClass} disabled={!canFullscreen} onSelect={() => fullscreenAction.current?.(!pageFullscreen)}>{pageFullscreen ? <Minimize /> : <Maximize />}{pageFullscreen ? "退出全屏" : "全屏"}</DropdownMenuItem>}
         {(workspace || resources) && <DropdownMenuItem className={itemClass} onSelect={() => sidebarAction.current?.(!sidebarOpen)}>{sidebarOpen ? <PanelLeftClose /> : <PanelLeftOpen />}{sidebarOpen ? "关闭侧边栏" : "打开侧边栏"}</DropdownMenuItem>}
         {(workspace || resources) && <DropdownMenuItem className={itemClass} disabled={!editorRoot || openingEditor} onSelect={() => { void openInEditor() }}><ExternalLink />{openingEditor ? "正在打开…" : "在编辑器中打开"}</DropdownMenuItem>}
         {(workspace || resources) && <DropdownMenuSub>

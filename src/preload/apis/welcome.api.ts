@@ -9,7 +9,7 @@ export const welcomeAPI = {
   optimizeMemory: (): Promise<{ beforeBytes: number; afterBytes: number; targets: number; failed: number }> => ipcRenderer.invoke("performance:optimizeMemory"),
   scanWorkspaceActivity: (root: string): Promise<Record<string, { date: string; create: number; update: number; delete: number }>> => ipcRenderer.invoke("workspace:scanActivity", root),
   /** Reads workspace directory. */
-  readWorkspaceDirectory: (root: string, directory: string, options?: { includeIgnored?: boolean; hideAttachmentFolders?: boolean; metadata?: boolean }) => ipcRenderer.invoke("workspace:readDirectory", root, directory, options),
+  readWorkspaceDirectory: (root: string, directory: string, options?: { includeIgnored?: boolean; respectGitIgnore?: boolean; hideAttachmentFolders?: boolean; metadata?: boolean }) => ipcRenderer.invoke("workspace:readDirectory", root, directory, options),
   /**
    * 选择文件夹，并将工作区打开信息保存到数据库。
    */

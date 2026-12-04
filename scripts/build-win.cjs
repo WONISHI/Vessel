@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Windows packaging runner and builder hooks use CommonJS. */
 const { spawn } = require("node:child_process")
 const { createReadStream } = require("node:fs")
 const fs = require("node:fs/promises")
@@ -107,7 +108,9 @@ async function main() {
           electronDist: archive,
           directories: { app: staged, output: path.join(root, "dist"), buildResources: path.join(root, "build") },
           beforeBuild: path.join(__dirname, "use-prepared-dependencies.cjs"),
-          files: ["out/**/*", "package.json", "!**/*.map", { from: path.join(staged, "node_modules"), to: "node_modules", filter: ["**/*", "!**/*.map", "!**/*.pdb", ...sqliteFilters, ...nativeFilters] }],
+          // Cross-platform builds use a temporary app directory; resolve hooks against the real checkout.
+          beforePack: path.join(__dirname, "prepare-package.cjs"),
+          files: ["out/**/*", "package.json", "!**/*.map", "!**/.DS_Store", "!**/Thumbs.db", { from: path.join(staged, "node_modules"), to: "node_modules", filter: ["**/*", "!**/*.map", "!**/*.pdb", "!**/.DS_Store", "!**/Thumbs.db", ...sqliteFilters, ...nativeFilters] }],
           extraResources: build.extraResources.map((resource) => ({ ...resource, from: path.resolve(root, resource.from) })),
           afterPack: path.join(__dirname, "verify-office-package.cjs")
         }

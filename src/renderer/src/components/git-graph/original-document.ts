@@ -1,5 +1,6 @@
 import { script, css, licenses } from "virtual:vessel-original-git-graph"
 import type { OriginalGraphBootstrap } from "../../../../shared/original-git-graph"
+import { originalGraphBridge, originalGraphScriptForHtml } from "../../../../shared/original-git-graph-bridge"
 
 const json = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029")
 /** The original Webview shell, styles and scripts, isolated from Vessel CSS and globals. */
@@ -11,21 +12,13 @@ export function originalGraphDocument(bootstrap: OriginalGraphBootstrap, token: 
     body.vscode-light{--vscode-editor-background:#fff;--vscode-editor-foreground:#24292f;--vscode-editorSuggestWidget-foreground:#24292f;--vscode-editorWidget-background:#f5f5f5;--vscode-menu-background:#fff;--vscode-menu-foreground:#24292f;--vscode-menu-selectionForeground:#24292f;--vscode-input-background:#fafafa;--vscode-input-foreground:#24292f;--vscode-input-placeholderForeground:#9196a1}
     body.vscode-dark{--vscode-editor-background:#22272e;--vscode-editor-foreground:#cdd9e5;--vscode-editorSuggestWidget-foreground:#cdd9e5;--vscode-editorWidget-background:#2d333b;--vscode-menu-background:#2d333b;--vscode-menu-foreground:#cdd9e5;--vscode-menu-selectionForeground:#fff;--vscode-input-background:#1c2128;--vscode-input-foreground:#cdd9e5;--vscode-input-placeholderForeground:#8b949e}
     body{font:13px var(--vscode-font-family);color:var(--vscode-editor-foreground)}${selectors}`
-  const bridge = `var initialState=${json(bootstrap.initialState)},globalState=${json(bootstrap.globalState)},workspaceState=${json(bootstrap.workspaceState)};
-    const vesselToken=${json(token)};let vesselState=${json(state ?? null)};
-    function acquireVsCodeApi(){return{getState:()=>vesselState,setState:value=>{vesselState=value;parent.postMessage({type:'vessel-git-graph-state',token:vesselToken,state:value},'*')},postMessage:message=>parent.postMessage({type:'vessel-git-graph-request',token:vesselToken,message},'*')}}
-    window.addEventListener('message',event=>{if(event.source!==parent||event.data?.token!==vesselToken)return;const data=event.data;
-      if(data.type==='vessel-git-graph-response')for(const message of data.messages)window.dispatchEvent(new MessageEvent('message',{data:message}));
-      if(data.type==='vessel-git-graph-theme')document.body.className=data.dark?'vscode-dark':'vscode-light';
-      if(data.type==='vessel-git-graph-find'){document.getElementById('findBtn')?.click();}
-    });
-    window.addEventListener('load',()=>parent.postMessage({type:'vessel-git-graph-ready',token:vesselToken},'*'));`
-  return `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${token}'; style-src 'unsafe-inline'; img-src data:; font-src data:;"><title>Git Graph</title><style>${css}\n${theme}</style></head>
+  const data = json({ ...bootstrap, token, state: state ?? null })
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${token}'; style-src 'unsafe-inline'; img-src data:; font-src data:;"><title>Git Graph</title><style>${css}\n${theme}</style></head>
     <body class="${dark ? "vscode-dark" : "vscode-light"}"><div id="view" tabindex="-1"><div id="controls">
-      <span id="repoControl"><span class="unselectable">Repo: </span><div id="repoDropdown" class="dropdown"></div></span>
-      <span id="branchControl"><span class="unselectable">Branches: </span><div id="branchDropdown" class="dropdown"></div></span>
-      <label id="showRemoteBranchesControl"><input type="checkbox" id="showRemoteBranchesCheckbox" tabindex="-1"><span class="customCheckbox"></span>Show Remote Branches</label>
-      <div id="findBtn" title="Find"></div><div id="terminalBtn" title="Open a Terminal for this Repository"></div><div id="settingsBtn" title="Repository Settings"></div><div id="fetchBtn"></div><div id="refreshBtn"></div>
+      <span id="repoControl"><span class="unselectable">仓库： </span><div id="repoDropdown" class="dropdown"></div></span>
+      <span id="branchControl"><span class="unselectable">分支： </span><div id="branchDropdown" class="dropdown"></div></span>
+      <label id="showRemoteBranchesControl"><input type="checkbox" id="showRemoteBranchesCheckbox" tabindex="-1"><span class="customCheckbox"></span>显示远程分支</label>
+      <div id="findBtn" title="搜索"></div><div id="terminalBtn" title="打开当前仓库的终端"></div><div id="settingsBtn" title="仓库设置"></div><div id="fetchBtn"></div><div id="refreshBtn"></div>
     </div><div id="content"><div id="commitGraph"></div><div id="commitTable"></div></div><div id="footer"></div></div><div id="scrollShadow"></div>
-    <script nonce="${token}">${bridge}</script><script nonce="${token}">${script.replace(/<\/script/gi, "<\\/script")}</script><!-- ${licenses.replace(/--/g, "—")} --></body></html>`
+    <script id="vessel-git-graph-bootstrap" type="application/json">${data}</script><script nonce="${token}">${originalGraphBridge}</script><script nonce="${token}">${originalGraphScriptForHtml(script)}</script><!-- ${licenses.replace(/--/g, "—")} --></body></html>`
 }

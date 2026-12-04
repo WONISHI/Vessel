@@ -3,12 +3,57 @@ import { afterEach, expect, it, vi } from "vitest"
 import { SearchPanel } from "@/pages/search/components/search-panel"
 import { registerEditorSearchHighlights } from "@/pages/search/editor-search-highlights"
 import type { editor } from "monaco-editor"
+import { Profiler } from "react"
 
 vi.mock("@/features/file-icons", () => ({ FileThemeIcon: () => null }))
 vi.mock("@/pages/search/replace-search-results", () => ({ replaceSearchResults: vi.fn().mockResolvedValue(undefined) }))
 vi.mock("@/pages/search/use-live-search-results", () => ({ useLiveSearchResults: (result: unknown) => result }))
 vi.mock("@/components/workspace/components/layout-aside/layout-workspace-sidebar/utils", () => ({ getFilePresentation: () => ({ color: "" }) }))
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+it("uses the shared Checkbox and reruns search when ignored files are included", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
+  const searchContent = vi.fn(async () => ({ matches: [], truncated: false }))
+  vi.stubGlobal("electronAPI", { cancelContentSearch: vi.fn(), searchContent })
+  render(<SearchPanel root="/project" onSelect={vi.fn()} />)
+  const checkbox = screen.getByRole("checkbox", { name: "包含被忽略文件" })
+  expect(checkbox.tagName).toBe("BUTTON")
+  expect(checkbox.getAttribute("aria-checked")).toBe("false")
+  fireEvent.change(screen.getByLabelText("搜索文件内容"), { target: { value: "needle" } })
+  await waitFor(() => expect(searchContent).toHaveBeenCalledTimes(1))
+  fireEvent.click(checkbox)
+  expect(checkbox.getAttribute("aria-checked")).toBe("true")
+  await waitFor(() => expect(searchContent).toHaveBeenCalledTimes(2))
+  expect(searchContent.mock.calls[1][0]).toMatchObject({ includeIgnored: true })
+})
+
+it("coalesces rapid progress batches, retains the final batch and exposes an adjustable subset limit", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
+  let progress: (value: any) => void = () => undefined
+  let finish!: (value: any) => void
+  const searchContent = vi.fn((_options: any) => new Promise<any>(resolve => { finish = resolve }))
+  vi.stubGlobal("electronAPI", { cancelContentSearch: vi.fn(), searchContent, onContentSearchProgress: (listener: typeof progress) => { progress = listener; return () => {} } })
+  let commits = 0
+  const { container } = render(<Profiler id="search" onRender={() => commits++}><SearchPanel root="/project" onSelect={vi.fn()} /></Profiler>)
+  fireEvent.change(screen.getByLabelText("搜索文件内容"), { target: { value: "a" } })
+  await waitFor(() => expect(searchContent).toHaveBeenCalledOnce())
+  expect(searchContent.mock.calls[0][0].maxResults).toBe(20000)
+  const requestId = searchContent.mock.calls[0][0].requestId
+  const before = commits
+  vi.useFakeTimers()
+  try {
+    for (let batch = 0; batch < 20; batch++) act(() => progress({ requestId, matches: Array.from({ length: 1000 }, (_, index) => ({ path: "/project/a.ts", relativePath: "a.ts", line: batch * 1000 + index + 1, column: 1, text: "a", ranges: [{ start: 0, end: 1 }] })) }))
+    expect(commits - before).toBe(0)
+    await act(async () => { await vi.advanceTimersByTimeAsync(100) })
+    expect(commits - before).toBeLessThanOrEqual(2)
+    expect(screen.getByText("20000 处匹配 · 1 个文件 · 搜索中…")).toBeTruthy()
+    expect(container.querySelectorAll(".search-match").length).toBeLessThan(100)
+    await act(async () => finish({ matches: [], truncated: true }))
+    expect(screen.getByText(/仅显示结果子集，上限 20000/)).toBeTruthy()
+    fireEvent.click(screen.getByLabelText("更多搜索选项"))
+    expect((screen.getByLabelText("搜索结果上限") as HTMLInputElement).value).toBe("20000")
+  } finally { vi.useRealTimers() }
+})
 
 it("clears results and pending progress without changing filters, then refreshes the current search", async () => {
   vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
@@ -26,7 +71,7 @@ it("clears results and pending progress without changing filters, then refreshes
   const requestId = searchContent.mock.calls[0][0].requestId
   const match = { path: "/project/file.ts", relativePath: "file.ts", line: 1, column: 1, text: "needle", ranges: [{ start: 0, end: 6 }] }
   act(() => progress({ requestId, matches: [match] }))
-  expect(screen.getByText("1 处匹配 · 1 个文件 · 搜索中…")).toBeTruthy()
+  await waitFor(() => expect(screen.getByText("1 处匹配 · 1 个文件 · 搜索中…")).toBeTruthy())
   const stale = progress
   fireEvent.click(screen.getByLabelText("清除搜索结果"))
   act(() => stale({ requestId, matches: [match] }))
@@ -42,13 +87,13 @@ it("clears results and pending progress without changing filters, then refreshes
   const secondId = searchContent.mock.calls[1][0].requestId
   await act(async () => finish[0]({ matches: [], truncated: false }))
   act(() => progress({ requestId: secondId, matches: [match] }))
-  expect(screen.getByText("1 处匹配 · 1 个文件 · 搜索中…")).toBeTruthy()
+  await waitFor(() => expect(screen.getByText("1 处匹配 · 1 个文件 · 搜索中…")).toBeTruthy())
   await act(async () => finish[1]({ matches: [], truncated: false }))
   fireEvent.click(screen.getByLabelText("从搜索结果中移除 file.ts"))
   fireEvent.click(screen.getByLabelText("刷新搜索"))
   await waitFor(() => expect(searchContent).toHaveBeenCalledTimes(3))
   act(() => progress({ requestId: searchContent.mock.calls[2][0].requestId, matches: [match] }))
-  expect(screen.getByLabelText("从搜索结果中移除 file.ts")).toBeTruthy()
+  await waitFor(() => expect(screen.getByLabelText("从搜索结果中移除 file.ts")).toBeTruthy())
 })
 
 it("toggles advanced filters without resetting them and replaces only the remaining displayed results", async () => {
@@ -95,11 +140,11 @@ it("shows progress before completion, retains dismissals across batches and reje
   const requestId = searchContent.mock.calls[0][0].requestId
   const match = (file: string) => ({ path: `/project/${file}`, relativePath: file, line: 1, column: 1, text: "needle", ranges: [{ start: 0, end: 6 }] })
   act(() => progress({ requestId, matches: [match("one.ts")] }))
-  expect(screen.getByText("1 处匹配 · 1 个文件 · 搜索中…")).toBeTruthy()
+  await waitFor(() => expect(screen.getByText("1 处匹配 · 1 个文件 · 搜索中…")).toBeTruthy())
   fireEvent.click(screen.getByLabelText("从搜索结果中移除 one.ts"))
   act(() => progress({ requestId, matches: [match("one.ts"), match("two.ts")] }))
   expect(screen.queryByLabelText("从搜索结果中移除 one.ts")).toBeNull()
-  expect(screen.getByLabelText("从搜索结果中移除 two.ts")).toBeTruthy()
+  await waitFor(() => expect(screen.getByLabelText("从搜索结果中移除 two.ts")).toBeTruthy())
   await act(async () => finish({ matches: [], truncated: false }))
   expect(screen.getByText("1 处匹配 · 1 个文件")).toBeTruthy()
   const stale = progress
@@ -121,7 +166,7 @@ it("dismisses only the chosen file's results and restores them on a new search",
   fireEvent.click(screen.getByLabelText("从搜索结果中移除 one.ts"))
   expect(screen.queryByLabelText("从搜索结果中移除 one.ts")).toBeNull()
   expect(screen.getByText("1 处匹配 · 1 个文件")).toBeTruthy()
-  expect(screen.getByLabelText("从搜索结果中移除 two.ts")).toBeTruthy()
+  await waitFor(() => expect(screen.getByLabelText("从搜索结果中移除 two.ts")).toBeTruthy())
   expect(onSelect).not.toHaveBeenCalled()
   expect(searchContent).toHaveBeenCalledTimes(1)
   fireEvent.change(screen.getByLabelText("搜索文件内容"), { target: { value: "need" } })

@@ -7,8 +7,11 @@ This port was requested for private, local use. The upstream license does not gr
 permission to distribute derivative works; this code must not be included in a
 published Vessel build without the author's permission.
 
-`OriginalGitGraphView` is now the active complete Git Graph view in both entry
-points. It runs the original frontend, menus, dialogs, settings, find widget and
+`OriginalGitGraphView` is used only by the separate project Git Graph tab.
+The Git activity's history page retains its existing `@tomplum/react-git-log`
+tree, branch scope controls, commit file list and diff panes. Adding alternative
+themes there remains an evaluation, with no theme selector or replacement enabled.
+The separate tab runs the original frontend, menus, dialogs, settings, find widget and
 details/comparison UI with the original Git backend and message dispatcher.
 See [the full port documentation](../../../../../packages/@vessel/git-graph/README.md).
 The components below remain the standalone graph-only embedding API.

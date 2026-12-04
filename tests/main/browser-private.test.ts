@@ -13,7 +13,7 @@ vi.mock("electron", () => ({
 vi.mock("@main/browser/browser-session-proxy", () => ({ attachBrowserSessionProxy: vi.fn(async () => {}), detachBrowserSessionProxy: vi.fn() }))
 vi.mock("@main/browser/browser-identity", () => ({ applyBrowserIdentity: vi.fn() }))
 vi.mock("@main/browser/browser-site-compatibility", () => ({ registerBrowserSiteCompatibility: vi.fn() }))
-import { registerBrowserPrivate, isPrivateBrowserSession, isPrivateBrowserPartition } from "@main/browser/browser-private"
+import { inheritBrowserPrivateSession, registerBrowserPrivate, isPrivateBrowserSession, isPrivateBrowserPartition } from "@main/browser/browser-private"
 import type { WebContents } from "electron"
 beforeEach(() => { mocks.sessions.clear(); mocks.guests = [] })
 function host() {
@@ -58,4 +58,20 @@ it("serializes concurrent creation requests and refuses a session closed during 
   const closing = a.handlers.get("browser:private:close")!(a.event)
   await expect(pending).rejects.toThrow("已关闭")
   await closing
+})
+
+it.each([true, false])('retains a detached private session until its last owner closes (sourceFirst=%s)', async (sourceFirst) => {
+  const a = host(), b = host()
+  const partition = await a.handlers.get('browser:private:create')!(a.event)
+  expect(inheritBrowserPrivateSession(a.contents, b.contents)).toBe(partition)
+  const browser = mocks.sessions.get(partition), close = vi.fn()
+  mocks.guests = [{ session: browser, isDestroyed: () => false, close }]
+  const first = sourceFirst ? a : b, last = sourceFirst ? b : a
+  await first.handlers.get('browser:private:close')!(first.event)
+  expect(close).not.toHaveBeenCalled()
+  expect(browser.clearStorageData).not.toHaveBeenCalled()
+  expect(isPrivateBrowserSession(last.contents, browser)).toBe(true)
+  await last.handlers.get('browser:private:close')!(last.event)
+  expect(close).toHaveBeenCalledOnce()
+  expect(browser.clearStorageData).toHaveBeenCalledOnce()
 })

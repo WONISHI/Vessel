@@ -94,6 +94,9 @@ export interface StorageInfo {
 }
 
 export interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAPI, AppUpdateAPI, BrowserProxyAPI, BrowserToolsAPI, SettingsAPI, BrowserExtensionsAPI, TodosAPI, TerminalAPI, FileWatchAPI, NativeMenuAPI {
+  detachBrowserTab: typeof import("./apis/browser-window.api").browserWindowAPI.detachBrowserTab
+  getStandaloneBrowserState: typeof import("./apis/browser-window.api").browserWindowAPI.getStandaloneBrowserState
+  browserStandaloneReady: typeof import("./apis/browser-window.api").browserWindowAPI.browserStandaloneReady
   moveImageToAttachments(root: string, path: string): Promise<string>
   listAttachments(root: string): Promise<Array<{ name: string; path: string; size: number; relativePath: string; mtime: number }>>
   translateText(text: string, from: string, to: string): Promise<{ text: string; detectedLanguage: string; alternatives?: { word: string; partOfSpeech: string; meanings: string[] }[] }>
@@ -147,7 +150,7 @@ export interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, Databas
   takePendingMarkdownFiles: () => Promise<string[]>
   onOpenMarkdown: (callback: (path: string) => void) => () => void
   scanWorkspaceActivity: (root: string) => Promise<Record<string, { date: string; create: number; update: number; delete: number }>>
-  readWorkspaceDirectory: (root: string, directory: string, options?: { includeIgnored?: boolean; hideAttachmentFolders?: boolean; metadata?: boolean }) => Promise<Array<{ name: string; path: string; type: "file" | "directory"; ctime?: number; mtime?: number }>>
+  readWorkspaceDirectory: (root: string, directory: string, options?: { includeIgnored?: boolean; respectGitIgnore?: boolean; hideAttachmentFolders?: boolean; metadata?: boolean }) => Promise<Array<{ name: string; path: string; type: "file" | "directory"; ctime?: number; mtime?: number }>>
   openDirectory: () => Promise<WorkspaceData | null>
   pickDirectory: () => Promise<{ name: string; path: string } | null>
 
@@ -203,6 +206,9 @@ export interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, Databas
   collectMarkdownImages: (root: string, documentPath: string) => Promise<string[]>
   readObsidianImage: (root: string, documentPath: string, reference: string) => Promise<string>
   transferWorkspaceFiles: (root: string, paths: string[], destination: string, external: boolean, duplicate?: boolean) => Promise<{ source: string; target: string }[]>
+  readClipboardFiles: () => Promise<string[]>
+  copyWorkspaceFiles: (root: string, paths: string[]) => Promise<void>
+  pasteWorkspaceFiles: (root: string, destination: string) => Promise<{ source: string; target: string }[]>
   mutateWorkspaceFile: (root: string, path: string, name?: string) => Promise<string>
   createWorkspaceEntry: (root: string, parent: string, name: string, kind: "file" | "directory") => Promise<{ name: string; path: string; type: "file" | "directory" }>
   readWorkspaceGraph: (root: string, requestId?: string) => Promise<WorkspaceGraph>
@@ -218,6 +224,7 @@ export interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, Databas
   getProjectLanguage: typeof import("@preload/apis/files.api").filesAPI.getProjectLanguage
   applyProjectEdits: typeof import("@preload/apis/files.api").filesAPI.applyProjectEdits
   formatVueFile: typeof import("@preload/apis/files.api").filesAPI.formatVueFile
+  formatCodeFile: typeof import("@preload/apis/files.api").filesAPI.formatCodeFile
   replaceSearchContent: typeof import("@preload/apis/files.api").filesAPI.replaceSearchContent
   queryBase: typeof import("@preload/apis/files.api").filesAPI.queryBase
   readContent: (path: string) => Promise<string>
