@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useLayoutEffect, useRef } from "react"
 
 /** Calculates the directional scrolling speed based on cursor position relative to viewport boundaries. */
 export function calculateDragScrollSpeed(
@@ -34,6 +34,7 @@ interface UseTreeDragAutoScrollOptions {
   viewport: HTMLElement | null
   onHoverPath?: (path: string | undefined) => void
   onDropRoot?: (event: DragEvent) => void
+  acceptDrag?: (event: DragEvent) => boolean
   threshold?: number
   minSpeed?: number
   maxSpeed?: number
@@ -47,6 +48,7 @@ export function useTreeDragAutoScroll({
   viewport,
   onHoverPath,
   onDropRoot,
+  acceptDrag,
   threshold = 44,
   minSpeed = 2,
   maxSpeed = 14
@@ -55,9 +57,11 @@ export function useTreeDragAutoScroll({
   const speedRef = useRef(0)
   const frameIdRef = useRef(0)
   const coordsRef = useRef({ x: 0, y: 0 })
-  const callbacksRef = useRef({ onHoverPath, onDropRoot })
+  const callbacksRef = useRef({ onHoverPath, onDropRoot, acceptDrag })
 
-  callbacksRef.current = { onHoverPath, onDropRoot }
+  useLayoutEffect(() => {
+    callbacksRef.current = { onHoverPath, onDropRoot, acceptDrag }
+  }, [onHoverPath, onDropRoot, acceptDrag])
 
   useEffect(() => {
     if (!viewport) return
@@ -121,6 +125,7 @@ export function useTreeDragAutoScroll({
 
     const handleDragOver = (event: DragEvent) => {
       if (!isFileDrag(event)) return
+      if (callbacksRef.current.acceptDrag?.(event) === false) { stopAll(); return }
 
       isDraggingRef.current = true
       coordsRef.current = { x: event.clientX, y: event.clientY }
@@ -146,6 +151,7 @@ export function useTreeDragAutoScroll({
 
     const handleViewportDragOver = (event: DragEvent) => {
       if (!isFileDrag(event)) return
+      if (callbacksRef.current.acceptDrag?.(event) === false) { stopAll(); return }
       event.preventDefault()
       if (event.dataTransfer) {
         event.dataTransfer.dropEffect = event.dataTransfer.types.includes("application/x-vessel-files") ? "move" : "copy"
@@ -161,6 +167,7 @@ export function useTreeDragAutoScroll({
     const handleViewportDrop = (event: DragEvent) => {
       stopAll()
       if (event.defaultPrevented) return
+      if (callbacksRef.current.acceptDrag?.(event) === false) return
       callbacksRef.current.onDropRoot?.(event)
     }
 

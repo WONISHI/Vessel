@@ -10,15 +10,17 @@ import type { BrowserState } from "@/pages/browser/components/browser-page/hooks
 import type { BrowserChrome } from "@/pages/browser/use-browser-chrome"
 import { useActivityShortcutGuard } from "@/features/activity-dock/context"
 import { useActivityFocus } from "@/features/activity-dock/state"
+import { usePageFullscreen } from "@/features/layout/page-fullscreen"
 
 /** 页内查找、控制台挂载、导航与标签操作 */
 export function useBrowserActions(state: BrowserState, visible: boolean) {
   const ownsShortcuts = useActivityShortcutGuard()
-  useActivityFocus()
+  const focusedActivity = useActivityFocus()
   const { tabs, setTabs, setAllTabs, setFindOpen, setFindPosition, setToolbarCollapsed, toolbarCollapsed, browserFullscreen, setBrowserFullscreen, findInput, devtoolsOpen, setDevtoolsOpen, dock, consoleFont, consoleSize, consoleLanguage, devtoolsHost, setActive, setInput, setBookmarks, views, tab, input, setSplit, splitPair } = state
   const [quickControlsOpen, setQuickControlsOpen] = useState(false)
   const [manualQuickControls, setManualQuickControls] = useState(false)
   const quickControlsEnabled = visible && ownsShortcuts() && (toolbarCollapsed || browserFullscreen)
+  usePageFullscreen(browserFullscreen, visible && ownsShortcuts())
   if (quickControlsOpen && (!visible || !ownsShortcuts() || (!quickControlsEnabled && !manualQuickControls))) setQuickControlsOpen(false)
 
   /** Reloads tab. */
@@ -80,6 +82,11 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
     /** Performs the keydown operation. */
     const keydown = (event: KeyboardEvent) => {
       if (!ownsShortcuts()) return
+      if (!event.defaultPrevented && matchesShortcut(event, "pageFullscreen")) {
+        event.preventDefault()
+        if (!event.repeat) setBrowserFullscreen(value => !value)
+        return
+      }
       if (!event.defaultPrevented && matchesShortcut(event, "find")) {
         event.preventDefault()
         show()
@@ -104,6 +111,7 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
     }
     const toggleToolbar = () => setToolbarCollapsed(value => !value)
     const toggleFullscreen = () => setBrowserFullscreen(value => !value)
+    const stopFullscreen = ownsShortcuts() ? window.electronAPI.onPageFullscreenShortcut?.(() => { if (ownsShortcuts()) toggleFullscreen() }) : undefined
     const openQuickControls = () => {
       setManualQuickControls(true)
       setQuickControlsOpen(true)
@@ -129,9 +137,10 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
       window.removeEventListener("vessel-browser-open-find", openFind)
       window.removeEventListener("vessel-browser-find", pageFind)
       stopDevtools?.()
+      stopFullscreen?.()
       unsubscribe()
     }
-  }, [visible, tab.id, ownsShortcuts])
+  }, [visible, tab.id, ownsShortcuts, focusedActivity])
 
   /** Refreshes the current state. */
   const update = useCallback(

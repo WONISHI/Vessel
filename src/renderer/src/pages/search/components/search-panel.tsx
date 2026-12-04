@@ -61,12 +61,12 @@ export function SearchPanel({
   const [includeIgnored, setIncludeIgnored] = useState(false)
   const [maxResults, setMaxResults] = useState(CONTENT_SEARCH_DEFAULT_LIMIT)
   const [searchResult, setResult] = useState<ContentSearchResult>({ matches: [], truncated: false })
-  const liveResult = useLiveSearchResults(searchResult, query, regex, caseSensitive, wholeWord, maxResults)
+  const liveResult = useLiveSearchResults(searchResult, { root, query, paths: scope.split(/[,，\n]/).map(path => path.trim()).filter(Boolean), include, exclude, caseSensitive, wholeWord, regex, includeIgnored, maxResults })
   const searchKey = JSON.stringify([root, query, scope, include, exclude, caseSensitive, wholeWord, regex, includeIgnored, maxResults])
   const [dismissed, setDismissed] = useState<{ base: string; paths: Set<string> }>()
-  const result = useMemo(() => dismissed?.base === searchKey
+  const result = useMemo(() => cleared === searchResult ? cleared : dismissed?.base === searchKey
     ? { ...liveResult, matches: liveResult.matches.filter(match => !dismissed.paths.has(match.path)) }
-    : liveResult, [liveResult, searchKey, dismissed])
+    : liveResult, [liveResult, searchKey, dismissed, cleared, searchResult])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const sequence = useRef(0)
@@ -305,7 +305,7 @@ export function SearchPanel({
         className="px-3 pb-2 text-[11px] text-stone-400"
       >
         {`${result.matches.length} 处匹配 · ${groups.length} 个文件${replacing ? " · 替换中…" : busy ? " · 搜索中…" : ""}`}
-        {result.truncated && `（仅显示结果子集，上限 ${maxResults} 处；请缩小范围或在更多选项中调整上限）`}
+        {result.truncated && `（仅显示结果子集；请缩小范围或在更多选项中调整上限。磁盘搜索及每个已打开文件各限 ${maxResults} 处）`}
       </div>
       {error && (
         <p

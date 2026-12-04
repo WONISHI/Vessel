@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { expect, it, vi } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 import { startClipboardHistory } from "../../src/main/clipboard/service"
 
 const mock = vi.hoisted(() => ({ events: [] as string[], handlers: new Map<string, (...args: any[]) => any>(), target: { kind: "external", id: "42" }, paste: vi.fn(), panel: undefined as any }))
@@ -32,13 +32,62 @@ vi.mock("electron", async () => {
       showInactive() { this.visible = true; mock.events.push("show-inactive") }
       hide() { this.visible = false; mock.events.push("hide") }
       focus() { mock.events.push("focus") }
-      destroy() { this.destroyed = true }
+      destroy() { this.destroyed = true; this.emit("closed") }
       setBounds() { /* No real desktop window. */ }
       setVisibleOnAllWorkspaces() { /* No real desktop window. */ }
     },
     clipboard: { availableFormats: () => [], readText: () => "", write: vi.fn(() => mock.events.push("write")) },
     globalShortcut: {}, nativeImage: {}, screen: { getCursorScreenPoint: () => ({ x: 0, y: 0 }), getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1200, height: 800 } }) }
   }
+})
+afterEach(() => vi.useRealTimers())
+
+it("releases only the hidden clipboard UI after a minute and recreates it on next open", async () => {
+  vi.useFakeTimers()
+  const directory = mkdtempSync(join(tmpdir(), "vessel-clipboard-idle-"))
+  const loadPanel = vi.fn(async () => {})
+  const service = startClipboardHistory({ directory, helperPath: "/helper", monitor: false, registerShortcut: false, loadPanel })
+  try {
+    await service.show()
+    const first = mock.panel
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(first.isDestroyed()).toBe(false) // Visible panels are never reclaimed.
+    await service.show() // Hide the panel; history monitoring stays in the main process.
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(first.isDestroyed()).toBe(false)
+    await service.show() // Reopening cancels the old eviction deadline.
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(first.isDestroyed()).toBe(false)
+    await service.show()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(first.isDestroyed()).toBe(true)
+    await service.show()
+    expect(mock.panel).not.toBe(first)
+    expect(mock.panel.isVisible()).toBe(true)
+    expect(loadPanel).toHaveBeenCalledTimes(2)
+    await service.paste(1) // Entries remain available after the UI process is recreated.
+  } finally { service.dispose(); rmSync(directory, { recursive: true, force: true }) }
+})
+
+it("does not destroy the hidden panel while a paste is still waiting for the target app", async () => {
+  vi.useFakeTimers()
+  let finishPaste!: () => void
+  mock.paste.mockImplementationOnce(() => new Promise<void>(resolve => { finishPaste = resolve }))
+  const directory = mkdtempSync(join(tmpdir(), "vessel-clipboard-pending-"))
+  const service = startClipboardHistory({ directory, helperPath: "/helper", monitor: false, registerShortcut: false, loadPanel: async () => {} })
+  try {
+    await service.show()
+    const panel = mock.panel
+    const pending = service.paste(1)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(panel.isVisible()).toBe(false)
+    expect(panel.isDestroyed()).toBe(false)
+    finishPaste()
+    await pending
+    service.dispose()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(panel.isDestroyed()).toBe(true)
+  } finally { service.dispose(); rmSync(directory, { recursive: true, force: true }) }
 })
 
 it("writes clipboard content, hides the panel, pastes into the captured target, and respects keep-open/failure", async () => {

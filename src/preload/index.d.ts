@@ -97,6 +97,8 @@ export interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, Databas
   detachBrowserTab: typeof import("./apis/browser-window.api").browserWindowAPI.detachBrowserTab
   getStandaloneBrowserState: typeof import("./apis/browser-window.api").browserWindowAPI.getStandaloneBrowserState
   browserStandaloneReady: typeof import("./apis/browser-window.api").browserWindowAPI.browserStandaloneReady
+  getBrowserWindowPinned: typeof import("./apis/browser-window.api").browserWindowAPI.getBrowserWindowPinned
+  setBrowserWindowPinned: typeof import("./apis/browser-window.api").browserWindowAPI.setBrowserWindowPinned
   moveImageToAttachments(root: string, path: string): Promise<string>
   listAttachments(root: string): Promise<Array<{ name: string; path: string; size: number; relativePath: string; mtime: number }>>
   translateText(text: string, from: string, to: string): Promise<{ text: string; detectedLanguage: string; alternatives?: { word: string; partOfSpeech: string; meanings: string[] }[] }>
@@ -136,6 +138,7 @@ export interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, Databas
   onCommandPalette: (callback: (command?: string) => void) => () => void
   getWindowFullscreenState(): Promise<boolean>
   onWindowFullscreenChanged(callback: (fullscreen: boolean) => void): () => void
+  onPageFullscreenShortcut(callback: () => void): () => void
   onBrowserToggleDevtools: (callback: (id: number) => void) => () => void
   reloadBrowserTab: (id: number) => Promise<void>
   stopBrowserTab: (id: number) => Promise<void>

@@ -3,16 +3,20 @@ import { Toaster, toast } from "@/components/ui/sonner"
 import { useDarkAppearance } from "@/hooks/use-dark-appearance"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Doc, formatOfficeError, isPdf, kinds, pdfKind, requestHost } from "@/features/office/components/office-components-shared"
-import { PdfPane } from "@/features/office/components/pdf-pane"
+import { lazyWithRetry } from "@/lib/lazy-retry"
 import { FileText, FolderOpen, Plus, Save, X } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react"
+
+// 文档列表/Word/Excel 不需要 PDF.js。延后整个阅读器依赖图，避免空列表也占用 PDF 运行时内存。
+// 已打开的可编辑 Office iframe 仍沿用原保留规则，不因切换页面卸载。
+const PdfPane = lazyWithRetry(() => import("./pdf-pane").then(module => ({ default: module.PdfPane })))
 
 /** Renders the office component. */
 export function Office() {
   const [visible, setVisible] = useState(true)
   const [suspended, setSuspended] = useState(false)
   useEffect(() => {
-    if (visible) { setSuspended(false); return }
+    if (visible) return
     const timer = setTimeout(() => setSuspended(true), 30_000)
     return () => clearTimeout(timer)
   }, [visible])
@@ -24,6 +28,12 @@ export function Office() {
   const [converting, setConverting] = useState("")
   const dark = useDarkAppearance()
   const frames = useRef(new Map<string, HTMLIFrameElement>())
+  const add = (file?: File, newDocument?: Doc["newDocument"], token?: string) => {
+    const id = crypto.randomUUID()
+    setDocs((items) => [...items, { id, file, newDocument, token, name: file?.name || `未命名-${items.length + 1}.${newDocument}`, status: file && isPdf(file.name) ? "PDF 预览" : "正在加载…" }])
+    setActive(id)
+    setMenu(false)
+  }
   useEffect(() => {
     frames.current.forEach((frame) => frame.contentWindow?.postMessage({ type: "office:theme", dark }, location.origin))
   }, [dark])
@@ -38,6 +48,8 @@ export function Office() {
     const listener = (event: MessageEvent) => {
       if (event.source === parent && event.data?.type === "office:visibility") {
         setVisible(event.data.visible === true)
+        // Restore in the same host event, avoiding a second render after visibility changes.
+        if (event.data.visible === true) setSuspended(false)
         return
       }
       if (event.source === parent && event.data?.type === "office:theme") {
@@ -89,14 +101,6 @@ export function Office() {
       window.removeEventListener("beforeunload", leave)
     }
   }, [])
-
-  /** Adds add. */
-  const add = (file?: File, newDocument?: Doc["newDocument"], token?: string) => {
-    const id = crypto.randomUUID()
-    setDocs((items) => [...items, { id, file, newDocument, token, name: file?.name || `未命名-${items.length + 1}.${newDocument}`, status: file && isPdf(file.name) ? "PDF 预览" : "正在加载…" }])
-    setActive(id)
-    setMenu(false)
-  }
 
   /** Closes close. */
   const close = (doc: Doc, confirmed = false) => {
@@ -275,11 +279,10 @@ export function Office() {
         {/* Editable Office sessions keep runtime-only state; only read-only PDF panes are suspended. */}
         {docs.filter((doc) => !isPdf(doc.name) || (doc.id === active && !suspended)).map((doc) =>
           isPdf(doc.name) ? (
-            <PdfPane
-              key={doc.id}
+            <Suspense key={doc.id} fallback={<p role="status" className="p-4 text-sm text-stone-500">正在加载 PDF 阅读器…</p>}><PdfPane
               doc={doc}
               hidden={doc.id !== active}
-            />
+            /></Suspense>
           ) : (
             <iframe
               key={doc.id}

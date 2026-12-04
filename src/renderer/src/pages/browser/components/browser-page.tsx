@@ -50,7 +50,10 @@ export function BrowserPage({ visible = true, standalone = false }: { visible?: 
       }
     >
       <main className="vessel-browser flex min-w-0 flex-1 flex-col overflow-hidden font-sans" style={siteAccentStyle(tab.faviconColor)}>
-        {!b.browserFullscreen && <BrowserTabs b={b} />}
+        {/* Keep tabs mounted: fullscreen must still animate after the toolbar was already folded. */}
+        <div className="browser-toolbar-collapse browser-tabs-collapse relative shrink-0" data-collapsed={b.browserFullscreen} aria-hidden={b.browserFullscreen} inert={b.browserFullscreen}>
+          <div className="browser-toolbar-collapse-inner"><BrowserTabs b={b} /></div>
+        </div>
         <div className="browser-toolbar-collapse relative shrink-0" data-collapsed={hideToolbar} aria-hidden={hideToolbar} inert={hideToolbar}>
           <div className="browser-toolbar-collapse-inner">
             <BrowserToolbar b={b} visible={visible} />

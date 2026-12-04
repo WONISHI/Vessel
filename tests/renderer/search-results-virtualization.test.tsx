@@ -49,7 +49,7 @@ it("coalesces rapid progress batches, retains the final batch and exposes an adj
     expect(screen.getByText("20000 处匹配 · 1 个文件 · 搜索中…")).toBeTruthy()
     expect(container.querySelectorAll(".search-match").length).toBeLessThan(100)
     await act(async () => finish({ matches: [], truncated: true }))
-    expect(screen.getByText(/仅显示结果子集，上限 20000/)).toBeTruthy()
+    expect(screen.getByText(/磁盘搜索及每个已打开文件各限 20000/)).toBeTruthy()
     fireEvent.click(screen.getByLabelText("更多搜索选项"))
     expect((screen.getByLabelText("搜索结果上限") as HTMLInputElement).value).toBe("20000")
   } finally { vi.useRealTimers() }

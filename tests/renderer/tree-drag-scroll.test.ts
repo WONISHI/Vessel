@@ -239,3 +239,27 @@ describe("useTreeDragAutoScroll", () => {
   })
 })
 
+
+it("does not auto-scroll or accept root drops until the file drag intent is active", () => {
+  vi.useFakeTimers()
+  const viewport = document.createElement("div")
+  Object.defineProperties(viewport, { scrollTop: { value: 0, writable: true }, scrollHeight: { value: 1000 }, clientHeight: { value: 400 } })
+  viewport.getBoundingClientRect = () => ({ top: 100, bottom: 500, left: 0, right: 250, width: 250, height: 400, x: 0, y: 100, toJSON: () => {} })
+  let active = false
+  const onDropRoot = vi.fn()
+  const hook = renderHook(() => useTreeDragAutoScroll({ viewport, acceptDrag: () => active, onDropRoot }))
+  const send = (type: string) => {
+    const event = new MouseEvent(type, { clientX: 100, clientY: 490, bubbles: true, cancelable: true })
+    Object.defineProperty(event, "dataTransfer", { value: { types: ["application/x-vessel-files"] } })
+    viewport.dispatchEvent(event)
+  }
+  try {
+    act(() => { send("dragover"); vi.advanceTimersByTime(50); send("drop") })
+    expect(viewport.scrollTop).toBe(0)
+    expect(onDropRoot).not.toHaveBeenCalled()
+    active = true
+    act(() => { send("dragover"); vi.advanceTimersByTime(50); send("drop") })
+    expect(viewport.scrollTop).toBeGreaterThan(0)
+    expect(onDropRoot).toHaveBeenCalledOnce()
+  } finally { hook.unmount(); vi.useRealTimers() }
+})

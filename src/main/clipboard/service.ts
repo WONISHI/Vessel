@@ -37,11 +37,28 @@ export function startClipboardHistory(options: Options = {}) {
   let readingFiles = false
   let disposed = false
   let shortcutRegistered = false
+  let panelReleaseTimer: ReturnType<typeof setTimeout> | undefined
   const shortcut = process.platform === "darwin" ? "Control+V" : "Control+Shift+V"
-  const notify = () => { if (panel && !panel.isDestroyed()) panel.webContents.send("clipboard:changed") }
+  // 2026-12：隐藏面板不必反复读取/渲染全部历史；每次打开已有 clipboard:show 全量刷新。
+  const notify = () => { if (panel && !panel.isDestroyed() && panel.isVisible()) panel.webContents.send("clipboard:changed") }
+  const cancelPanelRelease = () => { clearTimeout(panelReleaseTimer); panelReleaseTimer = undefined }
+  const schedulePanelRelease = () => {
+    cancelPanelRelease()
+    // 隐藏窗口仍保留独立 Chromium 进程（快照约 76 MiB）。保留一分钟供连续粘贴，
+    // 超时只销毁 UI：历史/分组/收藏在数据库，keepOpen/paused/监听器仍由本服务持有。
+    // onShow 本就重置搜索和详情表单；重建不会额外丢失原本可恢复的草稿。
+    panelReleaseTimer = setTimeout(() => {
+      panelReleaseTimer = undefined
+      if (!panel || panel.isDestroyed() || panel.isVisible()) return
+      if (pasting) { schedulePanelRelease(); return } // 尚未结束的原生粘贴可能需要重新显示面板。
+      panel.destroy()
+    }, 60_000)
+    panelReleaseTimer.unref()
+  }
   const state = (filter?: ClipboardFilter): ClipboardState => ({ entries: history.list(filter), groups: history.groups(), total: history.count(), paused, keepOpen, shortcut, shortcutRegistered })
   const hide = (restore = false) => {
     panel?.hide()
+    if (panel && !panel.isDestroyed()) schedulePanelRelease()
     if (restore && previousWindow && !previousWindow.isDestroyed() && previousWindow.isVisible()) previousWindow.focus()
   }
 
@@ -159,7 +176,9 @@ export function startClipboardHistory(options: Options = {}) {
     if (process.platform === "darwin") window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
     window.on("blur", () => { if (!keepOpen) hide() })
     window.on("close", (event) => { if (!disposed) { event.preventDefault(); hide() } })
-    window.on("closed", () => { panel = undefined; loading = undefined })
+    window.on("show", cancelPanelRelease)
+    window.on("hide", schedulePanelRelease)
+    window.on("closed", () => { if (panel === window) { cancelPanelRelease(); panel = undefined; loading = undefined } })
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }))
     window.webContents.on("will-navigate", (event) => event.preventDefault())
     handle("clipboard:state", (_event, filter?: ClipboardFilter) => runDataOperation(["clipboard-history.sqlite"], () => state(filter && typeof filter === "object" ? filter : undefined)))
@@ -192,6 +211,7 @@ export function startClipboardHistory(options: Options = {}) {
   const show = async () => {
     if (disposed) return
     if (panel?.isVisible()) { hide(true); return }
+    cancelPanelRelease()
     previousWindow = BrowserWindow.getFocusedWindow()
     pasteTarget = await captureClipboardTarget(previousWindow, helper)
     if (disposed) return
@@ -226,6 +246,7 @@ export function startClipboardHistory(options: Options = {}) {
   const dispose = () => {
     if (disposed) return
     disposed = true
+    cancelPanelRelease()
     stopDomain()
     clearInterval(timer)
     watcher?.kill()

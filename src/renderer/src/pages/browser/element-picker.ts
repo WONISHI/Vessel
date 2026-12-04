@@ -1,9 +1,10 @@
 import { effectiveSiteColor } from "./favicon-color"
 import type { ElementStyleSnapshot } from "./element-style-snapshot"
 import stylesScript from "./element-picker-styles.tsx?guest-script"
+import { createElementMeasurements } from "./element-measurements"
 
 /** Runs in the guest page without Node access; page data is assigned as text only. */
-function pickElement(mountStyles: (container: HTMLElement, read: () => ElementStyleSnapshot, inspect: (name: string) => void) => () => void, readStyles: (element: Element) => ElementStyleSnapshot, siteColor = "#16a34a") {
+function pickElement(mountStyles: (container: HTMLElement, read: () => ElementStyleSnapshot, inspect: (name: string) => void) => () => void, readStyles: (element: Element) => ElementStyleSnapshot, mountMeasurements: typeof createElementMeasurements, siteColor = "#16a34a") {
   const id = "vessel-element-picker"
   const existing = document.getElementById(id)
   if (existing) {
@@ -17,7 +18,7 @@ function pickElement(mountStyles: (container: HTMLElement, read: () => ElementSt
   const shadow = host.attachShadow({ mode: "closed" })
   const css = document.createElement("style")
   css.textContent = `
-    *{box-sizing:border-box} .box{position:fixed;background:color-mix(in srgb,var(--picker-accent) 8%,transparent);outline:2px solid var(--picker-accent);outline-offset:-2px;pointer-events:none}
+    *{box-sizing:border-box} .box{position:fixed;background:#7860ee08;outline:1px solid #7860ee;outline-offset:-1px;pointer-events:none}
     .card{position:fixed;width:300px;max-width:calc(100vw - 16px);padding:10px 12px;background:#fff;color:#44403c;border:1px solid #e7e5e4;border-radius:10px;box-shadow:0 8px 30px #0000001f;font:12px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-wrap:anywhere;max-height:calc(100vh - 16px);overflow:auto}
     .selector{font:600 11.5px/1.6 ui-monospace,Menlo,monospace;color:var(--picker-accent);padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid #f0efed;padding-right:12px}
     .row{display:flex;align-items:flex-start;gap:8px;padding:1px 0;font-size:11.5px}.label{color:#a8a29e;min-width:52px}.value{flex:1;min-width:0}.mono{font-family:ui-monospace,Menlo,monospace}
@@ -41,7 +42,7 @@ function pickElement(mountStyles: (container: HTMLElement, read: () => ElementSt
     [data-source=system] .style-property,[data-source=system] .style-value,[data-source=system] .style-value span{color:#94a3b8}
     .element-json{margin:0;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;font:10.5px/1.7 ui-monospace,Menlo,monospace;color:#64748b;tab-size:2}
     .json-token-property{color:#2563eb}.json-token-string{color:#15803d}.json-token-number{color:#b45309}.json-token-keyword{color:#7c3aed}.json-token-punctuation{color:#64748b}.system-json{color:#94a3b8}
-    .footer{display:flex;align-items:center}.pinned .remove{display:inline-block}
+    .footer{display:flex;align-items:center}.pinned .remove{display:inline-block}.card,.actions{z-index:2}
     .pinned{pointer-events:auto;border-color:var(--picker-accent);box-shadow:0 8px 30px color-mix(in srgb,var(--picker-accent) 15%,transparent)}.pinned .close{display:block}
   `
   const box = document.createElement("div")
@@ -56,14 +57,14 @@ function pickElement(mountStyles: (container: HTMLElement, read: () => ElementSt
   exit.textContent = "×"
   exit.setAttribute("aria-label", "退出元素检查")
   card.append(selector, exit)
-  const values = ["尺寸", "颜色", "字体", "内边距", "名称", "角色"].map((label) => {
+  const values = ["尺寸", "颜色", "字体", "内边距", "外边距", "名称", "角色"].map((label) => {
     const row = document.createElement("div")
     row.className = "row"
     const title = document.createElement("span")
     title.className = "label"
     title.textContent = label
     const value = document.createElement("span")
-    value.className = "value" + (["尺寸", "字体", "内边距"].includes(label) ? " mono" : "")
+    value.className = "value" + (["尺寸", "字体", "内边距", "外边距"].includes(label) ? " mono" : "")
     row.append(title, value)
     card.append(row)
     return value
@@ -215,7 +216,7 @@ function pickElement(mountStyles: (container: HTMLElement, read: () => ElementSt
   })
   const deleteButton = tool("删除元素", '<path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/>', () => {
     if (!target?.isConnected || target === target.ownerDocument.documentElement || target === target.ownerDocument.body) { status.textContent = "不能删除页面根节点"; return }
-    target.remove(); target = null; box.style.cssText = ""; status.textContent = "已删除元素；刷新网页可恢复"
+    target.remove(); target = null; measurements.clear(); box.style.cssText = ""; status.textContent = "已删除元素；刷新网页可恢复"
   })
   deleteButton.className = "danger"
   tool("关闭元素操作", '<path d="m6 6 12 12M18 6 6 18"/>', () => close())
@@ -251,12 +252,14 @@ function pickElement(mountStyles: (container: HTMLElement, read: () => ElementSt
     return { x, y }
   }
 
+  const measurements = mountMeasurements(shadow, offset)
   /** Draws draw. */
   const draw = () => {
     if (!target?.isConnected) return
     const rect = target.getBoundingClientRect()
     const origin = offset(target.ownerDocument)
     Object.assign(box.style, { left: `${rect.left + origin.x}px`, top: `${rect.top + origin.y}px`, width: `${rect.width}px`, height: `${rect.height}px` })
+    measurements.draw(target)
   }
 
   /** Shows show. */
@@ -284,8 +287,9 @@ function pickElement(mountStyles: (container: HTMLElement, read: () => ElementSt
     values[1].replaceChildren(swatch, document.createTextNode(style.color))
     values[2].textContent = `${style.fontSize} ${style.fontFamily}`.slice(0, 80)
     values[3].textContent = style.padding
-    values[4].textContent = (element.getAttribute("aria-label") || element.getAttribute("title") || element.textContent?.trim() || "(无文本)").slice(0, 60)
-    values[5].textContent = element.getAttribute("role") || element.tagName.toLowerCase()
+    values[4].textContent = style.margin
+    values[5].textContent = (element.getAttribute("aria-label") || element.getAttribute("title") || element.textContent?.trim() || "(无文本)").slice(0, 60)
+    values[6].textContent = element.getAttribute("role") || element.tagName.toLowerCase()
     card.hidden = false
     const origin = offset(element.ownerDocument)
     card.style.left = `${Math.max(8, Math.min(event.clientX + origin.x + 16, innerWidth - card.offsetWidth - 8))}px`
@@ -307,12 +311,11 @@ function pickElement(mountStyles: (container: HTMLElement, read: () => ElementSt
     frozen = true
     card.classList.add("pinned")
     hint.textContent = "已固定"
-    box.style.outlineColor = "var(--picker-accent)"
-    box.style.background = "color-mix(in srgb,var(--picker-accent) 6%,transparent)"
   }
 
   /** Closes close. */
   const close = () => {
+    measurements.dispose()
     stopDrag()
     window.removeEventListener("resize", keepPanelInView)
     observers.forEach((observer) => observer.disconnect())
@@ -367,6 +370,6 @@ function pickElement(mountStyles: (container: HTMLElement, read: () => ElementSt
   window.addEventListener("resize", draw)
 }
 export function createElementPickerScript(color?: string) {
-  return `(() => { ${stylesScript}; (${pickElement.toString()})(VesselGuest.mount, VesselGuest.readElementStyles, ${JSON.stringify(effectiveSiteColor(color))}); })()`
+  return `(() => { ${stylesScript}; (${pickElement.toString()})(VesselGuest.mount, VesselGuest.readElementStyles, (${createElementMeasurements.toString()}), ${JSON.stringify(effectiveSiteColor(color))}); })()`
 }
 export const elementPickerScript = createElementPickerScript()

@@ -297,7 +297,10 @@ export function useGitRepository() {
 
   // 加载选定文件的 Diff
   useEffect(() => {
-    if (!repoPath || !selectedFile || !status || statusRepoPath.current !== repoPath || activeTab !== "status") {
+    // 历史提交和工作区共用 diffText。回到应用会刷新 status，非状态页不能在这里清空
+    // 历史预览，否则同一份 patch 也会先卸载再重画，且会丢失滚动/分栏视图状态。
+    if (activeTab !== "status") return
+    if (!repoPath || !selectedFile || !status || statusRepoPath.current !== repoPath) {
       setDiffText("")
       return
     }
@@ -310,20 +313,20 @@ export function useGitRepository() {
     return () => { cancelled = true }
   }, [repoPath, selectedFile, status, activeTab, activeFileSection])
 
-  // 加载选定 Commit 的详情
+  // 提交由哈希标识且内容不可变；刷新产生的新 commits 数组不是新的选择。
+  // 只按仓库/页签/选中哈希重读，保留用户在该提交内选中的文件及已显示的差异。
+  const selectedCommitHash = commits[selectedCommitIndex]?.hash
   useEffect(() => {
-    if (!repoPath || activeTab !== "history" || commits.length === 0) return
-    const commit = commits[selectedCommitIndex]
-    if (!commit) return
+    if (!repoPath || activeTab !== "history" || !selectedCommitHash) return
     let cancelled = false
     window.electronAPI.git
-      .getCommitDetail(repoPath, commit.hash)
+      .getCommitDetail(repoPath, selectedCommitHash)
       .then((detail) => {
         if (cancelled) return
         setCommitDetail(detail)
         if (detail.files.length > 0) {
           window.electronAPI.git
-            .getDiff(repoPath, detail.files[0].path, false, commit.hash)
+            .getDiff(repoPath, detail.files[0].path, false, selectedCommitHash)
             .then((res) => { if (!cancelled) setDiffText(res.diff) })
             .catch(() => { if (!cancelled) setDiffText("") })
         } else {
@@ -332,7 +335,7 @@ export function useGitRepository() {
       })
       .catch(() => { if (!cancelled) setCommitDetail(null) })
     return () => { cancelled = true }
-  }, [repoPath, activeTab, selectedCommitIndex, commits])
+  }, [repoPath, activeTab, selectedCommitHash])
 
   // A restored selection may be beyond the initial 150-row history page.
   useEffect(() => {

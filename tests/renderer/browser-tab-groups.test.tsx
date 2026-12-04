@@ -12,6 +12,42 @@ const tabs = [
 ] as Tab[]
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it.each([
+  { target: "other", grouped: false },
+  { target: "two", grouped: true },
+  { target: "local", grouped: false }
+])("opens the right-clicked $target tab in the default browser without selecting it (grouped=$grouped)", async ({ target, grouped }) => {
+  const openExternal = vi.fn(async () => {})
+  vi.stubGlobal("electronAPI", { openExternal, getSettings: vi.fn(async () => ({ browserGroupSameDomain: grouped })) })
+  vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
+  const setActive = vi.fn()
+  const b = { tabs, tab: tabs[0], setActive, setInput: vi.fn(), close: vi.fn(), add: vi.fn(), setDragTabId: vi.fn() } as unknown as BrowserPageModel
+  const view = render(<BrowserTabs b={b} />)
+  const item = tabs.find(tab => tab.id === target)!
+  if (grouped) {
+    fireEvent.mouseEnter(view.container.querySelector('.browser-tab-group')!)
+    fireEvent.contextMenu(await screen.findByRole("menuitem", { name: item.title }))
+  } else {
+    fireEvent.contextMenu(screen.getByText(item.title).closest('.browser-tab')!)
+  }
+  fireEvent.click(await screen.findByRole("menuitem", { name: "在默认浏览器中打开" }))
+  await waitFor(() => expect(openExternal).toHaveBeenCalledExactlyOnceWith(item.url))
+  expect(setActive).not.toHaveBeenCalled()
+})
+
+it.each(["", "about:blank", "chrome-extension://example/options.html"])("disables external opening for a tab with URL %s", async url => {
+  const openExternal = vi.fn()
+  vi.stubGlobal("electronAPI", { openExternal, getSettings: vi.fn(async () => ({ browserGroupSameDomain: false })) })
+  const item = { id: "blank", title: "内部页面", url } as Tab
+  const b = { tabs: [item], tab: item, setActive: vi.fn(), setInput: vi.fn(), close: vi.fn(), add: vi.fn(), setDragTabId: vi.fn() } as unknown as BrowserPageModel
+  render(<BrowserTabs b={b} />)
+  fireEvent.contextMenu(screen.getByText(item.title).closest('.browser-tab')!)
+  const action = await screen.findByRole("menuitem", { name: "在默认浏览器中打开" })
+  expect(action.getAttribute("aria-disabled")).toBe("true")
+  fireEvent.click(action)
+  expect(openExternal).not.toHaveBeenCalled()
+})
+
+it.each([
   { target: "one", inactiveColor: undefined },
   { target: "other", inactiveColor: undefined },
   { target: "other", inactiveColor: "#ef4444" }

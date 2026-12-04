@@ -230,3 +230,42 @@ it("allows deselecting the open resource file and tracks window focus without ch
   expect(root.getAttribute("data-window-active")).toBe("false")
   expect(row.getAttribute("data-selected")).toBe("false")
 })
+
+it("ignores tiny drags and same-folder drops, but retains confirmation for a deliberate move", async () => {
+  const root = "/drag-move-intent"
+  const file = { name: "index.vue", path: `${root}/index.vue`, type: "file" }
+  const sibling = { name: "other.vue", path: `${root}/other.vue`, type: "file" }
+  const folder = { name: "target", path: `${root}/target`, type: "directory" }
+  const transferWorkspaceFiles = vi.fn(async () => [])
+  window.electronAPI = { ...window.electronAPI, readWorkspaceDirectory: vi.fn(async () => [file, sibling, folder]), transferWorkspaceFiles } as any
+  const context = { workspace: { name: "drag", path: root }, openFiles: [file], activeFilePath: file.path, openWorkspaceFile: vi.fn(), renameWorkspaceTab: vi.fn(), expandedFolders: [], setDirectoryExpanded: vi.fn() }
+  render(<WorkspaceContext.Provider value={context as any}><WorkspaceTree viewport={null} /></WorkspaceContext.Provider>)
+  const source = (await screen.findByRole("button", { name: "index.vue" })).closest("[data-node-path]")!
+  const destination = screen.getByRole("button", { name: "target" }).closest("[data-node-path]")!
+  const sameFolder = screen.getByRole("button", { name: "other.vue" }).closest("[data-node-path]")!
+  const payload = new Map<string, string>()
+  const dataTransfer = { types: [] as string[], files: [], effectAllowed: "none", dropEffect: "none", setData: (type: string, value: string) => { payload.set(type, value); dataTransfer.types = [...payload.keys()] }, getData: (type: string) => payload.get(type) ?? "" }
+  const event = (type: string, node: Element, x: number, y: number) => {
+    const input = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y })
+    Object.defineProperty(input, "dataTransfer", { value: dataTransfer })
+    fireEvent(node, input)
+  }
+  const start = () => { event("pointerdown", source, 100, 100); event("dragstart", source, 104, 100) }
+  start()
+  event("dragover", destination, 106, 102)
+  event("drop", destination, 106, 102)
+  expect(screen.queryByText("移动文件？")).toBeNull()
+  event("dragend", source, 106, 102)
+  start()
+  event("dragover", sameFolder, 130, 100)
+  event("drop", sameFolder, 130, 100)
+  expect(screen.queryByText("移动文件？")).toBeNull()
+  event("dragend", source, 130, 100)
+  start()
+  event("dragover", destination, 130, 100)
+  event("drop", destination, 130, 100)
+  expect(screen.getByText("移动文件？")).toBeTruthy()
+  expect(transferWorkspaceFiles).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button", { name: "取消" }))
+  event("dragend", source, 130, 100)
+})

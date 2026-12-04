@@ -9,7 +9,7 @@ vi.mock('node:worker_threads', () => ({ Worker: class {
   on(name: string, callback: (...args: any[]) => void) { this.listeners.set(name, callback); return this }
   emit(name: string, value?: any) { this.listeners.get(name)?.(value) }
 } }))
-import { getCodeDiagnostics, getProjectDiagnostics, getProjectLanguage, getCodeDiagnosticsState, disposeCodeDiagnostics } from '@main/diagnostics/code-diagnostics'
+import { getCodeDiagnostics, getProjectDiagnostics, getProjectLanguage, getCodeDiagnosticsState, disposeCodeDiagnostics, releaseIdleCodeDiagnostics } from '@main/diagnostics/code-diagnostics'
 afterEach(() => { disposeCodeDiagnostics(); mocks.instances.length = 0; vi.useRealTimers() })
 it('coalesces queued versions and releases the worker after 60 idle seconds', async () => {
   vi.useFakeTimers()
@@ -38,6 +38,27 @@ it('ignores exit events from an old worker after a new worker starts', async () 
   const current = mocks.instances[1]
   expect(getCodeDiagnosticsState().pending).toBe(1)
   current.emit('message', { id: current.postMessage.mock.calls[0][0].id, diagnostics: [] })
+  expect(await next).toEqual([])
+})
+it('releases an idle language worker on demand without interrupting an active project scan', async () => {
+  const first = getCodeDiagnostics('/a.ts', 'first')
+  const idleWorker = mocks.instances[0]
+  idleWorker.emit('message', { id: idleWorker.postMessage.mock.calls[0][0].id, diagnostics: [] })
+  await first
+  const scan = getProjectDiagnostics({ root: '/project', documents: [] })
+  const activeWorker = mocks.instances[1]
+  releaseIdleCodeDiagnostics()
+  expect(idleWorker.terminate).toHaveBeenCalledOnce()
+  expect(activeWorker.terminate).not.toHaveBeenCalled()
+  expect(getCodeDiagnosticsState()).toMatchObject({ running: true, pending: 1 })
+  activeWorker.emit('message', { id: activeWorker.postMessage.mock.calls[0][0].id, project: { files: [], configurationErrors: [] } })
+  await scan
+  releaseIdleCodeDiagnostics()
+  expect(activeWorker.terminate).toHaveBeenCalledOnce()
+  expect(getCodeDiagnosticsState().running).toBe(false)
+  const next = getCodeDiagnostics('/b.ts', 'next')
+  const newWorker = mocks.instances[2]
+  newWorker.emit('message', { id: newWorker.postMessage.mock.calls[0][0].id, diagnostics: [] })
   expect(await next).toEqual([])
 })
 

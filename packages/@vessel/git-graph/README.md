@@ -62,6 +62,24 @@ bound view to a different repository through the Webview protocol.
 The standalone `GitCommitGraph` component in the renderer remains available for
 embedding only the original graph engine. It is independent of the full Webview.
 
+## Repository settings localization
+
+`web/settingsWidget.ts` renders Chinese labels, descriptions, tooltips and related
+forms for repository identity, initial branches, user details, remotes, issue
+linking and pull request creation. `web/dialog.ts` supplies Chinese default
+cancel/close/error controls. Translate static UI strings at their source; do not
+replace text in the rendered DOM, where English words may be repository names,
+user details, remote names, URLs or regex patterns. Keep control IDs, request
+commands and persisted configuration keys unchanged so saving and refreshes use
+the original protocol. The runtime test checks these boundaries with English
+repository data, issue validation/saving and both pull request configuration steps.
+
+The find widget, commit/tag metadata, comparison summaries and detail controls also
+use Chinese UI strings. Default short/long/relative dates are localized, while an
+explicit ISO preference and the user's local timezone are preserved. The long-date
+Intl formatter is shared rather than constructed for each row or tooltip. Date
+tests cover default/ISO/relative formats, future timestamps and formatter reuse.
+
 ## Verification
 
 `tests/main/original-git-graph.test.ts` exercises real temporary repositories,

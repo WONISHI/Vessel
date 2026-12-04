@@ -1,18 +1,27 @@
 import type { editor } from 'monaco-editor'
 const owners = new Map<editor.ITextModel, Set<editor.IStandaloneCodeEditor>>()
+const modelListeners = new Set<(model: editor.ITextModel) => unknown>()
+export const getOwnedCodeModels = () => [...owners.keys()]
+export function onOwnedCodeModelsChange(listener: (model: editor.ITextModel) => unknown) {
+  modelListeners.add(listener)
+  return { dispose: () => { modelListeners.delete(listener) } }
+}
 
 /** Split editors can share a model: dispose it only after its final owner is gone. */
 export function retainCodeModel(instance: editor.IStandaloneCodeEditor) {
   const model = instance.getModel()
   if (!model) return () => {}
   let users = owners.get(model)
+  const added = !users
   if (!users) { users = new Set(); owners.set(model, users) }
   users.add(instance)
+  if (added) modelListeners.forEach(listener => listener(model))
   return () => {
     users!.delete(instance)
     queueMicrotask(() => {
       if (users!.size || owners.get(model) !== users) return
       owners.delete(model)
+      modelListeners.forEach(listener => listener(model))
       if (!model.isDisposed()) model.dispose()
     })
   }

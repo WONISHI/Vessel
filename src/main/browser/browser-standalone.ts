@@ -60,6 +60,18 @@ async function openStandaloneBrowser(source: WebContents, request: BrowserDetach
   win.on("enter-full-screen", publishFullscreen)
   win.on("leave-full-screen", publishFullscreen)
   win.webContents.ipc.handle("browser:standalone-info", () => state)
+  // Pin only this detached native window. Keep it separate from tab pinning and
+  // app-wide settings so one browser window cannot change another window's level.
+  win.webContents.ipc.handle("browser:window-pinned", (event) => {
+    if (event.senderFrame !== win.webContents.mainFrame) throw new Error("无效的浏览器窗口")
+    return win.isAlwaysOnTop()
+  })
+  win.webContents.ipc.handle("browser:set-window-pinned", (event, pinned: boolean) => {
+    if (event.senderFrame !== win.webContents.mainFrame) throw new Error("无效的浏览器窗口")
+    if (typeof pinned !== "boolean") throw new Error("无效的置顶状态")
+    win.setAlwaysOnTop(pinned, "floating")
+    return win.isAlwaysOnTop()
+  })
   let ready!: () => void, fail!: (error: Error) => void
   const rendererReady = new Promise<void>((resolve) => { ready = resolve })
   const failed = new Promise<never>((_resolve, reject) => { fail = reject })

@@ -1,6 +1,7 @@
 import { app, webContents, type Session } from "electron"
 import { runInNewContext } from "node:vm"
 import { setFlagsFromString } from "node:v8"
+import { releaseIdleCodeDiagnostics } from "../../diagnostics/code-diagnostics"
 
 export type MemoryOptimizeResult = { beforeBytes: number; afterBytes: number; targets: number; failed: number }
 
@@ -36,6 +37,9 @@ async function trimRenderer(contents: Electron.WebContents) {
 /** Releases reclaimable memory: V8 heaps, Blink/Skia caches, HTTP and code caches. User state is never touched. */
 export async function optimizeMemory(): Promise<MemoryOptimizeResult> {
   const beforeBytes = total()
+  // Main-process GC cannot collect a worker's separate V8 isolate. Release only idle
+  // language workers; subsequent editor requests recreate their caches lazily.
+  releaseIdleCodeDiagnostics()
   const targets = webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && !contents.getURL().startsWith("devtools://") && contents.getType() !== "backgroundPage")
   const results = await Promise.allSettled(targets.map(trimRenderer))
   const sessions = new Set<Session>(targets.map((contents) => contents.session))

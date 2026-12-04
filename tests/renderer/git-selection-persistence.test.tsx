@@ -29,6 +29,35 @@ beforeEach(() => {
  } as any
 })
 afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals() })
+it.each(['first.md', 'chosen.md'])('keeps historical diff %s mounted when window focus refreshes repository objects', async path => {
+ const commits = [{ hash: 'immutable-commit', shortHash: 'immutable', message: 'Commit', refs: [] }]
+ vi.mocked(window.electronAPI.git.getLog).mockImplementation(async () => commits.map(commit => ({ ...commit })) as any)
+ vi.mocked(window.electronAPI.git.getStatus).mockImplementation(async () => ({ ...status }))
+ vi.mocked(window.electronAPI.git.getCommitDetail).mockImplementation(async (_root, hash) => ({ hash, message: hash, files: [
+  { path: 'first.md', status: 'M', additions: 1, deletions: 0 },
+  { path: 'chosen.md', status: 'M', additions: 1, deletions: 0 }
+ ] }) as any)
+ const rendered: string[] = []
+ const page = renderHook(() => { const repo = useGitRepository(); rendered.push(repo.diffText); return repo })
+ await waitFor(() => expect(page.result.current.commits).toHaveLength(1))
+ act(() => page.result.current.setActiveTab('history'))
+ await waitFor(() => expect(page.result.current.diffText).toBe('diff:first.md'))
+ if (path === 'chosen.md') act(() => page.result.current.setDiffText('diff:chosen.md'))
+ const detail = page.result.current.commitDetail
+ const detailCalls = vi.mocked(window.electronAPI.git.getCommitDetail).mock.calls.length
+ const diffCalls = vi.mocked(window.electronAPI.git.getDiff).mock.calls.length
+ const statusCalls = vi.mocked(window.electronAPI.git.getStatus).mock.calls.length
+ rendered.length = 0
+ vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+ await act(async () => { window.dispatchEvent(new Event('focus')); await vi.advanceTimersByTimeAsync(500) })
+ expect(vi.mocked(window.electronAPI.git.getStatus).mock.calls.length).toBeGreaterThan(statusCalls)
+ expect(page.result.current.diffText).toBe('diff:' + path)
+ expect(rendered.every(text => text === 'diff:' + path)).toBe(true)
+ expect(page.result.current.commitDetail).toBe(detail)
+ expect(window.electronAPI.git.getCommitDetail).toHaveBeenCalledTimes(detailCalls)
+ expect(window.electronAPI.git.getDiff).toHaveBeenCalledTimes(diffCalls)
+})
+
 function Fixture({ section = 'unstaged', controls = false, query = '' }: { section?: 'staged' | 'unstaged'; controls?: boolean; query?: string }) {
  const repo = useGitRepository(), selection = useGitFileSelection(repo, query)
  const g = { ...repo, ...selection, stagedFileQuery: query, unstagedFileQuery: query } as GitPageModel

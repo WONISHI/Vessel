@@ -3,7 +3,7 @@ import { BrowserFavicon } from "@/components/browser-favicon"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { ArrowRight, Check, Layers, Minimize, PanelTopOpen, Plus, Search, X } from "lucide-react"
-import { useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { BrowserNavigationButtons } from "./browser-navigation-buttons"
 import { siteAccentStyle } from "@/pages/browser/favicon-color"
 import type { BrowserPageModel } from "./hooks/use-browser-page"
@@ -17,16 +17,28 @@ export function BrowserQuickControls({ b }: { b: BrowserPageModel }) {
   const field = useRef<HTMLInputElement>(null)
   const previousFocus = useRef(document.activeElement)
   const close = () => setQuickControlsOpen(false)
+  const focusAddress = useCallback(() => {
+    field.current?.focus({ preventScroll: true })
+    field.current?.select()
+  }, [])
+  // Repeated fullscreen search requests refocus the existing palette without losing its draft.
+  useEffect(() => {
+    window.addEventListener("vessel-browser-open-quick-controls", focusAddress)
+    return () => window.removeEventListener("vessel-browser-open-quick-controls", focusAddress)
+  }, [focusAddress])
 
   return <Dialog.Root open onOpenChange={setQuickControlsOpen} modal={false}>
     <Dialog.Portal>
       <Dialog.Content
         className="browser-quick-controls"
         style={siteAccentStyle(tab.faviconColor)}
+        // Opening from a menu or native guest can deliver a late focusout after autofocus.
+        // Keep the nonmodal palette open on focus changes; outside pointer clicks and Esc
+        // still dismiss through Radix, without a timer that would swallow real user clicks.
+        onFocusOutside={event => event.preventDefault()}
         onOpenAutoFocus={event => {
           event.preventDefault()
-          field.current?.focus({ preventScroll: true })
-          field.current?.select()
+          focusAddress()
         }}
         onCloseAutoFocus={event => {
           event.preventDefault()

@@ -6,14 +6,11 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Slider } from "@/components/ui/slider"
 import { copy } from "@/pages/debug/components/utility-tools-shared"
 import { Copy, Palette } from "lucide-react"
-import { useState } from "react"
+import { updateColorDraft, useColorDraft } from "./draft"
 
 /** Renders the color tool component. */
 export function ColorTool() {
-  const [rgba, setRgba] = useState([22, 163, 74, 100]),
-    [draft, setDraft] = useState(""),
-    [rgbaDraft, setRgbaDraft] = useState(""),
-    [error, setError] = useState("")
+  const { rgba, draft, rgbaDraft, error } = useColorDraft()
   const [r, g, b, a] = rgba,
     hex =
       "#" +
@@ -32,25 +29,20 @@ export function ColorTool() {
   /** Performs the change hex operation. */
   const changeHex = (value: string) => {
     if (!/^#[a-f\d]{6}$/i.test(value)) {
-      setError("请输入 6 位 HEX 颜色，例如 #16A34A")
+      updateColorDraft({ error: "请输入 6 位 HEX 颜色，例如 #16A34A" })
       return
     }
-    setRgba([parseInt(value.slice(1, 3), 16), parseInt(value.slice(3, 5), 16), parseInt(value.slice(5, 7), 16), a])
-    setDraft("")
-    setError("")
+    updateColorDraft({ rgba: [parseInt(value.slice(1, 3), 16), parseInt(value.slice(3, 5), 16), parseInt(value.slice(5, 7), 16), a], draft: "", error: "" })
   }
 
   /** Performs the change rgba operation. */
   const changeRgba = (value: string) => {
     const match = value.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*(0?\.\d+|[01](?:\.0+)?))?\s*\)$/i)
     if (!match || match.slice(1, 4).some((v) => Number(v) > 255)) {
-      setError("请输入有效 RGB 或 RGBA，例如 rgba(22, 163, 74, 1)")
+      updateColorDraft({ error: "请输入有效 RGB 或 RGBA，例如 rgba(22, 163, 74, 1)" })
       return
     }
-    setRgba([Number(match[1]), Number(match[2]), Number(match[3]), Math.round(Number(match[4] ?? 1) * 100)])
-    setRgbaDraft("")
-    setDraft("")
-    setError("")
+    updateColorDraft({ rgba: [Number(match[1]), Number(match[2]), Number(match[3]), Math.round(Number(match[4] ?? 1) * 100)], rgbaDraft: "", draft: "", error: "" })
   }
   return (
     <div className="dev-tool-page color-converter flex h-full flex-col">
@@ -79,7 +71,7 @@ export function ColorTool() {
                 <Input
                   aria-label="HEX"
                   value={draft || hex}
-                  onChange={(e) => setDraft(e.target.value)}
+                  onChange={(e) => updateColorDraft({ draft: e.target.value })}
                   onBlur={() => {
                     if (draft) changeHex(draft)
                   }}
@@ -92,7 +84,7 @@ export function ColorTool() {
                   variant="outline"
                   size="icon"
                   aria-label="复制 HEX"
-                  onClick={() => copy(hex)}
+                  onClick={(event) => void copy(hex, event.currentTarget)}
                 >
                   <Copy size={14} />
                 </Button>
@@ -104,7 +96,7 @@ export function ColorTool() {
                 <Input
                   aria-label="RGBA"
                   value={rgbaDraft || `rgba(${r}, ${g}, ${b}, ${a / 100})`}
-                  onChange={(e) => setRgbaDraft(e.target.value)}
+                  onChange={(e) => updateColorDraft({ rgbaDraft: e.target.value })}
                   onBlur={() => {
                     if (rgbaDraft) changeRgba(rgbaDraft)
                   }}
@@ -117,7 +109,7 @@ export function ColorTool() {
                   variant="outline"
                   size="icon"
                   aria-label="复制 RGBA"
-                  onClick={() => copy(`rgba(${r}, ${g}, ${b}, ${a / 100})`)}
+                  onClick={(event) => void copy(`rgba(${r}, ${g}, ${b}, ${a / 100})`, event.currentTarget)}
                 >
                   <Copy size={14} />
                 </Button>
@@ -160,8 +152,7 @@ export function ColorTool() {
                   max={index === 3 ? 100 : 255}
                   step={1}
                   onValueChange={(values) => {
-                    setRgba(rgba.map((v, i) => (i === index ? values[0] : v)))
-                    setDraft("")
+                    updateColorDraft({ rgba: rgba.map((v, i) => (i === index ? values[0] : v)), draft: "" })
                   }}
                 />
                 <span className="w-8 text-right font-mono">{index === 3 ? a / 100 : rgba[index]}</span>
@@ -181,7 +172,7 @@ export function ColorTool() {
                   variant="outline"
                   size="icon"
                   aria-label={`复制 ${value}`}
-                  onClick={() => copy(value)}
+                  onClick={(event) => void copy(value, event.currentTarget)}
                 >
                   <Copy size={14} />
                 </Button>

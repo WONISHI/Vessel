@@ -27,6 +27,8 @@ export const shortcuts = {
   devtools: { label: "切换网页开发者工具", key: "F12", scope: "浏览器" },
   refreshBrowser: { label: "刷新当前网页", key: "F5", scope: "浏览器" },
   browserQuickControls: { label: "浏览器快捷操作", key: " ", ctrl: true, scope: "浏览器搜索栏收起或全屏时" },
+  browserTabSearch: { label: "聚焦浏览器标签搜索", key: " ", shift: true, scope: "浏览器（非输入区域）" },
+  pageFullscreen: { label: "切换页面全屏", key: "F11", ctrl: true, scope: "工作区、浏览器" },
   previousTab: { label: "上一个文档标签", key: "l", ctrl: true, scope: "工作区、项目资源库" },
   nextTab: { label: "下一个文档标签", key: "r", ctrl: true, scope: "工作区、项目资源库" },
   save: { label: "保存", key: "s", mod: true, scope: "编辑器" },

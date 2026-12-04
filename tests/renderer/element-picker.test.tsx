@@ -23,6 +23,30 @@ it("toggles the inspector and exits with Escape without activating the page", ()
   expect(document.getElementById("vessel-element-picker")).toBeNull()
 })
 
+it("keeps hover information visible alongside size and spacing guides in the injected script", async () => {
+  const attach = Element.prototype.attachShadow
+  vi.spyOn(Element.prototype, "attachShadow").mockImplementation(function (this: Element, options) { return attach.call(this, { ...options, mode: "open" }) })
+  const parent = document.createElement("section"), button = document.createElement("button")
+  // Explicit geometry avoids jsdom's incomplete default border-width calculation.
+  parent.style.border = "0px solid transparent"
+  button.id = "measure-target"
+  button.textContent = "悬停目标"
+  parent.append(button); document.body.append(parent)
+  vi.spyOn(parent, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, right: 300, bottom: 200, width: 300, height: 200 } as DOMRect)
+  vi.spyOn(button, "getBoundingClientRect").mockReturnValue({ left: 16, top: 20, right: 116, bottom: 60, width: 100, height: 40 } as DOMRect)
+  window.eval(elementPickerScript)
+  button.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, composed: true, clientX: 20, clientY: 30 }))
+  const root = document.getElementById("vessel-element-picker")!.shadowRoot!
+  expect(root.querySelector(".selector")?.textContent).toBe("button#measure-target")
+  expect(root.querySelector<HTMLElement>(".card")!.hidden).toBe(false)
+  await waitFor(() => expect(root.querySelector('[data-measure="size"]')?.textContent).toBe("100 × 40 · px"))
+  expect(root.querySelector('[data-measure="gap"][data-side="left"]')?.textContent).toBe("16 px")
+  button.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, cancelable: true }))
+  expect(root.querySelector(".card.pinned")).toBeTruthy()
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+  expect(document.getElementById("vessel-element-picker")).toBeNull()
+})
+
 function openActions() {
   const attach = Element.prototype.attachShadow
   vi.spyOn(Element.prototype, "attachShadow").mockImplementation(function (this: Element, options) {

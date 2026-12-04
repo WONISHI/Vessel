@@ -19,6 +19,7 @@ import { connectionsAPI } from "@preload/apis/connections.api"
 import { filesAPI } from "@preload/apis/files.api"
 import { browserWindowAPI } from "@preload/apis/browser-window.api"
 import { gitAPI } from "@preload/apis/git.api"
+import { onPageFullscreenShortcut } from "./page-fullscreen-shortcut"
 
 const api = {}
 
@@ -261,6 +262,8 @@ const vesselAPI = {
     ipcRenderer.on("browser:toggle-devtools", listener)
     return () => ipcRenderer.removeListener("browser:toggle-devtools", listener)
   },
+
+  onPageFullscreenShortcut,
 
   /** Handles browser find events. */
   setBrowserQuickControlsEnabled: (enabled: boolean): Promise<void> => ipcRenderer.invoke("browser:quick-controls-enabled", enabled),

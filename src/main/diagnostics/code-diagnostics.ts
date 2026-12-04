@@ -75,13 +75,17 @@ function createDiagnosticsQueue(idleMs: number) {
       try { pump() } catch { dispose() }
     })
   }
-  return { enqueue, state, dispose, invalidate: () => worker?.postMessage({ kind: 'invalidate' }) }
+  return { enqueue, state, dispose, releaseIdle: () => {
+    // 手动回收时可提前释放 TypeScript 项目堆；不能终止正在查询或排队的用户操作。
+    if (!active && !queue.size) dispose()
+  }, invalidate: () => worker?.postMessage({ kind: 'invalidate' }) }
 }
 const interactive = createDiagnosticsQueue(60_000)
 const background = createDiagnosticsQueue(15_000)
 // 缓存驻留在各 Worker 中，只清主进程状态没有效果；两个队列都需收到失效消息。
 export function invalidateCodeDiagnosticConfigurations() { interactive.invalidate(); background.invalidate() }
 export function disposeCodeDiagnostics() { interactive.dispose(); background.dispose() }
+export function releaseIdleCodeDiagnostics() { interactive.releaseIdle(); background.releaseIdle() }
 export function getCodeDiagnosticsState() {
   const workers = [interactive.state(), background.state()]
   const samples = workers.filter(item => item.heapUsed !== undefined)

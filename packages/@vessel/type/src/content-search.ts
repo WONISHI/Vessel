@@ -13,7 +13,7 @@ export interface ContentSearchOptions {
   include?: string
   exclude?: string
   includeIgnored?: boolean
-  /** Maximum displayed occurrences; truncation is explicit and the process stops at this bound. */
+  /** Disk occurrence budget; open buffers have independent per-file budgets, as in VS Code. */
   maxResults?: number
 }
 

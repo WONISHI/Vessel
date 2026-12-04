@@ -23,7 +23,7 @@ export default function WorkspacePage({ workspace, initialFile, scope = "workspa
   const activity = useWorkspaceActivityTracker(workspace.path)
   const content = (
     <Layout aside={null}>
-      <WorkspaceFullscreenProvider active={active}>
+      <WorkspaceFullscreenProvider active={visible} shortcutEnabled={scope === "workspace"}>
         <LayoutAside resources={scope === "resources"}>
           <LayoutMain resources={scope === "resources"} />
         </LayoutAside>

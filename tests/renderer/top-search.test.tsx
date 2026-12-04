@@ -1,5 +1,6 @@
 import { publishGitStatusView } from "@/pages/git/file-picker-state"
 import { setActivityBarCollapsed } from "@/features/activity-bar/collapse"
+import { usePageFullscreen } from "@/features/layout/page-fullscreen"
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { StatusBar } from '@/components/ui/status-bar'
 import { setStatusBarVisible } from '@/features/status-bar/visibility'
@@ -99,11 +100,36 @@ const doubleSpace = (target: HTMLElement | Window = window, options = {}) => {
  fireEvent.keyDown(target, { key: ' ', code: 'Space', ...options })
  fireEvent.keyUp(target, { key: ' ', code: 'Space', ...options })
 }
+const shiftSpace = (target: HTMLElement | Window = window, options = {}) => fireEvent.keyDown(target, { key: ' ', code: 'Space', shiftKey: true, ...options })
 
-it('opens and focuses browser tab search on double Space', () => {
+it('opens and focuses browser tab search with Shift Space and retires double Space', () => {
  render(<MemoryRouter initialEntries={['/browser']}><TopSearch /></MemoryRouter>)
  doubleSpace()
+ expect(screen.queryByLabelText('标签名称或网址')).toBeNull()
+ expect(shiftSpace()).toBe(false)
  expect(document.activeElement).toBe(screen.getByLabelText('标签名称或网址'))
+ expect(screen.getByRole('button', { name: '搜索浏览器标签' }).getAttribute('aria-keyshortcuts')).toBe('Shift+Space')
+})
+
+it('routes fullscreen Shift Space and active guest requests to quick controls instead of the hidden titlebar search', () => {
+ publishBrowserTabs([{ id: 'active', title: '当前网页', url: 'https://active.test', active: true }])
+ const quick = vi.fn()
+ window.addEventListener('vessel-browser-open-quick-controls', quick)
+ try {
+  render(<MemoryRouter initialEntries={['/browser']}><TopSearch /></MemoryRouter>)
+  act(() => window.dispatchEvent(new CustomEvent('vessel-browser-chrome-state', { detail: { toolbarCollapsed: false, browserFullscreen: true } })))
+  expect(screen.queryByRole('button', { name: '搜索浏览器标签' })).toBeNull()
+  expect(shiftSpace()).toBe(false)
+  expect(quick).toHaveBeenCalledOnce()
+  act(() => window.dispatchEvent(new CustomEvent('vessel-browser-open-top-search', { detail: 'background' })))
+  expect(quick).toHaveBeenCalledOnce()
+  act(() => window.dispatchEvent(new CustomEvent('vessel-browser-open-top-search', { detail: 'active' })))
+  expect(quick).toHaveBeenCalledTimes(2)
+  expect(screen.queryByLabelText('标签名称或网址')).toBeNull()
+  act(() => window.dispatchEvent(new CustomEvent('vessel-browser-chrome-state', { detail: { toolbarCollapsed: false, browserFullscreen: false } })))
+  shiftSpace()
+  expect(document.activeElement).toBe(screen.getByLabelText('标签名称或网址'))
+ } finally { window.removeEventListener('vessel-browser-open-quick-controls', quick) }
 })
 
 it.each(['/editor', '/resources'])('opens the current file search on double Space in %s', (path) => {
@@ -130,12 +156,11 @@ it('accepts the active browser guest request and ignores background tabs', () =>
  expect(document.activeElement).toBe(screen.getByLabelText('标签名称或网址'))
 })
 
-it('ignores typing, held Space and modified Space', () => {
+it('ignores Shift Space while typing, held keys and additional modifiers', () => {
  render(<MemoryRouter initialEntries={['/browser']}><TopSearch /><input aria-label="编辑内容" /><div contentEditable suppressContentEditableWarning>正文</div></MemoryRouter>)
- doubleSpace(screen.getByLabelText('编辑内容'))
- doubleSpace(screen.getByText('正文'))
- doubleSpace(window, { repeat: true })
- doubleSpace(window, { ctrlKey: true })
+ shiftSpace(screen.getByLabelText('编辑内容'))
+ shiftSpace(screen.getByText('正文'))
+ for (const options of [{ repeat: true }, { ctrlKey: true }, { metaKey: true }, { altKey: true }, { isComposing: true }]) expect(shiftSpace(window, options)).toBe(true)
  expect(screen.queryByLabelText('标签名称或网址')).toBeNull()
 })
 
@@ -242,6 +267,8 @@ it.each(['/editor', '/editor/file', '/resources', '/browser', '/todos', '/settin
 })
 
 it.each([['待办', '/todos'], ['查看关系图谱', '/editor/graph'], ['开发工具', '/devtools']])('preserves shared layout settings when opening and closing %s', (label) => {
+ const save = vi.fn(async () => {})
+ vi.stubGlobal('electronAPI', { ...window.electronAPI, layoutPreferences: { set: save } })
  setActivityBarCollapsed(true)
  setStatusBarVisible(false)
  function Location() { const location = useLocation(); return <output>{location.pathname + location.search}</output> }
@@ -266,8 +293,9 @@ it.each([['待办', '/todos'], ['查看关系图谱', '/editor/graph'], ['开发
   fireEvent.click(screen.getByRole('button', { name: closeLabel }))
   expect(screen.getByLabelText('隐藏活动栏')).toBeTruthy()
   expect(screen.getByLabelText('隐藏底部状态栏')).toBeTruthy()
-  expect(localStorage.getItem('vessel-activity-bar-collapsed')).toBe('false')
-  expect(localStorage.getItem('vessel-status-bar-visible')).toBe('true')
+  // Layout preferences now live in Node; browser localStorage is migration input only.
+  expect(save).toHaveBeenCalledWith({ activityBarCollapsed: false })
+  expect(save).toHaveBeenCalledWith({ statusBarVisible: true })
  } finally { cleanup(); setActivityBarCollapsed(false); setStatusBarVisible(true) }
 })
 
@@ -280,16 +308,16 @@ it('returns to the original page after switching between feature views', () => {
  expect(screen.getByText('/browser')).toBeTruthy()
 })
 
-it('refocuses an open picker without clearing the query when Space is pressed twice on a result', () => {
+it('refocuses an open picker without clearing the query with Shift Space on a result', () => {
  publishBrowserTabs([{ id:'active', title:'文档', url:'https://docs.test', active:true }])
  render(<MemoryRouter initialEntries={['/browser']}><TopSearch /></MemoryRouter>)
- doubleSpace()
+ shiftSpace()
  const input = screen.getByLabelText('标签名称或网址') as HTMLInputElement
  fireEvent.change(input, { target: { value: '文档' } })
  const row = screen.getByRole('option')
  act(() => row.focus())
  expect(document.activeElement).toBe(row)
- doubleSpace(row)
+ shiftSpace(row)
  expect(document.activeElement).toBe(input)
  expect(input.value).toBe('文档')
 })
@@ -361,15 +389,21 @@ it.each([['/editor', true], ['/editor/file', true], ['/resources', true], ['/res
  } finally { cleanup(); setStatusBarVisible(true); setActivityBarCollapsed(false) }
 })
 
-it.each([true, false])('keeps only page tools in the standalone browser titlebar when statusVisible=%s', (statusVisible) => {
+it.each([true, false])('keeps the clock, window pin and page tools in the standalone browser titlebar when statusVisible=%s', (statusVisible) => {
  setStatusBarVisible(statusVisible)
  setActivityBarCollapsed(true)
  try {
   render(<MemoryRouter initialEntries={['/browser']}><TopSearch standaloneBrowser /></MemoryRouter>)
   expect(screen.getByRole('button', { name: '页面工具' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '窗口置顶' })).toBeTruthy()
   for (const name of ['待办', '开发工具', '中转站', '活动栏菜单', '显示活动栏', '隐藏底部状态栏', '显示底部状态栏']) expect(screen.queryByRole('button', { name })).toBeNull()
   expect(screen.getByLabelText('搜索浏览器标签')).toBeTruthy()
-  expect(document.querySelector('.vessel-titlebar-clock')).toBeNull()
+  const clock = document.querySelector('.vessel-titlebar-clock')!
+  expect(clock.querySelector('time')).toBeTruthy()
+  expect(clock.textContent).toContain('星期')
+  expect(document.querySelector('.vessel-main-titlebar')?.getAttribute('data-titlebar-clock')).toBe('true')
+  fireEvent.click(screen.getByLabelText('查看日历'))
+  expect(screen.getByLabelText('只读日历')).toBeTruthy()
  } finally { cleanup(); setStatusBarVisible(true); setActivityBarCollapsed(false) }
 })
 
@@ -576,4 +610,21 @@ it('keeps the login titlebar free of feature and layout action buttons', () => {
  expect(document.querySelector('.vessel-titlebar-actions button')).toBeNull()
  expect(screen.queryByRole('button', { name: '待办', exact: true })).toBeNull()
  expect(screen.queryByRole('button', { name: '开发工具', exact: true })).toBeNull()
+})
+
+it.each(['/browser', '/editor/file', '/resources/file'])('hides the activity menu during page fullscreen while keeping page tools available in %s', path => {
+ function Fullscreen({ enabled }: { enabled: boolean }) { usePageFullscreen(enabled); return null }
+ setActivityBarCollapsed(true)
+ setStatusBarVisible(true)
+ try {
+  const tree = (enabled: boolean) => <MemoryRouter initialEntries={[path]}><Fullscreen enabled={enabled} /><TopSearch /></MemoryRouter>
+  const view = render(tree(false))
+  expect(screen.getByRole('button', { name: '活动栏菜单' })).toBeTruthy()
+  view.rerender(tree(true))
+  expect(screen.queryByRole('button', { name: '活动栏菜单' })).toBeNull()
+  expect(document.querySelector('[data-activity-menu]')).toBeNull()
+  expect(screen.getByRole('button', { name: '页面工具' })).toBeTruthy()
+  view.rerender(tree(false))
+  expect(screen.getByRole('button', { name: '活动栏菜单' })).toBeTruthy()
+ } finally { cleanup(); setActivityBarCollapsed(false); setStatusBarVisible(true) }
 })

@@ -5,10 +5,16 @@ import { StatusBar } from "@/components/ui/status-bar"
 import { setActivityBarCollapsed, useActivityBarCollapsed } from "@/features/activity-bar/collapse"
 import { setStatusBarVisible } from "@/features/status-bar/visibility"
 import { initializeLayoutPreferences } from "@/features/layout/preferences"
+import { usePageFullscreen } from "@/features/layout/page-fullscreen"
 import type { LayoutPreferences } from '@vessel/type/layout-preferences'
 
 function ActivityRegion() {
   return useActivityBarCollapsed() ? null : <nav aria-label="工作台活动栏" />
+}
+
+function Fullscreen({ fullscreen, active = true }: { fullscreen: boolean; active?: boolean }) {
+  usePageFullscreen(fullscreen, active)
+  return null
 }
 
 let changed: (value: LayoutPreferences) => void
@@ -64,4 +70,38 @@ it("syncs both choices from Node store and keeps them when browser storage is cl
   expect(screen.queryByLabelText("底部状态栏")).toBeNull()
   act(() => { changed({ activityBarCollapsed: false, statusBarVisible: true }) })
   expect(screen.getByLabelText("底部状态栏")).toBeTruthy()
+})
+
+it.each([true, false].flatMap(activityBarCollapsed => [true, false].map(statusBarVisible => ({ activityBarCollapsed, statusBarVisible }))))("temporarily hides page chrome and restores saved choices ($activityBarCollapsed / $statusBarVisible)", ({ activityBarCollapsed, statusBarVisible }) => {
+  setActivityBarCollapsed(activityBarCollapsed)
+  setStatusBarVisible(statusBarVisible)
+  save.mockClear()
+  const tree = (fullscreen: boolean) => <><Fullscreen fullscreen={fullscreen} /><ActivityRegion /><StatusBar /></>
+  const view = render(tree(false))
+  const footer = screen.queryByLabelText("底部状态栏")
+  view.rerender(tree(true))
+  expect(screen.queryByLabelText("工作台活动栏")).toBeNull()
+  expect(screen.queryByRole("contentinfo", { name: "底部状态栏" })).toBeNull()
+  if (footer) {
+    expect(footer.getAttribute("data-fullscreen-hidden")).toBe("true")
+    expect(footer.hasAttribute("inert")).toBe(true)
+  }
+  view.rerender(tree(false))
+  expect(Boolean(screen.queryByLabelText("工作台活动栏"))).toBe(!activityBarCollapsed)
+  expect(screen.queryByLabelText("底部状态栏")).toBe(footer)
+  if (footer) expect(footer.getAttribute("aria-hidden")).toBe("false")
+  expect(save).not.toHaveBeenCalled()
+})
+
+it("releases hidden or unmounted fullscreen owners without clearing another visible owner's suppression", () => {
+  const tree = (first: boolean, second: boolean) => <><Fullscreen fullscreen active={first} /><Fullscreen fullscreen active={second} /><ActivityRegion /><StatusBar /></>
+  const view = render(tree(true, true))
+  view.rerender(tree(false, true))
+  expect(screen.queryByLabelText("工作台活动栏")).toBeNull()
+  view.rerender(tree(false, false))
+  expect(screen.getByLabelText("工作台活动栏")).toBeTruthy()
+  expect(screen.getByRole("contentinfo", { name: "底部状态栏" })).toBeTruthy()
+  view.rerender(tree(true, false))
+  view.rerender(<><ActivityRegion /><StatusBar /></>)
+  expect(screen.getByLabelText("工作台活动栏")).toBeTruthy()
 })

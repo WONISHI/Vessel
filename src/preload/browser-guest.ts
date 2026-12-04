@@ -1,6 +1,6 @@
 import { installBrowserContextMenu } from "./browser-context-menu"
 import { bindVaultForms } from "./vault-forms"
-import { bindDoubleSpace } from "../shared/double-space"
+import { bindShiftSpace } from "../shared/double-space"
 import { scrollBoundary } from "../shared/scroll-boundary"
 import { bindWebStoreInstall } from "./webstore-install"
 import { contextBridge, ipcRenderer } from "electron"
@@ -96,7 +96,7 @@ ipcRenderer.on("vessel:zoom-changed", (_event, value: number) => {
   if (Number.isFinite(value) && value >= 0.5 && value <= 2) ipcRenderer.sendToHost("vessel-zoom-changed", value)
 })
 
-bindDoubleSpace(window, () => ipcRenderer.sendToHost("vessel-open-top-search"))
+bindShiftSpace(window, () => ipcRenderer.sendToHost("vessel-open-top-search"))
 
 bindVaultForms(!process.argv.includes("--vessel-private"))
 

@@ -53,7 +53,12 @@ const GIT_SIGNATURE_STATUS_DESCRIPTIONS = {
 	'E': 'Signature could not be checked',
 	'B': 'Bad Signature'
 };
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// Default UI dates use Chinese with the local timezone; keep the explicit ISO option unchanged.
+// Cache the formatter: commit tooltips/details must not instantiate Intl on every render.
+const LONG_DATE_FORMATTER = new Intl.DateTimeFormat('zh-CN', {
+	year: 'numeric', month: '2-digit', day: '2-digit',
+	hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZoneName: 'long'
+});
 const REF_INVALID_REGEX = /^[-\/].*|[\\" ><~^:?*[]|\.\.|\/\/|\/\.|@{|[.\/]$|\.lock$|^@$/g;
 
 const HTML_ESCAPES: { [key: string]: string } = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#x27;', '/': '&#x2F;' };
@@ -267,7 +272,7 @@ function formatShortDate(unixTimestamp: number) {
 	const date = new Date(unixTimestamp * 1000), format = initialState.config.dateFormat;
 	let dateStr = format.iso
 		? date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate())
-		: date.getDate() + ' ' + MONTHS[date.getMonth()] + ' ' + date.getFullYear();
+		: date.getFullYear() + '年' + (date.getMonth() + 1) + '月' + date.getDate() + '日';
 	let hourMinsStr = pad2(date.getHours()) + ':' + pad2(date.getMinutes());
 	let formatted;
 
@@ -276,30 +281,31 @@ function formatShortDate(unixTimestamp: number) {
 	} else if (format.type === GG.DateFormatType.DateOnly) {
 		formatted = dateStr;
 	} else {
-		let diff = Math.round((new Date()).getTime() / 1000) - unixTimestamp, unit;
+		const elapsed = Math.round((new Date()).getTime() / 1000) - unixTimestamp;
+		let diff = Math.abs(elapsed), unit;
 		if (diff < 60) {
-			unit = 'second';
+			unit = '秒';
 		} else if (diff < 3600) {
-			unit = 'minute';
+			unit = '分钟';
 			diff /= 60;
 		} else if (diff < 86400) {
-			unit = 'hour';
+			unit = '小时';
 			diff /= 3600;
 		} else if (diff < 604800) {
-			unit = 'day';
+			unit = '天';
 			diff /= 86400;
 		} else if (diff < 2629800) {
-			unit = 'week';
+			unit = '周';
 			diff /= 604800;
 		} else if (diff < 31557600) {
-			unit = 'month';
+			unit = '个月';
 			diff /= 2629800;
 		} else {
-			unit = 'year';
+			unit = '年';
 			diff /= 31557600;
 		}
 		diff = Math.round(diff);
-		formatted = diff + ' ' + unit + (diff !== 1 ? 's' : '') + ' ago';
+		formatted = diff + unit + (elapsed < 0 ? '后' : '前');
 	}
 	return {
 		title: dateStr + ' ' + hourMinsStr + ':' + pad2(date.getSeconds()),
@@ -320,7 +326,7 @@ function formatLongDate(unixTimestamp: number) {
 		let timezone = timezoneOffset === 0 ? 'Z' : ' ' + (timezoneOffset < 0 ? '+' : '-') + pad2(Math.floor(absoluteTimezoneOffset / 60)) + pad2(absoluteTimezoneOffset % 60);
 		return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate()) + ' ' + pad2(date.getHours()) + ':' + pad2(date.getMinutes()) + ':' + pad2(date.getSeconds()) + timezone;
 	} else {
-		return date.toString();
+		return LONG_DATE_FORMATTER.format(date);
 	}
 }
 

@@ -3,6 +3,11 @@
   align-items: center;
   gap: 2px;
   height: 32px;
+  min-height: 0;
+  overflow: hidden;
+  opacity: 1;
+  visibility: inherit;
+  transition: height 300ms cubic-bezier(0, 0, .2, 1), opacity 300ms cubic-bezier(0, 0, .2, 1), border-top-width 300ms, visibility 0s;
   flex-shrink: 0;
   padding: 0 8px;
   border-top: 1px solid #e7e5e4;
@@ -13,6 +18,18 @@
   font-weight: 500;
   user-select: none;
   white-space: nowrap;
+}
+/* Keep the footer mounted during page fullscreen so the viewport grows smoothly,
+   including when the browser search/address rows were already collapsed. */
+.vessel-status-bar[data-fullscreen-hidden="true"] {
+  height: 0;
+  opacity: 0;
+  border-top-width: 0;
+  visibility: hidden;
+  transition: height 260ms cubic-bezier(.4, 0, 1, 1), opacity 260ms cubic-bezier(.4, 0, 1, 1), border-top-width 260ms, visibility 0s 260ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vessel-status-bar, .vessel-status-bar[data-fullscreen-hidden="true"] { transition: none; }
 }
 .vessel-status-left, .vessel-document-stats, .vessel-status-clock {
   display: flex;

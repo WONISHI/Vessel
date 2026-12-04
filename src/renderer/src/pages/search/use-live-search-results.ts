@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { CONTENT_SEARCH_DEFAULT_LIMIT, type ContentMatch, type ContentSearchResult } from "@vessel/type"
+import { CONTENT_SEARCH_DEFAULT_LIMIT, type ContentMatch, type ContentSearchOptions, type ContentSearchResult } from "@vessel/type"
+import { parseIgnoredPatterns } from "@vessel/utils/settings"
 import type { editor } from "monaco-editor"
 import { getSearchEditorModels, onSearchEditorModels } from "./editor-models"
+import { createModelSearchScope } from "./model-search-scope"
 
 export function modelSearchMatches(model: editor.ITextModel, path: string, relativePath: string, query: string, regex: boolean, caseSensitive: boolean, wholeWord: boolean, limit = CONTENT_SEARCH_DEFAULT_LIMIT): ContentMatch[] {
   const separators = wholeWord ? "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?" + " \t\r\n" : null
@@ -14,26 +16,56 @@ export function modelSearchMatches(model: editor.ITextModel, path: string, relat
   })
 }
 
-/** Keep model subscriptions across incoming batches; rescan only new models, edits or changed options. */
-export function useLiveSearchResults(base: ContentSearchResult, query: string, regex: boolean, caseSensitive: boolean, wholeWord: boolean, limit = CONTENT_SEARCH_DEFAULT_LIMIT): ContentSearchResult {
-  const key = JSON.stringify([query, regex, caseSensitive, wholeWord, limit])
-  const [overlay, setOverlay] = useState<{ key: string; files: Map<string, ContentMatch[]> }>()
+type ModelResult = { matches: ContentMatch[]; truncated: boolean }
+/** VS Code searches open models separately from ripgrep, with a per-model budget.
+ * The merged count may exceed the disk budget: never cap it a second time.
+ * An empty model result must also replace disk hits (unsaved deletion of a match).
+ * Reference: vscode/src/vs/workbench/services/search/common/searchService.ts getOpenEditorResults.
+ */
+export function useLiveSearchResults(base: ContentSearchResult, options: ContentSearchOptions): ContentSearchResult {
+  const { query, regex = false, caseSensitive = false, wholeWord = false, maxResults: limit = CONTENT_SEARCH_DEFAULT_LIMIT } = options
+  const [ignored, setIgnored] = useState<string[]>([])
+  const key = JSON.stringify([options.root, options.paths, options.include, options.exclude, options.includeIgnored, query, regex, caseSensitive, wholeWord, limit, options.includeIgnored ? [] : ignored])
+  useEffect(() => {
+    let active = true
+    const read = () => { void window.electronAPI?.getSettings?.().then(settings => {
+      if (active) {
+        const next = parseIgnoredPatterns(settings.ignoredFiles ?? "")
+        setIgnored(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
+      }
+    }).catch(() => undefined) }
+    read()
+    window.addEventListener("vessel:settings-saved", read)
+    return () => { active = false; window.removeEventListener("vessel:settings-saved", read) }
+  }, [])
+  const scope = useMemo(() => createModelSearchScope(options, options.includeIgnored ? [] : [".git", ...ignored]), [key, ignored])
+  const [overlay, setOverlay] = useState<{ key: string; files: Map<string, ModelResult> }>()
   const bindings = useRef(new Map<editor.ITextModel, { key: string; path: string; dispose: () => void }>())
   useEffect(() => {
     const current = bindings.current
     return () => { current.forEach(binding => binding.dispose()); current.clear() }
   }, [])
+  // Deliberately independent of disk batches: models outside the capped disk subset still count,
+  // and incoming progress must not repeatedly scan models or rebuild subscriptions.
   useEffect(() => {
-    const paths = new Map<string, string>()
-    if (query) for (const match of base.matches) if (!paths.has(match.path)) paths.set(match.path, match.relativePath)
+    bindings.current.forEach(binding => binding.dispose())
+    bindings.current.clear()
     const reconcile = () => {
-      const models = getSearchEditorModels()?.getModels() ?? []
+      const models = query ? getSearchEditorModels()?.getModels() ?? [] : []
       const present = new Set(models)
       for (const [model, binding] of bindings.current) {
-        if (binding.key !== key || !paths.has(binding.path) || !present.has(model)) { binding.dispose(); bindings.current.delete(model) }
+        if (!present.has(model) || model.isDisposed()) {
+          binding.dispose(); bindings.current.delete(model)
+          setOverlay(previous => {
+            if (previous?.key !== key) return previous
+            const files = new Map(previous.files); files.delete(binding.path)
+            return { key, files }
+          })
+        }
       }
       for (const model of models) {
-        const path = model.uri.fsPath, relativePath = paths.get(path)
+        const path = model.uri.fsPath
+        const relativePath = model.uri.scheme && model.uri.scheme !== "file" ? undefined : scope(path)
         if (relativePath === undefined || model.isDisposed() || bindings.current.has(model)) continue
         let disposed = false, timer: ReturnType<typeof setTimeout> | undefined
         const update = () => {
@@ -43,7 +75,7 @@ export function useLiveSearchResults(base: ContentSearchResult, query: string, r
           catch { matches = [] }
           setOverlay(previous => {
             const files = new Map(previous?.key === key ? previous.files : [])
-            files.set(path, matches)
+            files.set(path, { matches: matches.slice(0, limit), truncated: matches.length > limit })
             return { key, files }
           })
         }
@@ -69,21 +101,24 @@ export function useLiveSearchResults(base: ContentSearchResult, query: string, r
     const off = onSearchEditorModels(subscribe)
     subscribe()
     return () => { off(); created?.dispose() }
-  }, [base.matches, query, regex, caseSensitive, wholeWord, limit, key])
+  }, [query, regex, caseSensitive, wholeWord, limit, key, scope])
   return useMemo(() => {
     if (overlay?.key !== key) return base
-    const seen = new Set<string>(), matches: ContentMatch[] = []
+    const matches: ContentMatch[] = []
     let truncated = base.truncated
-    for (const match of base.matches) {
-      const replacement = overlay.files.get(match.path)
-      if (replacement && seen.has(match.path)) continue
-      if (replacement) seen.add(match.path)
-      for (const item of replacement ?? [match]) {
-        if (matches.length === limit) { truncated = true; break }
-        matches.push(item)
-      }
-      if (matches.length === limit && truncated) break
+    for (const result of overlay.files.values()) {
+      for (const match of result.matches) matches.push(match)
+      truncated ||= result.truncated
+      // Match VS Code: once a model exceeds its own limit, stop collecting later models.
+      if (result.truncated) break
     }
+    // Only models actually collected before the limit replace their corresponding disk files.
+    const covered = new Set(matches.map(match => match.path))
+    for (const [path, result] of overlay.files) {
+      if (!result.matches.length) covered.add(path)
+      if (result.truncated) break
+    }
+    for (const match of base.matches) if (!covered.has(match.path)) matches.push(match)
     return { ...base, matches, truncated }
-  }, [base, overlay, key, limit])
+  }, [base, overlay, key])
 }

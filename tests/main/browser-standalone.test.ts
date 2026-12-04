@@ -21,6 +21,9 @@ vi.mock('electron', async () => {
       next = Object.assign(new EventEmitter(), { navigationHistory: { restore: vi.fn(async () => { if (this.nextAlreadyLoaded) throw new Error('History must be restored before the first page load') }) }, isDestroyed: () => false, setZoomFactor: vi.fn() })
       constructor(readonly options: any) { super(); mock.windows.push(this) }
       show = vi.fn(); focus = vi.fn(); isFullScreen = () => false; setBackgroundColor = vi.fn()
+      pinned = false
+      isAlwaysOnTop = () => this.pinned
+      setAlwaysOnTop = vi.fn((value: boolean) => { this.pinned = value })
       isDestroyed = () => this.destroyed
       destroy() { this.destroyed = true; this.emit('closed') }
       loadURL = vi.fn(async () => this.load())
@@ -75,6 +78,27 @@ it('waits for renderer readiness and rejects duplicate requests during startup',
   win.handlers.get('browser:standalone-ready')!()
   await result
   expect(win.show).toHaveBeenCalledOnce()
+})
+it('toggles the native floating level for only the requesting standalone window', async () => {
+  const { open } = host()
+  await open()
+  await open()
+  const [first, second] = mock.windows
+  const event = { senderFrame: first.webContents.mainFrame }
+  const get = first.handlers.get('browser:window-pinned')!
+  const set = first.handlers.get('browser:set-window-pinned')!
+  expect(get(event)).toBe(false)
+  expect(set(event, true)).toBe(true)
+  expect(first.setAlwaysOnTop).toHaveBeenLastCalledWith(true, 'floating')
+  expect(second.isAlwaysOnTop()).toBe(false)
+  expect(second.setAlwaysOnTop).not.toHaveBeenCalled()
+  expect(get(event)).toBe(true)
+  expect(set(event, false)).toBe(false)
+  expect(first.setAlwaysOnTop).toHaveBeenLastCalledWith(false, 'floating')
+  expect(() => get({ senderFrame: {} })).toThrow('无效的浏览器窗口')
+  expect(() => set({ senderFrame: {} }, true)).toThrow('无效的浏览器窗口')
+  expect(() => set(event, 'true')).toThrow('无效的置顶状态')
+  expect(first.setAlwaysOnTop).toHaveBeenCalledTimes(2)
 })
 it('destroys a failed new window and allows retry without closing the source tab', async () => {
   mock.loadError = true

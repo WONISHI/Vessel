@@ -1,8 +1,10 @@
 vi.mock("@main/settings/settings", () => ({ generalSettings: () => ({ ignoredFiles: "", externalPreview: true }), parseIgnoredPatterns: () => [] }))
 import { afterEach, expect, it, vi } from "vitest"
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises"
+import { mkdtemp, mkdir, writeFile, rm, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { spawnSync } from "node:child_process"
+import { rgPath } from "@vscode/ripgrep"
 vi.mock("electron", () => ({ BrowserWindow: {}, dialog: {} }))
 import { searchContent } from "@main/files/content-search"
 const directories: string[] = []
@@ -125,4 +127,77 @@ it("combines directory and file scopes, deduplicates overlaps, and retains file 
   expect((await searchContent({ root, query: "needle", paths: ["ignored.txt"], includeIgnored: true })).matches).toHaveLength(1)
   await expect(searchContent({ root, query: "needle", paths: ["missing"] })).rejects.toThrow()
   await expect(searchContent({ root, query: "needle", paths: [".."] })).rejects.toThrow("当前项目")
+})
+
+it("uses VS Code search-view glob semantics for braces, nested folders and exclude precedence", async () => {
+  const root = await fixture()
+  await mkdir(join(root, "nested/src"), { recursive: true })
+  await writeFile(join(root, "nested/src/view.vue"), "needle")
+  await writeFile(join(root, "nested/src/helper.ts"), "needle")
+  await writeFile(join(root, "nested/src/notes.md"), "needle")
+  expect((await searchContent({ root, query: "needle", include: "*.{ts,vue}", exclude: "code.ts" })).matches.map(hit => hit.relativePath).sort()).toEqual(["nested/src/helper.ts", "nested/src/view.vue"])
+  expect((await searchContent({ root, query: "needle", include: "src", exclude: "*.md" })).matches.map(hit => hit.relativePath).sort()).toEqual(["nested/src/helper.ts", "nested/src/view.vue"])
+  expect((await searchContent({ root, query: "needle", include: "./src" })).matches).toEqual([])
+})
+
+it("disables all excludes when requested, including .git, and supports CRLF anchors and lookarounds", async () => {
+  const root = await fixture()
+  await writeFile(join(root, ".git", "config"), "needle")
+  await writeFile(join(root, "windows.txt"), "needle hit\r\nneedle\r\n")
+  expect((await searchContent({ root, query: "needle", include: ".git" })).matches).toEqual([])
+  expect((await searchContent({ root, query: "needle", include: ".git", includeIgnored: true })).matches.map(hit => hit.relativePath)).toEqual([".git/config"])
+  expect((await searchContent({ root, query: "needle$", regex: true, include: "windows.txt" })).matches.map(hit => hit.line)).toEqual([2])
+  expect((await searchContent({ root, query: "needle(?= hit)", regex: true, include: "windows.txt" })).matches.map(hit => hit.line)).toEqual([1])
+})
+
+it("honors workspace ignores outside git repositories without inheriting parent ignores, and follows symlinks", async () => {
+  const parent = await mkdtemp(join(tmpdir(), "vessel-search-parent-"))
+  directories.push(parent)
+  const root = join(parent, "project")
+  await mkdir(root)
+  await writeFile(join(parent, ".ignore"), "parent-ignored.txt\n")
+  await writeFile(join(root, ".gitignore"), "local-ignored.txt\nreal/\n")
+  await writeFile(join(root, "parent-ignored.txt"), "needle")
+  await writeFile(join(root, "local-ignored.txt"), "needle")
+  await mkdir(join(root, "real"))
+  await writeFile(join(root, "real", "linked.txt"), "needle")
+  await symlink(join(root, "real"), join(root, "alias"), "dir")
+  expect((await searchContent({ root, query: "needle" })).matches.map(hit => hit.relativePath).sort()).toEqual(["alias/linked.txt", "parent-ignored.txt"])
+})
+
+it("matches VS Code's word-endpoint rules instead of ripgrep's punctuation constraints", async () => {
+  const root = await fixture()
+  await writeFile(join(root, "words.txt"), "x.foo .foo .foobar\n中文 前中文后\n")
+  expect((await searchContent({ root, query: ".foo", wholeWord: true, include: "words.txt" })).matches).toHaveLength(2)
+  expect((await searchContent({ root, query: "中文", wholeWord: true, include: "words.txt" })).matches).toHaveLength(2)
+})
+
+it("keeps root ignore rules in child directory and explicit file scopes without wildcard interpretation", async () => {
+  const root = await fixture()
+  await writeFile(join(root, ".gitignore"), "node_modules/\nignored.txt\n")
+  await mkdir(join(root, "src[1]/node_modules"), { recursive: true })
+  await writeFile(join(root, "src[1]/node_modules/dependency.ts"), "needle")
+  await writeFile(join(root, "src[1]/ignored.txt"), "needle")
+  await writeFile(join(root, "src[1]/source.ts"), "needle")
+  const result = await searchContent({ root, query: "needle", paths: ["src[1]"] })
+  expect(result.matches.map(hit => hit.relativePath)).toEqual(["src[1]/source.ts"])
+  expect((await searchContent({ root, query: "needle", paths: ["src[1]/ignored.txt"] })).matches).toEqual([])
+  expect((await searchContent({ root, query: "needle", paths: ["src[1]"], includeIgnored: true })).matches).toHaveLength(3)
+})
+
+it("agrees with VS Code-style ripgrep arguments on complete occurrence coordinates above 20000 results", async () => {
+  const root = await fixture()
+  await mkdir(join(root, "src/node_modules"), { recursive: true })
+  await writeFile(join(root, ".gitignore"), "node_modules/\nignored.txt\n")
+  for (const name of ["one.ts", "two.vue", ".hidden.md"]) await writeFile(join(root, "src", name), "a A\n".repeat(7500))
+  await writeFile(join(root, "src/node_modules/ignored.ts"), "a".repeat(10000))
+  const actual = await searchContent({ root, query: "a", paths: ["src"], maxResults: 60000 })
+  // Independent reference: run the workspace search with VS Code's default engine flags,
+  // then restrict its coordinates to src. This also verifies that pruning preserves ignores.
+  const reference = spawnSync(rgPath, ["--json", "--no-config", "--hidden", "--no-require-git", "--no-ignore-parent", "--no-ignore-global", "--follow", "--crlf", "--ignore-case", "--fixed-strings", "--glob", "!**/.git/**", "--", "a", "."], { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, timeout: 10000 })
+  expect(reference.status).toBe(0)
+  const expected = reference.stdout.trim().split("\n").map(line => JSON.parse(line)).filter(entry => entry.type === "match" && entry.data.path.text.replace(/^\.\//, "").startsWith("src/")).flatMap(({ data }) => data.submatches.map((hit: { start: number }) => `${data.path.text.replace(/^\.\//, "")}:${data.line_number}:${Buffer.from(data.lines.text).subarray(0, hit.start).toString("utf8").length + 1}`)).sort()
+  expect(actual.truncated).toBe(false)
+  expect(actual.matches).toHaveLength(45000)
+  expect(actual.matches.map(hit => `${hit.relativePath}:${hit.line}:${hit.column}`).sort()).toEqual(expected)
 })

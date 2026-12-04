@@ -21,6 +21,11 @@ function resolveFromRoot(...paths: string[]): string {
 const clockRequire = createRequire(createRequire(import.meta.url).resolve("react-live-clock"))
 const momentCommonJS = clockRequire.resolve("moment/moment.js")
 
+// main/preload 会通过 toString() / executeInMainWorld 将函数复制到另一个上下文。
+// keepNames 会给嵌套函数加入模块级 __name 辅助变量，复制后该变量不存在，导致整个 preload 提前中断。
+// 保留原始标识符，继续压缩语法与空白；同时保留许可证，不注入跨上下文不可用的名称辅助变量。
+const runtimeEsbuildOptions = { keepNames: false, minifyIdentifiers: false, legalComments: "inline" as const }
+
 /** Keep local assets offline without rewriting unchanged files on every build. */
 function copyLocalAssets(source: string, destination: string) {
   cpSync(source, destination, {
@@ -259,9 +264,7 @@ export default defineConfig(({ command }) => ({
       execFileSync(process.execPath, [resolveFromRoot('scripts/prepare-esearch-full-assets.cjs'), '--ensure'], { cwd: projectRoot, stdio: 'inherit' })
     } }, workspaceGraphAssets(), macPasswordAuthentication(), jsonShareMonacoAssets()],
     root: projectRoot,
-    // 生产压缩普通注释与局部标识符；保留函数/类名称，避免影响依赖的名称反射及错误诊断。
-    // 许可证注释继续内联保留，不使用 drop console/debugger 或属性名混淆改变运行行为。
-    esbuild: { keepNames: true, legalComments: "inline" },
+    esbuild: runtimeEsbuildOptions,
     // Workspace 包导出 TS 源码，必须编译进产物，不能留给 Electron require。
     build: {
       minify: command === "build" ? "esbuild" : false,
@@ -285,8 +288,8 @@ export default defineConfig(({ command }) => ({
   },
   preload: {
     root: projectRoot,
-    // 与 main 使用相同规则；serve 不压缩，保留开发调试可读性及完整的 IPC 导出名称。
-    esbuild: { keepNames: true, legalComments: "inline" },
+    // 与 main 共用跨上下文安全的压缩规则；serve 仍不压缩，IPC 导出名称保持原样。
+    esbuild: runtimeEsbuildOptions,
     build: {
       minify: command === "build" ? "esbuild" : false,
       rollupOptions: { input: { index: resolveFromRoot("src/preload/index.ts"), clipboard: resolveFromRoot("src/preload/clipboard.ts"), "browser-guest": resolveFromRoot("src/preload/browser-guest.ts"), "browser-devtools": resolveFromRoot("src/preload/browser-devtools.ts") } },

@@ -4,6 +4,7 @@ import "./resource-tree-selection.css"
 import { FileIconScope } from "@/features/file-icons/state"
 import { treeRevealScrollTop } from "@/components/workspace/components/layout-aside/layout-workspace-sidebar/reveal-scroll"
 import { useTreeDragAutoScroll } from "@/components/workspace/components/layout-aside/layout-workspace-sidebar/use-tree-drag-scroll"
+import { createFileDragIntent, filesToMove } from "./file-drag-intent"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -99,9 +100,19 @@ export default function WorkspaceTree({
   const [moving, setMoving] = useState(false)
   const [moveError, setMoveError] = useState("")
   const [renamingPath, setRenamingPath] = useState<string | null>(null)
+  const [dragIntent] = useState(createFileDragIntent)
+  const acceptDrag = (event: { clientX: number; clientY: number; dataTransfer: { types: readonly string[] } | null }) =>
+    !event.dataTransfer?.types.includes("application/x-vessel-files") || dragIntent.accept(event.clientX, event.clientY)
+  const requestMove = (paths: string[], destination: string) => {
+    const movable = filesToMove(paths, destination)
+    if (!movable.length) return
+    setMoveError("")
+    setMove({ paths: movable, destination })
+  }
 
   useTreeDragAutoScroll({
     viewport,
+    acceptDrag,
     onHoverPath: (path) => setDropTarget(path),
     onDropRoot: (event) => {
       setDropTarget(undefined)
@@ -110,8 +121,7 @@ export default function WorkspaceTree({
         try {
           const paths = JSON.parse(internal)
           if (Array.isArray(paths) && paths.every((path) => typeof path === "string")) {
-            setMoveError("")
-            setMove({ paths, destination: workspace.path })
+            requestMove(paths, workspace.path)
           }
         } catch {
           /* Ignore unrelated drag payloads. */
@@ -459,6 +469,9 @@ export default function WorkspaceTree({
                 if (!recent && node.type === "directory" && !directories[node.path]?.nodes) void loadDirectoryChildren(node.path)
               }}
               onContextMenuCapture={() => { if (!selection.includes(node.path)) setSelection([node.path]) }}
+              onPointerDownCapture={event => {
+                if (event.button === 0) dragIntent.press(node.path, event.clientX, event.clientY)
+              }}
               draggable={renamingPath !== node.path}
               onDragStart={(event) => {
                 if (renamingPath) {
@@ -471,13 +484,15 @@ export default function WorkspaceTree({
                   return
                 }
                 const paths = selection.includes(node.path) ? selection : [node.path]
+                dragIntent.start(node.path, event.clientX, event.clientY)
                 setSelection(paths)
                 event.dataTransfer.setData("application/x-vessel-files", JSON.stringify(paths))
                 event.dataTransfer.effectAllowed = "move"
               }}
-              onDragEnd={() => setDropTarget(undefined)}
+              onDragEnd={() => { dragIntent.reset(); setDropTarget(undefined) }}
               onDragOver={(event) => {
                 if (!event.dataTransfer.types.includes("application/x-vessel-files") && !event.dataTransfer.types.includes("Files")) return
+                if (!acceptDrag(event)) { event.dataTransfer.dropEffect = "none"; setDropTarget(undefined); return }
                 event.preventDefault()
                 event.dataTransfer.dropEffect = event.dataTransfer.types.includes("application/x-vessel-files") ? "move" : "copy"
                 setDropTarget(node.path)
@@ -490,14 +505,14 @@ export default function WorkspaceTree({
                 event.preventDefault()
                 event.stopPropagation()
                 setDropTarget(undefined)
+                if (!acceptDrag(event)) return
                 const destination = node.type === "directory" ? node.path : parentPath(node.path)
                 const internal = event.dataTransfer.getData("application/x-vessel-files")
                 if (internal) {
                   try {
                     const paths = JSON.parse(internal)
                     if (Array.isArray(paths) && paths.every((path) => typeof path === "string")) {
-                      setMoveError("")
-                      setMove({ paths, destination })
+                      requestMove(paths, destination)
                     }
                   } catch {
                     /* Ignore unrelated drag payloads. */

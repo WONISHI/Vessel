@@ -99,8 +99,11 @@ interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAP
   detachBrowserTab: typeof import("../../preload/apis/browser-window.api").browserWindowAPI.detachBrowserTab
   getStandaloneBrowserState: typeof import("../../preload/apis/browser-window.api").browserWindowAPI.getStandaloneBrowserState
   browserStandaloneReady: typeof import("../../preload/apis/browser-window.api").browserWindowAPI.browserStandaloneReady
+  getBrowserWindowPinned: typeof import("../../preload/apis/browser-window.api").browserWindowAPI.getBrowserWindowPinned
+  setBrowserWindowPinned: typeof import("../../preload/apis/browser-window.api").browserWindowAPI.setBrowserWindowPinned
   getWindowFullscreenState(): Promise<boolean>
   onWindowFullscreenChanged(callback: (fullscreen: boolean) => void): () => void
+  onPageFullscreenShortcut(callback: () => void): () => void
   browserFaviconData(id: number, url: string, options?: { fresh?: boolean }): Promise<string | undefined>
   browserPageAction(id: number, action: string, point?: { x: number; y: number }): Promise<string | undefined>
   vaultRequest(action: string, data?: Record<string, string>): Promise<any>

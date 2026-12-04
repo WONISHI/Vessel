@@ -5,9 +5,11 @@ import { BrowserFavicon } from "@/components/browser-favicon"
 import { TabSwitcher } from "@/components/tab-switcher"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
-import { Columns2, Copy, CopyX, AudioLines, LoaderCircle, Snowflake, Play, Package, PanelRightClose, Pin, Plus, RotateCw, X } from "lucide-react"
+import { Columns2, Copy, CopyX, AudioLines, ExternalLink, LoaderCircle, Snowflake, Play, Package, PanelRightClose, Pin, Plus, RotateCw, X } from "lucide-react"
 import type { BrowserPageModel } from "@/pages/browser/components/browser-page/hooks/use-browser-page"
 import { useState } from "react"
+import { isOpenableUrl } from "@/pages/browser/openable-url"
+import { toast } from "sonner"
 
 /** 顶部标签栏 */
 export function BrowserTabs({ b }: { b: BrowserPageModel }) {
@@ -19,8 +21,16 @@ export function BrowserTabs({ b }: { b: BrowserPageModel }) {
   const pairTabs = splitPair ? [tabs.find((item) => item.id === splitPair.left), tabs.find((item) => item.id === splitPair.right)].filter((item): item is (typeof tabs)[number] => !!item) : []
   const groups = groupBrowserTabs(tabs.filter((item) => !inPair.has(item.id)), tab.id, grouping)
   const lastGroupKey = groups.filter(group => group.members.length > 1).at(-1)?.key
+  const openInDefaultBrowser = (url?: string) => {
+    if (!isOpenableUrl(url)) return
+    // Use the context-menu target, including folded/inactive tabs, without switching tabs.
+    void window.electronAPI.openExternal(url).catch(error => {
+      toast.error("打开默认浏览器失败", { description: error instanceof Error ? error.message : String(error) })
+    })
+  }
   const contextActions = (item: { id: string; frozen?: boolean; url?: string }) => [
     { label: "复制标签页", icon: <Copy />, onSelect: () => addTabRightOf(item.id, true) },
+    { label: "在默认浏览器中打开", icon: <ExternalLink />, onSelect: () => openInDefaultBrowser(item.url), disabled: !isOpenableUrl(item.url) },
     { label: "重新加载", icon: <RotateCw />, onSelect: () => reloadTab(item.id), disabled: !item.url },
     { label: item.frozen ? "解冻标签页" : "冻结标签页", icon: item.frozen ? <Play /> : <Snowflake />, onSelect: () => item.frozen ? setActive(item.id) : freezeTab(item.id), disabled: !item.url },
     { label: "关闭", icon: <X />, onSelect: () => close(item.id), separatorBefore: true },
@@ -112,6 +122,10 @@ export function BrowserTabs({ b }: { b: BrowserPageModel }) {
                     重新加载
                   </ContextMenuItem>
                 </>}
+                <ContextMenuItem disabled={!isOpenableUrl(item.url)} onSelect={() => openInDefaultBrowser(item.url)}>
+                  <ExternalLink />
+                  在默认浏览器中打开
+                </ContextMenuItem>
                 <ContextMenuItem disabled={!item.url || (!!splitPair && (item.id === splitPair.left || item.id === splitPair.right))} onSelect={() => item.frozen ? setActive(item.id) : freezeTab(item.id)}>
                   {item.frozen ? <Play /> : <Snowflake />}
                   {item.frozen ? "解冻标签页" : "冻结标签页"}

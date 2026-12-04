@@ -11,6 +11,7 @@ import { registerVueHighlighting } from "./vue-highlighting"
 import { registerVueFormatting } from "./vue-formatting"
 import { registerJsonHighlighting } from "./json-highlighting"
 import { setSearchEditorModels } from "@/pages/search/editor-models"
+import { getOwnedCodeModels, onOwnedCodeModelsChange } from "../../session/code-model"
 import { registerLinkedTagEditing } from "./linked-tag-editing"
 self.MonacoEnvironment = {
   /** Returns worker. */
@@ -31,5 +32,6 @@ registerVueHighlighting(monaco)
 registerVueFormatting(monaco)
 registerLinkedTagEditing(monaco)
 loader.config({ monaco })
-setSearchEditorModels(monaco.editor)
+// Search open tabs, including hidden retained editors; exclude definition/diff preview models.
+setSearchEditorModels({ getModels: getOwnedCodeModels, onDidCreateModel: onOwnedCodeModelsChange })
 export { monaco }

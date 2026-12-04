@@ -1,6 +1,10 @@
 /// <reference types="vite/client" />
 /// <reference types="vite-plugin-svgr/client" />
 
+declare module "monaco-editor/esm/vs/base/common/glob.js" {
+  export function parse(pattern: string): (path: string) => boolean
+}
+
 declare module "*?guest-script" {
   const script: string
   export default script
