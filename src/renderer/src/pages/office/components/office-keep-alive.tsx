@@ -4,7 +4,6 @@ import { lazyWithRetry } from "@/lib/lazy-retry"
 import { Suspense, useState } from "react"
 import { useLocation } from "react-router-dom"
 import { ActivitySurface } from "@/features/activity-dock/surface"
-import { useIsActivityDocked } from "@/features/activity-dock/state"
 
 // ONLYOFFICE 页面首次访问时才加载
 const OfficePage = lazyWithRetry(() => import("@/pages/office/components/office-page").then((module) => ({ default: module.OfficePage })))
@@ -12,8 +11,7 @@ const OfficePage = lazyWithRetry(() => import("@/pages/office/components/office-
 /** Renders the office keep alive component. */
 export function OfficeKeepAlive() {
   const pathname = useLocation().pathname
-  const docked = useIsActivityDocked("office")
-  const visible = pathname === "/office" || (docked && !pathname.startsWith("/login"))
+  const visible = pathname === "/office"
   const [visited, setVisited] = useState(visible)
   if (visible && !visited) setVisited(true)
   return visited ? (

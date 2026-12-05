@@ -13,7 +13,7 @@ it("preserves the page node and its state across every console dock change", () 
     useEffect(() => { mounted(); return unmounted }, [])
     return <input aria-label="网页表单" defaultValue="initial" />
   }
-  const layout = (side: "bottom" | "left" | "right" | "detached", open = true) => (
+  const layout = (side: "top" | "bottom" | "left" | "right" | "detached", open = true) => (
     <ResizableSplit side={side} size={300} min={100} max={600} label="控制台大小" onResize={() => {}} pane={open ? <div>网页控制台</div> : undefined}>
       <Page />
     </ResizableSplit>
@@ -21,7 +21,7 @@ it("preserves the page node and its state across every console dock change", () 
   const view = render(layout("bottom"))
   const input = screen.getByRole("textbox") as HTMLInputElement
   input.value = "unsaved page state"
-  for (const side of ["detached", "right", "left", "bottom", "detached"] as const) {
+  for (const side of ["detached", "right", "top", "left", "bottom", "top", "detached"] as const) {
     view.rerender(layout(side))
     expect(screen.getByRole("textbox")).toBe(input)
     expect(input.value).toBe("unsaved page state")
@@ -32,6 +32,27 @@ it("preserves the page node and its state across every console dock change", () 
   expect(screen.getByRole("textbox")).toBe(input)
   expect(mounted).toHaveBeenCalledOnce()
   expect(unmounted).not.toHaveBeenCalled()
+})
+
+it("places a top-docked console above the page with a horizontal height divider and retains it through closing", () => {
+  vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
+  const resize = vi.fn()
+  const layout = (open: boolean) => <ResizableSplit side="top" size={300} min={180} max={600} label="调整控制台高度" paneOpen={open} onResize={resize} pane={<input aria-label="控制台草稿" defaultValue="query" />}><input aria-label="网页草稿" defaultValue="page" /></ResizableSplit>
+  const view = render(layout(true))
+  const consoleInput = screen.getByRole("textbox", { name: "控制台草稿" }) as HTMLInputElement
+  const page = screen.getByRole("textbox", { name: "网页草稿" })
+  expect([...view.container.querySelectorAll("[data-panel]")].map(panel => panel.id)).toEqual(["dock", "content"])
+  expect(screen.getByRole("separator", { name: "调整控制台高度" }).getAttribute("aria-orientation")).toBe("horizontal")
+  const content = consoleInput.closest<HTMLElement>(".resizable-split-pane-content")!
+  expect(content.style.width).toBe("100%")
+  expect(content.style.height).toBe("300px")
+  consoleInput.value = "retained console state"
+  view.rerender(layout(false))
+  expect(consoleInput.closest('[aria-hidden="true"]')?.hasAttribute("inert")).toBe(true)
+  view.rerender(layout(true))
+  expect(screen.getByRole("textbox", { name: "控制台草稿" })).toBe(consoleInput)
+  expect(consoleInput.value).toBe("retained console state")
+  expect(screen.getByRole("textbox", { name: "网页草稿" })).toBe(page)
 })
 
 it("exposes a vertical editor divider that changes both panel widths with keyboard resizing", async () => {

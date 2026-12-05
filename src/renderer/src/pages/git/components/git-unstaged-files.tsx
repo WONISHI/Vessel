@@ -104,8 +104,8 @@ export function GitUnstagedFiles({ g }: { g: GitPageModel }) {
                                     }`}
                                   >
                                     <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden" style={tree ? { gap: "var(--git-tree-column-gap)" } : undefined}>
-                                      <GitFileIcon path={file.path} />
                                       {!tree && <span data-git-status-marker className={`w-3.5 shrink-0 text-center font-bold ${gitChangeMarkerClass(file.status)}`} data-title={gitChangeStatusTitle(file.status)} aria-label={gitChangeStatusTitle(file.status)}>{gitChangeMarker(file.status)}</span>}
+                                      <GitFileIcon path={file.path} />
                                       <span
                                         className="min-w-0 flex-1 truncate"
                                         data-title={file.path}

@@ -11,7 +11,8 @@ import { BrowserHistory } from "@main/browser/browser-history"
 import { notifyBrowserFileSaved, registerBrowserDownloads } from "./browser-downloads"
 import type { BrowserBookmark, BrowserDevice } from "@vessel/type"
 import { app, BrowserWindow, dialog, session, shell, webContents, type WebContents } from "electron"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
+import { copyWorkspaceFiles } from "../modules/files/clipboard-files"
 import { access, stat } from "node:fs/promises"
 import { fileURLToPath, pathToFileURL } from "node:url"
 let history: BrowserHistory | undefined
@@ -70,6 +71,13 @@ export function registerBrowserTools(host: WebContents) {
   })
   handle("browser:downloads:reveal", async (_event, id: number) => {
     shell.showItemInFolder((await downloadedFile(id)).path)
+  })
+  handle("browser:downloads:copy", async (_event, url: string) => {
+    const entries = await historyOperation(value => value.listDownloads(), ["downloads"])
+    const entry = entries.find(file => pathToFileURL(file.path).href === url)
+    if (!entry) throw new Error("下载记录不存在")
+    const file = await downloadedFile(entry.id)
+    await copyWorkspaceFiles(dirname(file.path), [file.path])
   })
 
   /** Performs the guest operation. */

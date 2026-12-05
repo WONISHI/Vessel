@@ -7,8 +7,10 @@ import { useEffect, useState } from "react"
 import "@/components/transit/panel/components/transit.css"
 import { LayoutVisibilityControls } from "@/components/layout/layout-visibility-controls"
 import { useStatusBarVisible } from "@/features/status-bar/visibility"
+import { useStandaloneTransitSave } from "./save-command"
 
 export default function StandalonePreview() {
+  useStandaloneTransitSave(true)
   const statusVisible = useStatusBarVisible()
   const [items, setItems] = useState<TransitItem[]>([])
   const [selected, setSelected] = useState("")

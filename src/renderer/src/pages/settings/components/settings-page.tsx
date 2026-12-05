@@ -4,6 +4,7 @@ import { FileTypeBadgeSettings } from "./file-type-badge-settings"
 import { DirectoryTreeSettingsPanel } from "./directory-tree-settings"
 import { FileIconSettings } from "./file-icon-settings"
 import { GitDecorationSettings } from "./git-decoration-settings"
+import { ScreenshotSettings } from "./screenshot-settings"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { AppUpdateSettings } from "./app-update-settings"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -285,7 +286,7 @@ export function SettingsPage() {
           <h1 className="text-xl font-bold">设置</h1>
           <p className="mt-1 text-xs text-muted-foreground">自定义 Vessel 的外观、行为和功能</p>
         </div>
-        <div className="tool-page-actions">
+        <div className={`tool-page-actions${section === 'screenshot' ? ' !hidden' : ''}`} hidden={section === 'screenshot'}>
           <input ref={configInput} type="file" accept=".json,application/json" hidden onChange={(event) => {
             const file = event.currentTarget.files?.[0]
             event.currentTarget.value = ""
@@ -345,7 +346,7 @@ export function SettingsPage() {
             <button key={id} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)} className={`mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm ${section === id ? 'bg-green-50 font-semibold text-green-600 dark:bg-[#3a4048] dark:text-[#e6e8eb]' : 'text-muted-foreground hover:bg-muted'}`}><Icon className="size-4 shrink-0" />{label}</button>
           ))}
         </nav>
-        <ScrollArea className="min-h-0 min-w-0 flex-1 bg-muted/20 [&_[data-radix-scroll-area-viewport]>div]:!block">
+        {section === 'screenshot' ? <ScreenshotSettings /> : <ScrollArea className="min-h-0 min-w-0 flex-1 bg-muted/20 [&_[data-radix-scroll-area-viewport]>div]:!block">
           <main className="p-6">
             <div className="mx-auto max-w-[860px]">
               {error && (
@@ -362,17 +363,6 @@ export function SettingsPage() {
                   <h2>关于 Vessel</h2>
                   <p className="settings-description">应用信息、个人资料和版本详情</p>
                   <AppUpdateSettings />
-                  <div className="settings-card mb-4 flex items-center justify-between gap-4 p-4 text-sm">
-                    <div><p className="font-medium">剪贴板界面 · EcoPaste</p><p className="mt-1 text-xs text-muted-foreground">基于 EcoPaste 适配，使用 Apache-2.0 许可证，历史记录仅保存在本机。</p></div>
-                    <Button variant="outline" size="sm" onClick={() => void window.electronAPI.openExternal("https://github.com/EcoPasteHub/EcoPaste")}>开源项目</Button>
-                  </div>
-                  <div className="settings-card mb-4 flex items-center justify-between gap-4 p-4 text-sm">
-                    <div><p className="font-medium">截图编辑器 · eSearch</p><p className="mt-1 text-xs text-muted-foreground">完整移植 eSearch 截图模块，在 Vessel 内运行，遵循 GPL-3.0 许可证。</p></div>
-                    <div className="flex shrink-0 gap-2">
-                      <Button variant="outline" size="sm" onClick={() => void window.electronAPI.openScreenshotSettings()}>截图设置</Button>
-                      <Button variant="outline" size="sm" onClick={() => void window.electronAPI.openExternal("https://github.com/xushengfeng/eSearch")}>开源项目</Button>
-                    </div>
-                  </div>
                   <div className="settings-card flex items-center gap-4 p-6">
                       <span className="flex size-16 items-center justify-center overflow-hidden rounded-2xl bg-green-100 text-2xl font-bold text-green-700">
                         {draft.avatar ? (
@@ -1015,7 +1005,7 @@ export function SettingsPage() {
               )}
             </div>
           </main>
-        </ScrollArea>
+        </ScrollArea>}
       </div>
     </div>
   )

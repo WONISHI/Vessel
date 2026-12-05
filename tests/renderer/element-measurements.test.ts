@@ -41,9 +41,46 @@ it("shows dimensions, box-model regions, nearest sibling gaps and parent spacing
   expect([gap("right").textContent, gap("right").dataset.source]).toEqual(["32 px", "sibling"])
   expect(gap("bottom").textContent).toBe("218 px")
   expect(root.querySelector<HTMLElement>('[data-measure="padding-top"]')!.style.height).toBe("8px")
+  expect([...root.querySelectorAll('[data-measure="padding-label"]')].map(node => node.textContent)).toEqual(["上 8 px", "下 8 px", "左 12 px", "右 12 px"])
+  expect(root.querySelectorAll('[data-measure="padding-line"]')).toHaveLength(4)
   expect(root.querySelector<HTMLElement>('[data-measure="margin-left"]')!.style.width).toBe("6px")
   expect(root.querySelectorAll('[data-measure="corner"]')).toHaveLength(4)
   expect(target.style.padding).toBe("8px 12px")
+  overlay.dispose()
+})
+
+it("labels thin input padding on all four sides and keeps zero-padding sides unlabelled", () => {
+  const { root, target, overlay } = fixture()
+  target.style.cssText = "padding:6px 16px;border:0;margin:0"
+  bounds(target, 100, 100, 276, 36)
+  overlay.draw(target); flush()
+  const label = (side: string) => root.querySelector<HTMLElement>(`[data-measure="padding-label"][data-side="${side}"]`)!
+  expect(label("top").textContent).toBe("上 6 px")
+  expect(label("bottom").textContent).toBe("下 6 px")
+  expect(label("left").textContent).toBe("左 16 px")
+  expect(label("right").textContent).toBe("右 16 px")
+  expect(Number.parseFloat(label("top").style.top)).toBeLessThan(100)
+  expect(root.querySelector('[data-measure="padding-leader"]')).toBeTruthy()
+  expect(target.style.padding).toBe("6px 16px")
+  target.style.padding = "0px"
+  overlay.draw(target); flush()
+  expect(root.querySelectorAll('[data-measure="padding-label"]')).toHaveLength(0)
+  expect(root.querySelectorAll('[data-measure="padding-line"]')).toHaveLength(0)
+  overlay.dispose()
+})
+
+it("keeps fractional CSS padding values while scaling geometry in a frame", () => {
+  const { root, target, overlay } = fixture({ x: 30, y: 40 })
+  target.style.cssText = "padding:6.5px 0 10px 16.25px;border:1px solid"
+  Object.defineProperties(target, { offsetWidth: { value: 100 }, offsetHeight: { value: 40 } })
+  bounds(target, 100, 100, 200, 80)
+  overlay.draw(target); flush()
+  const top = root.querySelector<HTMLElement>('[data-measure="padding-line"][data-side="top"]')!
+  expect(top.style.height).toBe("13px")
+  expect(top.style.top).toBe("142px")
+  expect(root.querySelector('[data-measure="padding-label"][data-side="top"]')?.textContent).toBe("上 6.5 px")
+  expect(root.querySelector('[data-measure="padding-label"][data-side="left"]')?.textContent).toBe("左 16.25 px")
+  expect(root.querySelector('[data-measure="padding-label"][data-side="right"]')).toBeNull()
   overlay.dispose()
 })
 

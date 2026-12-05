@@ -8,6 +8,7 @@ vi.mock('@main/sync/database-sync', () => ({ registerDatabaseSync: vi.fn() }))
 vi.mock('@main/vault/service', () => ({ registerVault: vi.fn() }))
 vi.mock('@main/database/data-domain', () => ({ assertDataClient: vi.fn() }))
 vi.mock('@main/browser/browser-security', () => ({ secureBrowserGuests: vi.fn() }))
+vi.mock('@main/window-keyboard-focus', () => ({ registerWindowKeyboardFocus: vi.fn() }))
 vi.mock('@main/browser/browser-private', () => ({ inheritBrowserPrivateSession: mock.inherit, isPrivateBrowserSession: () => mock.private }))
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
@@ -42,6 +43,7 @@ vi.mock('electron', async () => {
   }
 })
 import { registerBrowserStandalone } from '@main/browser/browser-standalone'
+import { registerWindowKeyboardFocus } from '@main/window-keyboard-focus'
 
 function host() {
   const handlers = new Map<string, (...args: any[]) => any>()
@@ -65,6 +67,7 @@ it('restores the captured history and active index, shows one independent window
   expect(mock.settings).toHaveBeenCalledWith(win.webContents, false)
   expect(win.options.parent).toBeUndefined()
   expect(win.show).toHaveBeenCalledOnce()
+  expect(registerWindowKeyboardFocus).toHaveBeenCalledWith(win)
   source.emit('destroyed')
   expect(win.isDestroyed()).toBe(false)
 })

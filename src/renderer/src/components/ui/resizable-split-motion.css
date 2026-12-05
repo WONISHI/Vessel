@@ -13,20 +13,20 @@
 }
 .resizable-split-motion[data-pane-open="false"] > #content { flex-grow: 100 !important; }
 .resizable-split-motion > #dock { overflow: hidden !important; }
-.resizable-split-motion > [data-separator] { transition: width 240ms var(--motion-ease-out, cubic-bezier(0, 0, .2, 1)); }
+.resizable-split-motion > [data-separator] { transition: width 240ms var(--motion-ease-out, cubic-bezier(0, 0, .2, 1)), height 240ms var(--motion-ease-out, cubic-bezier(0, 0, .2, 1)); }
 .resizable-split-motion[data-pane-open="false"] > [data-separator] {
   width: 0 !important;
   visibility: hidden;
   pointer-events: none;
 }
-.resizable-split-motion[data-pane-side="bottom"][data-pane-open="false"] > [data-separator] {
+.resizable-split-motion:is([data-pane-side="top"], [data-pane-side="bottom"])[data-pane-open="false"] > [data-separator] {
   width: 100% !important;
   height: 0 !important;
 }
 /* Pointer resizing follows the separator immediately instead of easing behind it. */
 .resizable-split-motion:has(> [data-separator="active"]) > [data-panel] { transition: none !important; }
 /* Panel inserts its own scroll container between the dock and our content. */
-.resizable-split-motion:has(> [data-separator="active"]) > #dock > div > .resizable-split-pane-content { width: 100% !important; }
+.resizable-split-motion:has(> [data-separator="active"]) > #dock > div > .resizable-split-pane-content { width: 100% !important; height: 100% !important; }
 @media (prefers-reduced-motion: reduce) {
   .resizable-split-motion > [data-panel], .resizable-split-motion > [data-separator] { transition: none !important; }
 }

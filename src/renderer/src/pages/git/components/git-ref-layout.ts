@@ -6,7 +6,7 @@ export function syncGitRefLayout(root: HTMLElement, hashes: string[]) {
   const labels = [...refs.querySelectorAll<HTMLElement>('[id^="tag-label-"]')]
   let width = 175
   for (const label of labels) {
-    const badges = [...label.parentElement!.children].filter((item): item is HTMLElement => item instanceof HTMLElement && (item === label || item.hasAttribute("data-vessel-head-tag")))
+    const badges = [...label.parentElement!.children].filter((item): item is HTMLElement => item instanceof HTMLElement && (item === label || item.hasAttribute("data-vessel-head-tag") || item.hasAttribute("data-vessel-head-location")))
     const required = badges.reduce((total, badge) => total + badge.offsetWidth + parseFloat(getComputedStyle(badge).marginRight || "0"), 24)
     width = Math.max(width, required)
   }

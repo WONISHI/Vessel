@@ -1,13 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, cleanup } from "@testing-library/react"
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createRef } from "react"
 import { FileSearch } from "@/components/workspace/components/layout-main/file-search"
 import { TooltipProvider } from "@/components/ui/tooltip"
-const editorMount = vi.hoisted(() => ({ callback: undefined as undefined | ((editor: any) => void) }))
+const editorMount = vi.hoisted(() => ({ callback: undefined as undefined | ((editor: any) => void), options: undefined as undefined | { automaticLayout?: boolean } }))
 vi.mock("@/components/core/canvas/variants/code/monaco", () => ({ monaco: { Uri: { file: (path: string) => ({ toString: () => path }) }, KeyMod: { CtrlCmd: 1 }, KeyCode: { KeyS: 1 } } }))
 vi.mock("@monaco-editor/react", () => ({
-  default: ({ value, onChange, options, theme, onMount }: { value: string; onChange: (value: string) => void; theme: string; onMount: (editor: any) => void; options: { fontSize: number; fontFamily: string; theme?: string } }) => {
+  default: ({ value, onChange, options, theme, onMount }: { value: string; onChange: (value: string) => void; theme: string; onMount: (editor: any) => void; options: { fontSize: number; fontFamily: string; theme?: string; automaticLayout?: boolean } }) => {
     editorMount.callback = onMount
+    editorMount.options = options
     return (
     <textarea
       aria-label="code"
@@ -23,7 +24,8 @@ vi.mock("@monaco-editor/react", () => ({
 import { setEditorAppearance } from "@/features/editor-appearance/state"
 import CodeCanvas from "@/components/core/canvas/variants/code/index"
 import { codeLanguage } from "@/components/core/canvas/variants/code/language"
-afterEach(() => { cleanup(); setEditorAppearance({}); document.documentElement.classList.remove("dark") })
+beforeEach(() => { vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); disconnect = vi.fn() }) })
+afterEach(() => { cleanup(); setEditorAppearance({}); document.documentElement.classList.remove("dark"); vi.unstubAllGlobals() })
 it("opens Monaco's default find action from the file toolbar and Command-F", async () => {
   window.electronAPI = { readContent: vi.fn().mockResolvedValue("<template />") } as any
   const contentHost = createRef<HTMLDivElement>()
@@ -41,6 +43,7 @@ it("opens Monaco's default find action from the file toolbar and Command-F", asy
     onDidChangeModelContent: () => ({ dispose: vi.fn() }),
     onDidChangeModel: () => ({ dispose: vi.fn() }),
     onDidFocusEditorText: () => ({ dispose: vi.fn() }),
+    onDidType: () => ({ dispose: vi.fn() }),
     addCommand: vi.fn(),
   }
   act(() => editorMount.callback!(editor))
@@ -81,11 +84,14 @@ it("loads exact source and saves edits to the selected file", async () => {
   window.electronAPI = { readContent: vi.fn().mockResolvedValue("const x = 1\n"), saveContent: save } as unknown as Window["electronAPI"]
   render(<CodeCanvas activeFilePath="/repo/a.ts" />)
   const input = await screen.findByRole("textbox")
+  const options = editorMount.options
+  expect(options?.automaticLayout).toBe(false)
   expect(input.style.fontSize).toBe("12px")
   expect(save).not.toHaveBeenCalled()
   fireEvent.change(input, { target: { value: "const x = 2\n" } })
   await waitFor(() => expect(save).toHaveBeenCalledWith("/repo/a.ts", "const x = 2\n"))
   expect(await screen.findByText("已保存")).toBeTruthy()
+  expect(editorMount.options).toBe(options)
 })
 it("detects code types without routing binaries into the editor", () => {
   expect(codeLanguage("C:\\repo\\app.TSX")).toBe("typescript")

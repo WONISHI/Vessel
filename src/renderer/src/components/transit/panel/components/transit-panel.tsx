@@ -1,4 +1,5 @@
 import { TransitTextPreview } from "@/components/transit/text-preview"
+import { useStandaloneTransitSave } from "@/components/transit/save-command"
 import { lazyWithRetry } from "@/lib/lazy-retry"
 import { TransitDock, type TransitDockMode } from "@/components/transit/panel/components/transit-dock"
 import { TransitStatus } from "@/components/transit/panel/components/transit-status"
@@ -18,13 +19,17 @@ import { useActivityBarCollapsed } from "@/features/activity-bar/collapse"
 const FilePreview = lazyWithRetry(() => import("@/components/transit/file-preview").then(({ FilePreview }) => ({ default: FilePreview })))
 
 /** Renders the transit panel component. */
-export function TransitPanel() {
-  const activityCollapsed = useActivityBarCollapsed()
+export function TransitPanel({ standalone = false }: { standalone?: boolean }) {
+  useStandaloneTransitSave(standalone)
+  const mainActivityCollapsed = useActivityBarCollapsed()
+  // Detached browsers have no activity bar; ignore the main window's gutter.
+  const activityCollapsed = standalone || mainActivityCollapsed
   const [statusVisible, setStatusVisible] = useState(() => localStorage.getItem("vessel-transit-status-visible") !== "false")
   const { items, selected } = useTransit()
   const index = items.findIndex((i) => i.id === selected)
   const [lastItem, setLastItem] = useState(items[index])
-  if (items[index] && items[index].id !== lastItem?.id) setLastItem(items[index])
+  const currentItem = items[index]
+  if (currentItem && (currentItem.id !== lastItem?.id || currentItem.content !== lastItem.content || currentItem.title !== lastItem.title)) setLastItem(currentItem)
   const open = !!items[index]
   const item = items[index] ?? lastItem
   const pageStart = Math.floor(Math.max(0, index) / 4) * 4
@@ -156,7 +161,7 @@ export function TransitPanel() {
           item={item}
         />
       ) : (
-        <TransitTextPreview key={item.id} content={item.content} />
+        <TransitTextPreview key={item.id} itemId={item.id} content={item.content} />
       )}
       </div>
       <TransitStatus visible={statusVisible} item={item} file={loaded?.id === item.id ? loaded.file : undefined} onSearch={() => setSearchRequest((value) => value + 1)} onRefresh={() => setRefresh((value) => value + 1)} />

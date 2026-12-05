@@ -101,3 +101,45 @@ it("rolls back a previous file when a later replacement fails", async () => {
     expect((await readdir(root)).sort()).toEqual(["first.ts", "second.ts"])
   } finally { faults.failCommit = false; await rm(root, { recursive: true, force: true }) }
 })
+
+
+it("classifies Vue script symbols in source coordinates, including an unsaved edit", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vessel-semantic-"))
+  try {
+    const path = join(root, "App.vue")
+    const script = `type FileItem = { id: string }
+const materialRows: { attachments: FileItem[] }[] = []
+/** @description 收集个人档案 @returns 附件 */
+function getFormData() {
+  const attachments: { ossId: string }[] = []
+  for (const row of materialRows) {
+    for (const file of row.attachments) attachments.push({ ossId: file.id })
+  }
+  return attachments
+}
+`
+    const sfc = '<script setup lang="ts">\n' + script + '</script>\n<template>{{ getFormData() }}</template>'
+    await writeFile(join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true, target: "ES2022", module: "ESNext", moduleResolution: "Bundler" }, include: ["*.vue"] }))
+    await writeFile(path, sfc)
+    const common = { root, path, documents: [] }
+    const tokens = queryProjectLanguage({ ...common, kind: "semanticTokens", start: 0, length: sfc.length }).semanticTokens!
+    const at = (offset: number) => {
+      const index = tokens.findIndex((start, index) => index % 3 === 0 && start === offset)
+      return index < 0 ? undefined : { type: (tokens[index + 2] >> 8) - 1, readonly: Boolean(tokens[index + 2] & 8), text: sfc.slice(tokens[index], tokens[index] + tokens[index + 1]) }
+    }
+    expect(at(sfc.indexOf("getFormData"))).toMatchObject({ type: 10, text: "getFormData" })
+    expect(at(sfc.indexOf("attachments:", sfc.indexOf("function")))).toMatchObject({ type: 7, readonly: true, text: "attachments" })
+    expect(at(sfc.indexOf("row of"))).toMatchObject({ type: 7, readonly: true, text: "row" })
+    expect(at(sfc.indexOf("file of"))).toMatchObject({ type: 7, readonly: true, text: "file" })
+    expect(at(sfc.lastIndexOf("getFormData"))).toMatchObject({ type: 10, text: "getFormData" })
+    for (let index = 0; index < tokens.length; index += 3) {
+      expect(tokens[index]).toBeGreaterThanOrEqual(0)
+      expect(tokens[index] + tokens[index + 1]).toBeLessThanOrEqual(sfc.length)
+      expect(sfc.slice(tokens[index], tokens[index] + tokens[index + 1])).not.toContain("__VLS")
+    }
+    const draft = sfc.replace(/getFormData/g, "getDraftAttachments")
+    const start = draft.indexOf("function")
+    const edited = queryProjectLanguage({ ...common, documents: [{ path, content: draft }], kind: "semanticTokens", start, length: draft.indexOf("</script>") - start }).semanticTokens!
+    expect(edited.some((offset, index) => index % 3 === 0 && offset === draft.indexOf("getDraftAttachments"))).toBe(true)
+  } finally { await rm(root, { recursive: true, force: true }) }
+}, 20_000)

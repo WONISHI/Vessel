@@ -1,4 +1,5 @@
 import { copy } from "@/pages/debug/components/utility-tools-shared"
+import { connectionError } from '@/pages/debug/connections/error-text'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, Globe, Gauge, RefreshCw, Square, Wifi } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -50,7 +51,7 @@ export default function NetworkTool() {
     cancelled.current = false
     setBusy(true); setError(''); setResult(undefined); setProgress({ id, phase: 'latency', bytes: 0 })
     try { const value = await window.electronAPI.networkTest.run(id, kind, target); if (alive.current && running.current === id) setResult(value) }
-    catch (reason) { if (alive.current && running.current === id) setError(cancelled.current ? '测试已取消' : String(reason).replace(/^Error invoking remote method '[^']+':\s*/, '')) }
+    catch (reason) { if (alive.current && running.current === id) setError(cancelled.current ? '测试已取消' : connectionError(reason)) }
     finally { if (running.current === id) { running.current = undefined; if (alive.current) { setBusy(false); setProgress(undefined) } } }
   }
   const cancel = () => {

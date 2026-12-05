@@ -1,7 +1,7 @@
 import { toast } from "@/components/ui/sonner"
 import { PRIVATE_TABS_KEY, privateTabSnapshot, restorePrivateTabs } from "./private-tab-recovery"
 import { getBrowserDefaultZoom, subscribeBrowserDefaultZoom } from "./default-zoom"
-import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from "react"
 import { newTab, type Tab } from "./components/index-shared"
 import { pinnedTabsFirst } from "./tab-order"
 import { getStandaloneBrowserState } from "./standalone-state"
@@ -10,7 +10,7 @@ type WindowTabs = { tabs: Tab[]; active: string; partition: string }
 type Windows = { user: WindowTabs; private?: WindowTabs; incognito: boolean }
 
 /** Keep both windows alive, but expose and persist only the appropriate collection. */
-export function useBrowserWindows(initial: { tabs: Tab[]; activeId: string }) {
+export function useBrowserWindows(initial: { tabs: Tab[]; activeId: string }, visible = true) {
   const standalone = getStandaloneBrowserState()
   const [windows, render] = useState<Windows>(() => {
     const user = { tabs: pinnedTabsFirst(initial.tabs), active: initial.activeId, partition: "persist:vessel-browser" }
@@ -21,6 +21,18 @@ export function useBrowserWindows(initial: { tabs: Tab[]; activeId: string }) {
   const current = useRef(windows)
   const recoveryPending = useRef(false)
   const recoveryToast = useRef<string | number | undefined>(undefined)
+  const showRecovery = useRef<(() => void) | undefined>(undefined)
+  const pageVisible = useRef(visible)
+  const hideRecovery = useCallback(() => {
+    const id = recoveryToast.current
+    // Invalidate before dismissing: hiding a page must not decline recovery.
+    recoveryToast.current = undefined
+    if (id !== undefined) toast.dismiss(id)
+  }, [])
+  useLayoutEffect(() => {
+    pageVisible.current = visible
+    if (!visible || !windows.incognito) hideRecovery()
+  }, [visible, windows.incognito, hideRecovery])
   const savePrivate = useCallback((value: WindowTabs | undefined) => {
     if (!value || standalone) return
     void window.electronAPI.localState?.set(PRIVATE_TABS_KEY, privateTabSnapshot(value.tabs, value.active)).catch(error => {
@@ -39,13 +51,13 @@ export function useBrowserWindows(initial: { tabs: Tab[]; activeId: string }) {
     clearTimeout(closeTimer.current)
     return () => {
       mounted.current = false
-      if (recoveryToast.current !== undefined) toast.dismiss(recoveryToast.current)
+      hideRecovery()
       const close = window.electronAPI.closeBrowserPrivateSession
       closeTimer.current = setTimeout(() => {
         if (current.current.private) void close().catch(console.error)
       }, 0)
     }
-  }, [])
+  }, [hideRecovery])
   const change = useCallback((update: (value: Windows) => Windows) => {
     current.current = update(current.current)
     render(current.current)
@@ -75,7 +87,13 @@ export function useBrowserWindows(initial: { tabs: Tab[]; activeId: string }) {
   }), [change])
   const enterIncognito = useCallback(async (commit: (apply: () => void) => Promise<void> = async apply => { apply() }) => {
     if (pending.current) return
-    if (current.current.private) { await commit(() => change(value => ({ ...value, incognito: true }))); return }
+    if (current.current.private) {
+      await commit(() => {
+        change(value => ({ ...value, incognito: true }))
+        showRecovery.current?.()
+      })
+      return
+    }
     pending.current = true
     try {
       const saved = await window.electronAPI.localState?.get<unknown>(PRIVATE_TABS_KEY).catch(error => {
@@ -98,6 +116,8 @@ export function useBrowserWindows(initial: { tabs: Tab[]; activeId: string }) {
             const finish = (restore: boolean) => {
               if (!mounted.current || current.current.private?.partition !== partition || !recoveryPending.current) return
               recoveryPending.current = false
+              showRecovery.current = undefined
+              hideRecovery()
               if (restore) change(value => {
                 const target = value.private!
                 const untouched = target.tabs.length === 1 && !target.tabs[0].url
@@ -105,21 +125,28 @@ export function useBrowserWindows(initial: { tabs: Tab[]; activeId: string }) {
               })
               savePrivate(current.current.private)
             }
-            recoveryToast.current = toast("是否恢复上次的无痕标签？", {
-              description: `上次保留了 ${recovery.tabs.length} 个标签；恢复后会重新加载页面。`,
-              duration: Infinity,
-              className: "vessel-browser-save-toast",
-              action: { label: "恢复", onClick: () => finish(true) },
-              cancel: { label: "不恢复", onClick: () => finish(false) },
-              onDismiss: () => finish(false)
-            })
+            showRecovery.current = () => {
+              if (!mounted.current || !pageVisible.current || !current.current.incognito || !recoveryPending.current || recoveryToast.current !== undefined) return
+              const id = toast("是否恢复上次的无痕标签？", {
+                description: `上次保留了 ${recovery.tabs.length} 个标签；恢复后会重新加载页面。`,
+                duration: Infinity,
+                className: "vessel-browser-save-toast",
+                action: { label: "恢复", onClick: () => finish(true) },
+                cancel: { label: "不恢复", onClick: () => finish(false) },
+                onDismiss: () => {
+                  if (recoveryToast.current === id) finish(false)
+                }
+              })
+              recoveryToast.current = id
+            }
+            showRecovery.current()
           }
         })
       } finally {
         if (!committed) await window.electronAPI.closeBrowserPrivateSession()
       }
     } finally { pending.current = false }
-  }, [change, savePrivate])
+  }, [change, savePrivate, hideRecovery])
   const switchUserWindow = useCallback(() => change(value => ({ ...value, incognito: false })), [change])
   const closeIncognito = useCallback(async () => {
     if (pending.current || !current.current.private) return
@@ -127,11 +154,12 @@ export function useBrowserWindows(initial: { tabs: Tab[]; activeId: string }) {
     try {
       await window.electronAPI.closeBrowserPrivateSession()
       recoveryPending.current = false
-      if (recoveryToast.current !== undefined) toast.dismiss(recoveryToast.current)
+      showRecovery.current = undefined
+      hideRecovery()
       await window.electronAPI.localState?.set(PRIVATE_TABS_KEY, null)
       change(value => ({ user: value.user, incognito: false }))
     } finally { pending.current = false }
-  }, [change])
+  }, [change, hideRecovery])
   const selected = windows.incognito ? windows.private! : windows.user
   return { tabs: selected.tabs, active: selected.active, setTabs, setAllTabs, setActiveId,
     allTabs: [...windows.user.tabs, ...(windows.private?.tabs || [])], userWindow: windows.user,

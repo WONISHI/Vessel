@@ -1,10 +1,22 @@
-import { ipcMain, session } from 'electron'
+import { ipcMain, session, type Session } from 'electron'
+import { attachBrowserSessionProxy, detachBrowserSessionProxy } from '../browser/browser-session-proxy'
 import { BaseModule } from './base/index'
 import { readNetworkInfo, runNetworkTest } from './network-test-service'
 export class NetworkTestModule extends BaseModule {
   private jobs = new Map<number, { id: string; abort: AbortController }>()
+  private networkSession?: Session
   protected onActivate() {
-    const fetcher = (url: string, init?: RequestInit) => session.fromPartition('persist:vessel-browser').fetch(url, init)
+    // Browser extensions can intercept or invalidate the browser session's fetch
+    // pipeline. Keep diagnostics independent while sharing the exact proxy config.
+    const browser = session.fromPartition('vessel-network-test', { cache: false })
+    this.networkSession = browser
+    const ready = attachBrowserSessionProxy(browser)
+    void ready.catch(() => {})
+    const fetcher = async (url: string, init?: RequestInit) => {
+      await ready
+      init?.signal?.throwIfAborted()
+      return browser.fetch(url, init)
+    }
     ipcMain.handle('network-test:info', (event, localOnly?: boolean) => {
       if (event.senderFrame !== event.sender.mainFrame || localOnly !== undefined && typeof localOnly !== 'boolean') throw new Error('请求来源无效')
       return readNetworkInfo(fetcher, AbortSignal.timeout(15000), localOnly)
@@ -26,6 +38,11 @@ export class NetworkTestModule extends BaseModule {
     })
   }
   protected onDispose() {
+    if (this.networkSession) {
+      detachBrowserSessionProxy(this.networkSession)
+      void this.networkSession.closeAllConnections().catch(console.error)
+      this.networkSession = undefined
+    }
     for (const job of this.jobs.values()) job.abort.abort()
     for (const name of ['info', 'run', 'cancel']) ipcMain.removeHandler(`network-test:${name}`)
   }

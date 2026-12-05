@@ -1,5 +1,5 @@
 import { browserNavigationError } from "@/pages/browser/navigation-error"
-import { browserPopupOverlapsPane, watchBrowserPopupOverlap } from "@/pages/browser/popup-overlap"
+import { browserDevtoolsViewport, browserPopupOverlapsPane, watchBrowserPopupOverlap } from "@/pages/browser/popup-overlap"
 import { newTab, Tab } from "@/pages/browser/components/index-shared"
 import { withGuest } from "@/pages/browser/guest-lifecycle"
 import { browserURL } from "@/pages/browser/url"
@@ -11,20 +11,30 @@ import type { BrowserChrome } from "@/pages/browser/use-browser-chrome"
 import { useActivityShortcutGuard } from "@/features/activity-dock/context"
 import { useActivityFocus } from "@/features/activity-dock/state"
 import { usePageFullscreen } from "@/features/layout/page-fullscreen"
+import { useBrowserTabShortcuts } from "./use-browser-tab-shortcuts"
 
 /** 页内查找、控制台挂载、导航与标签操作 */
-export function useBrowserActions(state: BrowserState, visible: boolean) {
+export function useBrowserActions(state: BrowserState, visible: boolean, embedded = false, moving = false) {
   const ownsShortcuts = useActivityShortcutGuard()
   const focusedActivity = useActivityFocus()
+  useBrowserTabShortcuts(state, visible && ownsShortcuts(), ownsShortcuts)
   const { tabs, setTabs, setAllTabs, setFindOpen, setFindPosition, setToolbarCollapsed, toolbarCollapsed, browserFullscreen, setBrowserFullscreen, findInput, devtoolsOpen, setDevtoolsOpen, dock, consoleFont, consoleSize, consoleLanguage, devtoolsHost, setActive, setInput, setBookmarks, views, tab, input, setSplit, splitPair } = state
-  const [quickControlsOpen, setQuickControlsOpen] = useState(false)
-  const [manualQuickControls, setManualQuickControls] = useState(false)
-  const quickControlsEnabled = visible && ownsShortcuts() && (toolbarCollapsed || browserFullscreen)
-  usePageFullscreen(browserFullscreen, visible && ownsShortcuts())
-  if (quickControlsOpen && (!visible || !ownsShortcuts() || (!quickControlsEnabled && !manualQuickControls))) setQuickControlsOpen(false)
+  const [quickControlsOpen, setQuickControlsOpen] = useState(embedded && visible)
+  const [wasEmbeddedVisible, setWasEmbeddedVisible] = useState(embedded && visible)
+  if (wasEmbeddedVisible !== (embedded && visible)) {
+    setWasEmbeddedVisible(embedded && visible)
+    if (embedded && visible) setQuickControlsOpen(true)
+  }
+  const [addressResetVersion, setAddressResetVersion] = useState(0)
+  const quickControlsEnabled = visible && (embedded || ownsShortcuts()) && (toolbarCollapsed || browserFullscreen)
+  usePageFullscreen(browserFullscreen, !embedded && visible && ownsShortcuts())
+  if (quickControlsOpen && !visible) setQuickControlsOpen(false)
 
   /** Reloads tab. */
   const reloadTab = (id: string) => {
+    // Refresh always uses the loaded page, discarding only this tab's unsubmitted
+    // address drafts. Background-tab reloads must not interrupt the active input.
+    if (id === tab.id) { setInput(null); setAddressResetVersion(version => version + 1) }
     if (tabs.find((item) => item.id === id)?.frozen) { setActive(id); return }
     const view = views.current.get(id)
     if (!view?.isConnected) return
@@ -47,8 +57,7 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
     if (!quickControlsEnabled) return
     const toggle = () => {
       if (!ownsShortcuts()) return
-      setManualQuickControls(false)
-      setQuickControlsOpen(open => !open)
+      setQuickControlsOpen(true)
     }
     const stopNative = window.electronAPI.onBrowserQuickControls?.(toggle)
     const keydown = (event: KeyboardEvent) => {
@@ -113,7 +122,6 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
     const toggleFullscreen = () => setBrowserFullscreen(value => !value)
     const stopFullscreen = ownsShortcuts() ? window.electronAPI.onPageFullscreenShortcut?.(() => { if (ownsShortcuts()) toggleFullscreen() }) : undefined
     const openQuickControls = () => {
-      setManualQuickControls(true)
       setQuickControlsOpen(true)
     }
     const openFind = () => { setFindPosition(null); show() }
@@ -173,6 +181,7 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
   }, [visible, tab.id])
   const devtoolsCloseTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const devtoolsAttached = useRef(false)
+  const dockedMotion = moving && dock !== "detached"
   useEffect(() => {
     const element = devtoolsHost.current
     const view = views.current.get(tab.id)
@@ -185,13 +194,17 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
     }
     let disposed = false
 
-    const hasPopup = () => browserPopupOverlapsPane(element.getBoundingClientRect())
+    const viewport = () => {
+      const rect = element.getBoundingClientRect()
+      return dock === "detached" || dockedMotion ? rect : browserDevtoolsViewport(rect)
+    }
+    const hasPopup = () => browserPopupOverlapsPane(viewport())
     let popupOpen = hasPopup()
     /** Synchronizes sync. */
     const sync = () => {
       if (disposed) return
       popupOpen = hasPopup()
-      const { x, y, width, height } = element.getBoundingClientRect()
+      const { left: x, top: y, width, height } = viewport()
       const control = document.querySelector<HTMLElement>('[data-vessel-control="true"]')
       const button = control?.querySelector("button")
       const rect = button?.getBoundingClientRect()
@@ -205,7 +218,11 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
         const inspect = pendingInspect.current
         pendingInspect.current = undefined
         devtoolsAttached.current = true
-        void window.electronAPI.setBrowserDevtools(view.getWebContentsId(), { x, y, width, height }, { font: consoleFont, size: consoleSize, language: consoleLanguage, detached: dock === "detached", hidden: !visible || (dock !== "detached" && (popupOpen || width < 1 || height < 1)), occluded: visible && dock !== "detached" && popupOpen, pageTitle: tab.title, pageURL: input ?? tab.url, inspect, control: controlOverlay }).catch((error) => {
+        // A native WebContentsView cannot inherit CSS transforms. Keep its last
+        // geometry while the preview inside BrowserDevtoolsPane moves with the
+        // browser, then remeasure after removing the layer transform. Detached
+        // console windows never participate in this handoff.
+        void window.electronAPI.setBrowserDevtools(view.getWebContentsId(), { x, y, width, height }, { font: consoleFont, size: consoleSize, language: consoleLanguage, detached: dock === "detached", hidden: !visible || dockedMotion || (dock !== "detached" && (popupOpen || width < 1 || height < 1)), occluded: !dockedMotion && visible && dock !== "detached" && popupOpen, pageTitle: tab.title, pageURL: input ?? tab.url, inspect, control: controlOverlay }).catch((error) => {
           if (!disposed) {
             update(tab.id, { error: String(error) })
             setDevtoolsOpen(false)
@@ -217,10 +234,10 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
     }
     // Native WebContentsViews sit above DOM portals, irrespective of CSS z-index.
     let syncFrame = 0
-    const stopWatchingPopups = watchBrowserPopupOverlap(() => element.getBoundingClientRect(), (next) => {
+    const stopWatchingPopups = watchBrowserPopupOverlap(viewport, (next) => {
       popupOpen = next
       sync()
-    })
+    }, !dockedMotion && dock !== "detached")
     const popupObserver = new MutationObserver((mutations) => {
       const controlChanged = mutations.some(({ target }) => target instanceof Element && target.closest('[data-vessel-control="true"]'))
       if (!controlChanged) return
@@ -253,7 +270,7 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
       // Defer closing so a dock/font change reuses the open DevTools instead of tearing it down and reopening (which left it blank).
       devtoolsCloseTimer.current = setTimeout(() => void window.electronAPI.setBrowserDevtools(null).catch(() => {}), 80)
     }
-  }, [visible, devtoolsOpen, tab.id, tab.url, tab.ready, tab.title, input, dock, consoleFont, consoleSize, consoleLanguage, inspectRevision])
+  }, [visible, dockedMotion, devtoolsOpen, tab.id, tab.url, tab.ready, tab.title, input, dock, consoleFont, consoleSize, consoleLanguage, inspectRevision])
 
   /** Performs the navigate operation. */
   const navigate = (value: string) => {
@@ -451,5 +468,5 @@ export function useBrowserActions(state: BrowserState, visible: boolean) {
     setBookmarks(current => current.some(item => item.url === tab.url) ? current.filter(item => item.url !== tab.url) : [...current, { url: tab.url, title: tab.title, favicon }])
   }
 
-  return { quickControlsEnabled, quickControlsOpen, setQuickControlsOpen, inspectPage, searchPage, update, navigate, add, close, closeTabs, addTabRightOf, splitTab, pickSplitTab, closeSplit, reloadTab, togglePinTab, closeOtherTabs, closeRightTabs, dragTabId, setDragTabId, reorderTabs, zoom, bookmark }
+  return { quickControlsEnabled, quickControlsOpen, setQuickControlsOpen, addressResetVersion, inspectPage, searchPage, update, navigate, add, close, closeTabs, addTabRightOf, splitTab, pickSplitTab, closeSplit, reloadTab, togglePinTab, closeOtherTabs, closeRightTabs, dragTabId, setDragTabId, reorderTabs, zoom, bookmark }
 }

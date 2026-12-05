@@ -36,6 +36,7 @@ import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState
 import { useLocation } from "react-router-dom"
 import { toast } from "sonner"
 import { useActivityShortcutGuard } from "@/features/activity-dock/context"
+import { ResourceBrowserContent } from "@/features/resource-browser/content"
 
 
 
@@ -250,7 +251,7 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
       </ResizablePanel>
     ] : [])
   ]
-  return (
+  const content = (
     <StatusTarget.Provider value={statusTarget}>
       <main className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-white">
         {!graphPage && !fullscreen && <nav
@@ -600,4 +601,5 @@ export default function LayoutMain({ resources = false }: { resources?: boolean 
       </main>
     </StatusTarget.Provider>
   )
+  return resources ? <ResourceBrowserContent active={workspaceVisible && /^\/resources(\/|$)/.test(location.pathname)}>{content}</ResourceBrowserContent> : content
 }

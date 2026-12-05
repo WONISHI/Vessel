@@ -30,6 +30,7 @@ it("keeps hover information visible alongside size and spacing guides in the inj
   // Explicit geometry avoids jsdom's incomplete default border-width calculation.
   parent.style.border = "0px solid transparent"
   button.id = "measure-target"
+  button.style.cssText = "padding:6px 16px;border:0"
   button.textContent = "悬停目标"
   parent.append(button); document.body.append(parent)
   vi.spyOn(parent, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, right: 300, bottom: 200, width: 300, height: 200 } as DOMRect)
@@ -41,6 +42,7 @@ it("keeps hover information visible alongside size and spacing guides in the inj
   expect(root.querySelector<HTMLElement>(".card")!.hidden).toBe(false)
   await waitFor(() => expect(root.querySelector('[data-measure="size"]')?.textContent).toBe("100 × 40 · px"))
   expect(root.querySelector('[data-measure="gap"][data-side="left"]')?.textContent).toBe("16 px")
+  expect([...root.querySelectorAll('[data-measure="padding-label"]')].map(node => node.textContent)).toEqual(["上 6 px", "下 6 px", "左 16 px", "右 16 px"])
   button.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, cancelable: true }))
   expect(root.querySelector(".card.pinned")).toBeTruthy()
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))

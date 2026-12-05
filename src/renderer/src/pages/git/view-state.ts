@@ -1,10 +1,12 @@
 import { useCallback, useSyncExternalStore, type Dispatch, type SetStateAction } from "react"
 import { calendarDateKey } from "@vessel/utils"
 import type { GitSearchOptions } from "@vessel/type/git"
+import type { HistoryGraphStyle } from "./components/history-diagram-data"
 
 interface GitViewState {
   activeTab: "status" | "history" | "search" | "stash" | "file-history"
   historyScope: "all" | "current"
+  historyGraphStyle: HistoryGraphStyle
   selectedCommitIndex: number
   search: { query: string; field: GitSearchOptions["field"]; from: string; to: string; selected?: string; loaded: number }
   fileHistory: { path: string; expanded: string[]; selected?: string; loaded: number }
@@ -19,7 +21,7 @@ export function updateGitViewState(repo: string, patch: Partial<GitViewState>) {
 export function getGitViewState(repo: string): GitViewState {
   let value = snapshots.get(repo)
   if (!value) {
-    value = { activeTab: "status", historyScope: "all", selectedCommitIndex: 0, search: { query: "", field: "message", from: "1980-01-01", to: calendarDateKey(new Date()), loaded: 100 }, fileHistory: { path: "", expanded: [], loaded: 100 } }
+    value = { activeTab: "status", historyScope: "all", historyGraphStyle: "default", selectedCommitIndex: 0, search: { query: "", field: "message", from: "1980-01-01", to: calendarDateKey(new Date()), loaded: 100 }, fileHistory: { path: "", expanded: [], loaded: 100 } }
     snapshots.set(repo, value)
   }
   return value

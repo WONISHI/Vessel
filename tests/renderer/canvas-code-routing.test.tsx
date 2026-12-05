@@ -25,3 +25,9 @@ it("routes a selected TS file into the code editor", async () => {
   )
   expect(await screen.findByText("代码：/vault/test.ts")).toBeTruthy()
 })
+
+it.each(['svg', 'SVG', undefined])('previews SVG files as images with file type %s', async fileType => {
+  render(<Canvas activeFilePath="/vault/icon.SVG" fileType={fileType} />)
+  expect(await screen.findByText('image')).toBeTruthy()
+  expect(screen.queryByText(/^代码：/)).toBeNull()
+})

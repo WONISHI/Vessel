@@ -68,6 +68,60 @@ it("stops at the default result limit and reports the displayed subset accuratel
   expect(batches.flat()).toEqual(result.matches)
 })
 
+it("includes evicted open tabs outside the disk budget and streams them without duplicates", async () => {
+  const root = await fixture()
+  const files = [join(root, "one.open.txt"), join(root, "two.open.txt")]
+  for (const file of files) await writeFile(file, "hit hit")
+  const options = { root, query: "hit", include: "*.open.txt", maxResults: 3 }
+  expect((await searchContent(options)).matches).toHaveLength(3)
+  const batches: unknown[][] = []
+  const result = await searchContent({ ...options, openFiles: [...files, files[0], "vessel-git-graph:/project"] }, undefined, batch => batches.push(batch))
+  expect(result.matches).toHaveLength(4)
+  expect(result.matches.map(match => `${match.relativePath}:${match.column}`)).toEqual(["one.open.txt:1", "one.open.txt:5", "two.open.txt:1", "two.open.txt:5"])
+  expect(result.truncated).toBe(true)
+  expect(batches.flat()).toEqual(result.matches)
+})
+
+it("matches VS Code's open-file ignore policy while still applying query filters and scopes", async () => {
+  const root = await fixture()
+  const opened = join(root, "ignored.txt")
+  await writeFile(opened, "hit")
+  await writeFile(join(root, "closed.txt"), "hit")
+  const options = { root, query: "hit", openFiles: [opened] }
+  expect((await searchContent(options)).matches.map(match => match.relativePath).sort()).toEqual(["closed.txt", "ignored.txt"])
+  expect((await searchContent({ ...options, exclude: "ignored.txt" })).matches.map(match => match.relativePath)).toEqual(["closed.txt"])
+  expect((await searchContent({ ...options, paths: ["closed.txt"] })).matches.map(match => match.relativePath)).toEqual(["closed.txt"])
+  expect((await searchContent({ ...options, include: "*.ts" })).matches).toEqual([])
+})
+
+it("keeps the per-open-file limit and ignores unrelated or deleted tabs", async () => {
+  const root = await fixture()
+  const opened = join(root, "dense.open.txt")
+  await writeFile(opened, "hit ".repeat(10))
+  const result = await searchContent({ root, query: "hit", openFiles: [join(root, "deleted.txt"), join(root, ".git"), "/nonexistent-outside-project.txt", opened], include: "*.open.txt", maxResults: 3 })
+  expect(result.matches).toHaveLength(3)
+  expect(result.matches.map(match => match.column)).toEqual([1, 5, 9])
+  expect(result.truncated).toBe(true)
+  await expect(searchContent({ root, query: "hit", openFiles: "bad" as any })).rejects.toThrow("打开的搜索文件")
+})
+
+it("keeps literal option-like queries separate from open-file scope arguments", async () => {
+  const root = await fixture()
+  const file = join(root, "options.open.txt")
+  await writeFile(file, "a--b--")
+  const result = await searchContent({ root, query: "--", include: "*.open.txt", openFiles: [file] })
+  expect(result.matches.map(match => match.column)).toEqual([2, 5])
+  expect(result.truncated).toBe(false)
+})
+
+it("cancels streaming open-file searches before starting the disk pass", async () => {
+  const root = await fixture()
+  const opened = join(root, "many.open.txt")
+  await writeFile(opened, "hit\n".repeat(3000))
+  const controller = new AbortController()
+  await expect(searchContent({ root, query: "hit", openFiles: [opened] }, controller.signal, () => controller.abort())).rejects.toThrow("搜索已取消")
+})
+
 it("distinguishes exact limits from truncation, caps a single dense line and validates custom limits", async () => {
   const root = await fixture()
   await writeFile(join(root, "dense.txt"), "前a a a a a a a a a a")

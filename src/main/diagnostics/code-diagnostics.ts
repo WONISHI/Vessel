@@ -139,6 +139,7 @@ export async function getProjectLanguage(value: unknown): Promise<ProjectLanguag
   let language: ProjectLanguageRequest
   switch (request.kind) {
     case 'inlayHints':
+    case 'semanticTokens':
       if (!nonnegativeInteger(request.start) || !nonnegativeInteger(request.length) || request.length > 5_000_000) throw new Error('提示范围无效')
       language = { ...common, kind: request.kind, start: request.start, length: request.length }
       break

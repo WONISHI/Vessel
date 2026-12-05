@@ -32,6 +32,8 @@ export type ShortcutId =
   | "refreshBrowser"
   | "browserQuickControls"
   | "browserTabSearch"
+  | "browserPreviousTab"
+  | "browserNextTab"
   | "pageFullscreen"
   | "previousTab"
   | "nextTab"

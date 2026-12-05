@@ -3,10 +3,11 @@ import { ACTIVITY_ITEMS } from "@/components/layout/activity-bar/constants"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { selectLastPinned } from "@/pages/resources/library-state"
 import { Grid2X2, Settings } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
-import { activityDragProps } from "@/features/activity-dock/drag"
-import { focusDockedActivity, useActivityDocks } from "@/features/activity-dock/state"
+import { useActivityFocus } from "@/features/activity-dock/state"
+import { resourceBrowserDragProps, useResourceBrowser } from "@/features/resource-browser/state"
+import { useMenuBrowserDrag } from "@/features/resource-browser/use-menu-browser-drag"
 
 /** Navigation remains available when the activity rail is hidden. */
 export function ActivityMenu() {
@@ -15,7 +16,15 @@ export function ActivityMenu() {
   const { pathname } = useLocation()
   const [flags, setFlags] = useState({ search: false, attachments: false })
   const [open, setOpen] = useState(false)
-  const { focused } = useActivityDocks()
+  const focused = useActivityFocus()
+  const { attached } = useResourceBrowser()
+  const activeActivity = attached && focused === "browser" ? "resources" : focused
+  const browserDrag = useMenuBrowserDrag()
+  useEffect(() => {
+    const attached = () => setOpen(false)
+    window.addEventListener("vessel:resource-browser-attached", attached)
+    return () => window.removeEventListener("vessel:resource-browser-attached", attached)
+  }, [])
   useEffect(() => {
     let alive = true
     let revision = 0
@@ -47,11 +56,13 @@ export function ActivityMenu() {
       <ScrollArea className="max-h-[min(420px,var(--radix-dropdown-menu-content-available-height))] [&_[data-radix-scroll-area-viewport]]:max-h-[min(420px,var(--radix-dropdown-menu-content-available-height))] [&_[data-radix-scroll-area-viewport]>div]:!block">
       {items.map(({ id, label, icon: Icon }) => {
         const path = route(id)
-        const active = focused ? focused === id : id === "files" ? pathname.startsWith("/editor") : pathname === path || pathname.startsWith(`${path}/`)
-        return <DropdownMenuItem key={id} {...activityDragProps(id, () => setOpen(false))} aria-current={active ? "page" : undefined} className={`${itemClass} cursor-grab ${active ? "bg-emerald-50 text-green-600 dark:bg-emerald-500/10" : ""}`} onSelect={() => { if (focusDockedActivity(id)) return; if (id === "resources") selectLastPinned(); void navigate(path) }}><Icon />{label}</DropdownMenuItem>
+        const disabled = id === "browser" && attached
+        const active = activeActivity ? activeActivity === id : id === "files" ? pathname.startsWith("/editor") : pathname === path || pathname.startsWith(`${path}/`)
+        const canDrag = id === "browser" && !attached && /^\/resources(\/|$)/.test(pathname)
+        return <DropdownMenuItem key={id} disabled={disabled} {...resourceBrowserDragProps(canDrag)} {...(canDrag ? browserDrag : {})} aria-current={active ? "page" : undefined} style={{ WebkitAppRegion: "no-drag", cursor: canDrag ? "grab" : "default", ...(canDrag ? { touchAction: "none" } : {}) } as CSSProperties} className={`${itemClass} ${active ? "bg-emerald-50 text-green-600 dark:bg-emerald-500/10" : ""}`} onSelect={() => { if (disabled) return; if (id === "resources") selectLastPinned(); void navigate(path) }}><Icon />{label}</DropdownMenuItem>
       })}
       <DropdownMenuSeparator />
-      <DropdownMenuItem {...activityDragProps("settings", () => setOpen(false))} className={itemClass} onSelect={() => { if (!focusDockedActivity("settings")) void navigate("/settings") }}><Settings />设置</DropdownMenuItem>
+      <DropdownMenuItem className={itemClass} style={{ cursor: "default" }} onSelect={() => void navigate("/settings")}><Settings />设置</DropdownMenuItem>
       </ScrollArea>
     </DropdownMenuContent>
   </DropdownMenu>

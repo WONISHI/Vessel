@@ -1,4 +1,5 @@
 import { installCacheBudgets } from "./cache-budget"
+import { registerWindowKeyboardFocus } from "./window-keyboard-focus"
 import { applyPendingLocalDatabaseDeletion, cancelPendingLocalDatabaseDeletion } from "./database/reset-local"
 import { registerDatabaseSync } from "./sync/database-sync"
 import { registerLayoutPreferences } from "./settings/layout-preferences"
@@ -21,7 +22,7 @@ import { registerFileWatch } from "@main/files/file-watch"
 import { registerMarkdownOpening } from "@main/files/open-markdown"
 import { registerOffice } from "@main/office/office"
 import { registerScreenshotShortcut, startScreenshot } from "@main/screenshot/screenshot"
-import { openFullESearchSettings } from "@main/screenshot/esearch-full"
+import { registerScreenshotSettings } from "@main/screenshot/settings-view"
 import { registerSettings } from "@main/settings/settings"
 import { registerTerminal, resumeTerminalStarts } from "@main/terminal/terminal"
 import { registerTransit } from "@main/transit/transit"
@@ -174,6 +175,7 @@ function createWindow(): void {
     }
   })
   trackWindowState(mainWindow)
+  registerWindowKeyboardFocus(mainWindow)
   mainWindow.webContents.ipc.handle("app:window-fullscreen", () => mainWindow.isFullScreen())
   const publishFullscreen = () => {
     if (!mainWindow.webContents.isDestroyed()) mainWindow.webContents.send("app:window-fullscreen-changed", mainWindow.isFullScreen())
@@ -281,11 +283,7 @@ function createWindow(): void {
   ipcMain.removeHandler("open-devtools")
   ipcMain.removeHandler("preview-screenshot")
   ipcMain.handle("preview-screenshot", (event) => startScreenshot(event.sender))
-  ipcMain.removeHandler("open-screenshot-settings")
-  ipcMain.handle("open-screenshot-settings", (event) => {
-    if (event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame) return
-    return openFullESearchSettings()
-  })
+  registerScreenshotSettings(mainWindow.webContents)
   ipcMain.handle("open-devtools", (event) => {
     const contents = event.sender
     if (contents.isDevToolsOpened()) {

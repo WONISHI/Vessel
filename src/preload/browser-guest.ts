@@ -5,6 +5,10 @@ import { scrollBoundary } from "../shared/scroll-boundary"
 import { bindWebStoreInstall } from "./webstore-install"
 import { contextBridge, ipcRenderer } from "electron"
 import { installExtensionApiShim } from "../main/browser/extensions/extension-api-shim"
+import { describeColor } from "../shared/color-details"
+
+// Available in the inspected page's default console context, including detached windows.
+contextBridge.exposeInMainWorld("$bg", describeColor)
 
 // Extension pages (e.g. iGuge login.html) need Chrome APIs Electron lacks before their own scripts run.
 if (location.protocol === "chrome-extension:") contextBridge.executeInMainWorld({ func: installExtensionApiShim })
@@ -96,7 +100,7 @@ ipcRenderer.on("vessel:zoom-changed", (_event, value: number) => {
   if (Number.isFinite(value) && value >= 0.5 && value <= 2) ipcRenderer.sendToHost("vessel-zoom-changed", value)
 })
 
-bindShiftSpace(window, () => ipcRenderer.sendToHost("vessel-open-top-search"))
+bindShiftSpace(window, () => ipcRenderer.sendToHost("vessel-open-top-search"), { allowButtons: true })
 
 bindVaultForms(!process.argv.includes("--vessel-private"))
 

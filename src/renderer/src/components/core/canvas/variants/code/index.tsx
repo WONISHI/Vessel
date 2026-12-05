@@ -9,6 +9,8 @@ import { registerGitLineChanges } from "./git-line-changes"
 import { WorkspaceVisible } from "@/components/workspace/components/layout-main/document-cache"
 import { formatAndSaveCode, manualCodeSavers } from "./manual-save"
 import { codeEditorFeatures } from "./editor-features"
+import { observeCodeEditorLayout } from "./editor-layout"
+import { registerVueAutoClosingTags } from "./vue-auto-closing"
 import { registerEditorSearchHighlights } from "@/pages/search/editor-search-highlights"
 import { RenameSymbolDialog } from "@/components/core/canvas/variants/code/rename-symbol-dialog"
 import type { RenameSymbol } from "@/components/core/canvas/variants/code/project-language-providers"
@@ -108,6 +110,8 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
   const gitChangesSubscription = useRef<{ dispose(): void } | null>(null)
   const applyingSaveFormat = useRef(false)
   const searchSubscription = useRef<{ dispose(): void } | null>(null)
+  const layoutSubscription = useRef<{ dispose(): void } | null>(null)
+  const autoClosingSubscription = useRef<{ dispose(): void } | null>(null)
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -231,6 +235,8 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
       blameSubscription.current?.dispose()
       gitChangesSubscription.current?.dispose()
       searchSubscription.current?.dispose()
+      layoutSubscription.current?.dispose()
+      autoClosingSubscription.current?.dispose()
       releaseModel.current?.()
       mounted.current = false
       if (codeEditors.get(activeFilePath) === editorRef.current) codeEditors.delete(activeFilePath)
@@ -288,6 +294,26 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
         throw error
       })
   }
+
+  const editorOptions = useMemo<monaco.editor.IStandaloneEditorConstructionOptions>(() => ({
+    ...codeEditorFeatures,
+    "semanticHighlighting.enabled": editorTheme.startsWith("vessel-github"),
+    // The host owns layout so hidden/animated panels cannot momentarily resize Monaco to zero.
+    automaticLayout: false,
+    scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
+    overviewRulerLanes: 3,
+    overviewRulerBorder: false,
+    hideCursorInOverviewRuler: true,
+    // Keep the proportional minimap at its normal scale as the console changes height.
+    minimap: { enabled: true, side: "right", size: "proportional", scale: 1, renderCharacters: true, maxColumn: 120, showSlider: "always" },
+    renderValidationDecorations: "on",
+    // options.theme would override the resolved theme prop.
+    fontFamily: editorAppearance.fontFamily,
+    fontSize: editorAppearance.fontSize,
+    scrollBeyondLastLine: false,
+    tabSize: 2,
+    renderWhitespace: "selection"
+  }), [editorTheme, editorAppearance.fontFamily, editorAppearance.fontSize])
 
   if (error) {
     const isNotFound = error.includes("ENOENT") || error.includes("no such file")
@@ -354,6 +380,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
           theme={editorTheme}
           beforeMount={registerMonacoTheme}
           height="100%"
+          wrapperProps={{ style: { position: "absolute", inset: 0 } }}
           saveViewState={false}
           keepCurrentModel
           path={monaco.Uri.file(activeFilePath).toString()}
@@ -379,6 +406,9 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
               setTypeScriptMarkers(model, projectDiagnostics.getFile(activeFilePath)?.diagnostics ?? [])
             }
             editorRef.current = editor
+            layoutSubscription.current?.dispose()
+            if (containerRef.current) layoutSubscription.current = observeCodeEditorLayout(editor, containerRef.current)
+            autoClosingSubscription.current = registerVueAutoClosingTags(editor, monaco)
             // 按用户要求关闭行尾报错文字，不注册额外装饰及滚动监听。
             // 上方诊断 marker 和 renderValidationDecorations 继续保留波浪线及悬停详情。
             blameSubscription.current = registerLineBlame(editor, effectiveWorkspacePath)
@@ -400,25 +430,7 @@ export default function CodeCanvas({ activeFilePath, workspacePath, revealPositi
             manualCodeSavers.set(editor, saveManually)
             editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { void saveManually().catch(() => {}) })
           }}
-          options={{
-            ...codeEditorFeatures,
-            automaticLayout: true,
-            scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
-            overviewRulerLanes: 3,
-            overviewRulerBorder: false,
-            hideCursorInOverviewRuler: true,
-            // 与 VS Code 默认的 proportional / scale 1 / 120 列一致。
-            // fit 会为容纳长文件降低绘制缩放，导致右侧缩略图也随之变窄。
-            minimap: { enabled: true, side: "right", size: "proportional", scale: 1, renderCharacters: true, maxColumn: 120, showSlider: "always" },
-            renderValidationDecorations: "on",
-            // Pass only typography here. options.theme would override the resolved
-            // theme prop with settings IDs such as "system" or "vessel-github".
-            fontFamily: editorAppearance.fontFamily,
-            fontSize: editorAppearance.fontSize,
-            scrollBeyondLastLine: false,
-            tabSize: 2,
-            renderWhitespace: "selection"
-          }}
+          options={editorOptions}
         />
         {goto && (
           <div

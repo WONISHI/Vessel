@@ -20,6 +20,7 @@ function model(items = commits) {
   } as unknown as GitPageModel
 }
 beforeEach(() => {
+  vi.stubGlobal("matchMedia", vi.fn((media: string) => ({ matches: false, media, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); disconnect = vi.fn(); unobserve = vi.fn() })
   vi.stubGlobal("IntersectionObserver", class { observe = vi.fn(); disconnect = vi.fn(); unobserve = vi.fn() })
 })
@@ -108,4 +109,28 @@ it("shows recent commit timestamps in Chinese in the native history table", () =
   render(<GitHistoryList g={model([recent])} />)
   expect(screen.getByText("17 小时前")).toBeTruthy()
   expect(screen.queryByText("17 hours ago")).toBeNull()
+})
+
+it.each(["HEAD -> master", "HEAD"])("marks the actual checkout independently of selected/newest commits (%s)", ref => {
+  const items = [commit("newer", ["checked-out"], ["feature"]), commit("checked-out", ["base"], [ref]), commit("base", [])]
+  const g = model(items)
+  const view = render(<GitHistoryList g={g} />)
+  const marker = screen.getByLabelText("当前检出提交（HEAD）")
+  expect(marker.textContent).toBe("HEAD · 当前检出")
+  expect(marker.getAttribute("data-vessel-head-location")).toBe("checked-out")
+  expect(view.container.querySelector('[id="commit-node-checked-out"]')?.getAttribute("data-vessel-head-commit")).toBe("true")
+  expect(view.container.querySelector('[id="commit-node-newer"]')?.hasAttribute("data-vessel-head-commit")).toBe(false)
+  fireEvent.click(view.container.querySelector('[id="commit-node-base"]')!)
+  expect(screen.getByLabelText("当前检出提交（HEAD）")).toBe(marker)
+  const moved = items.map(item => ({ ...item, refs: item.hash === "base" ? [ref] : item.refs.filter(value => value !== ref) }))
+  view.rerender(<GitHistoryList g={{ ...g, commits: moved, selectedCommitIndex: 2 }} />)
+  expect(screen.getAllByLabelText("当前检出提交（HEAD）")).toHaveLength(1)
+  expect(screen.getByLabelText("当前检出提交（HEAD）").getAttribute("data-vessel-head-location")).toBe("base")
+  expect(view.container.querySelector('[id="commit-node-checked-out"]')?.hasAttribute("data-vessel-head-commit")).toBe(false)
+  expect(view.container.querySelector('[id="commit-node-base"]')?.getAttribute("data-vessel-head-commit")).toBe("true")
+})
+
+it("does not mistake a remote HEAD alias or the first record for the checkout", () => {
+  render(<GitHistoryList g={model([commit("remote", [], ["origin/HEAD", "origin/main"])])} />)
+  expect(screen.queryByLabelText("当前检出提交（HEAD）")).toBeNull()
 })

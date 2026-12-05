@@ -104,6 +104,7 @@ interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAP
   getWindowFullscreenState(): Promise<boolean>
   onWindowFullscreenChanged(callback: (fullscreen: boolean) => void): () => void
   onPageFullscreenShortcut(callback: () => void): () => void
+  onBrowserTabShortcut(callback: (direction: -1 | 1) => void): () => void
   browserFaviconData(id: number, url: string, options?: { fresh?: boolean }): Promise<string | undefined>
   browserPageAction(id: number, action: string, point?: { x: number; y: number }): Promise<string | undefined>
   vaultRequest(action: string, data?: Record<string, string>): Promise<any>
@@ -256,7 +257,7 @@ interface VesselAPI extends NetworkTestAPI, LayoutPreferencesAPI, DatabaseSyncAP
   deleteObsidianImage: (root: string, documentPath: string, reference: string, confirmedPath: string) => Promise<boolean>
   openDevTool: () => Promise<void>
   previewScreenshot: () => Promise<void>
-  openScreenshotSettings: () => Promise<void>
+  openScreenshotSettings: (bounds: Electron.Rectangle | null) => Promise<void>
   onRequestClose?: (callback: () => void) => () => void
   confirmQuit?: () => Promise<void>
   reportCrash?: (crashed: boolean) => Promise<void>

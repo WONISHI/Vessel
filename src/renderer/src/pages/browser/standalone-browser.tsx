@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
+import { lazyWithRetry } from "@/lib/lazy-retry"
+import { useTransit } from "@/components/transit/state"
 import { createMemoryHistory, createRouter } from "@vessel/react-router"
 import { RouterProvider } from "@vessel/react-router/components"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -12,8 +14,14 @@ import { setSearchEngine } from "./url"
 import { setBrowserDefaultZoom } from "./default-zoom"
 import "./index.css"
 
+const TransitPanel = lazyWithRetry(() => import("@/components/transit/panel").then(module => ({ default: module.TransitPanel })))
+
 function StandalonePage() {
   const tabs = useBrowserTabs()
+  const { selected } = useTransit()
+  const [transitMounted, setTransitMounted] = useState(false)
+  // Load preview code on first use, then retain the panel for closing/docking transitions.
+  if (selected && !transitMounted) setTransitMounted(true)
   useEffect(() => { document.title = tabs.find(tab => tab.active)?.title || "浏览器" }, [tabs])
   useEffect(() => {
     void window.electronAPI.browserStandaloneReady().catch(console.error)
@@ -26,7 +34,7 @@ function StandalonePage() {
     media.addEventListener("change", apply)
     return () => { window.removeEventListener("vessel:settings-saved", apply); media.removeEventListener("change", apply) }
   }, [])
-  return <TooltipProvider><TopSearch standaloneBrowser /><BrowserPage standalone /><BrowserSaveNotifications /><Toaster /></TooltipProvider>
+  return <TooltipProvider><TopSearch standaloneBrowser /><BrowserPage standalone />{transitMounted && <Suspense fallback={null}><TransitPanel standalone /></Suspense>}<BrowserSaveNotifications /><Toaster /></TooltipProvider>
 }
 
 export default function StandaloneBrowser() {

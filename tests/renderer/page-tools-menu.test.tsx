@@ -4,9 +4,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { MemoryRouter, useLocation } from "react-router-dom"
 import { PageToolsMenu } from "@/components/layout/page-tools-menu"
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar"
+import Layout from "@/components/layout"
 import { readLibraryMeta, rememberLibraryProject } from "@/pages/resources/library-state"
 import { refreshRecentResourceProjects } from "@/pages/resources/open-project"
 import { projectCache } from "@/components/workspace/components/layout-aside/project-library/components/project-library-shared"
+import { attachResourceBrowser, detachResourceBrowser, setResourceContent, showResourceLayer } from "@/features/resource-browser/state"
 
 vi.mock("@/components/ui/sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 beforeEach(() => {
@@ -23,7 +25,7 @@ beforeEach(() => {
     getRecentWorkspaces: vi.fn(async () => []), pickDirectory: vi.fn(async () => null)
   } as any
 })
-afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); detachResourceBrowser(); setResourceContent(null, null); localStorage.clear(); sessionStorage.clear(); vi.unstubAllGlobals() })
 const openMenu = () => fireEvent.keyDown(screen.getByRole("button", { name: "页面工具" }), { key: "Enter" })
 it('requests detaching the current browser tab from page tools', () => {
   const detach = vi.fn()
@@ -64,6 +66,39 @@ function mount(path: string) {
   function Location() { return <output aria-label="当前路由">{useLocation().pathname}</output> }
   return render(<MemoryRouter initialEntries={[path]}><PageToolsMenu browser={path === "/browser"} /><Location /></MemoryRouter>)
 }
+
+it.each(["/resources/file", "/editor/file"])("disables the workspace console only for the embedded browser's front layer in %s", async path => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  const toggle = vi.fn()
+  window.addEventListener("vessel:toggle-workspace-console", toggle)
+  try {
+    setResourceContent(document.createElement("div"), { left: 0, top: 0, width: 800, height: 600 })
+    attachResourceBrowser()
+    mount(path)
+    openMenu()
+    const item = screen.getByRole("menuitem", { name: "打开控制台" })
+    if (path.startsWith("/resources")) {
+      expect(item.getAttribute("aria-disabled")).toBe("true")
+      fireEvent.click(item)
+      expect(toggle).not.toHaveBeenCalled()
+      act(() => showResourceLayer("resources"))
+      expect(item.getAttribute("aria-disabled")).not.toBe("true")
+      fireEvent.click(item)
+      expect(toggle).toHaveBeenCalledOnce()
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
+      openMenu()
+      act(() => showResourceLayer("browser"))
+      expect(screen.getByRole("menuitem", { name: "打开控制台" }).getAttribute("aria-disabled")).toBe("true")
+      act(detachResourceBrowser)
+      fireEvent.click(screen.getByRole("menuitem", { name: "打开控制台" }))
+      expect(toggle).toHaveBeenCalledTimes(2)
+    } else {
+      expect(item.getAttribute("aria-disabled")).not.toBe("true")
+      fireEvent.click(item)
+      expect(toggle).toHaveBeenCalledOnce()
+    }
+  } finally { window.removeEventListener("vessel:toggle-workspace-console", toggle) }
+})
 
 it("syncs the whole workspace and disables the menu item until completion", async () => {
   let finish!: (value: { running: boolean }) => void
@@ -182,23 +217,34 @@ it("seeds existing history from available resource projects without including ed
   expect(readLibraryMeta().recent?.map(item => item.path)).toEqual(["/b", "/a"])
 })
 
-it("closes and reopens the visible page sidebar without changing hidden cached pages", async () => {
+it("controls the project sidebar while the embedded browser and hidden cached pages keep their own state", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   function State({ label }: { label: string }) {
     return <output data-testid={label}>{useSidebar().open ? "open" : "closed"}</output>
   }
   render(<MemoryRouter initialEntries={["/resources/file"]}>
     <PageToolsMenu browser={false} />
-    <SidebarProvider><State label="visible-sidebar" /></SidebarProvider>
+    <Layout aside={null}><State label="visible-sidebar" /></Layout>
+    <Layout aside={null} sidebarEnabled={false}><State label="embedded-sidebar" /></Layout>
     <div hidden><SidebarProvider><State label="cached-sidebar" /></SidebarProvider></div>
   </MemoryRouter>)
   openMenu()
   fireEvent.click(await screen.findByRole("menuitem", { name: "关闭侧边栏" }))
   expect(screen.getByTestId("visible-sidebar").textContent).toBe("closed")
   expect(screen.getByTestId("cached-sidebar").textContent).toBe("open")
+  expect(screen.getByTestId("embedded-sidebar").textContent).toBe("open")
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
   openMenu()
   fireEvent.click(await screen.findByRole("menuitem", { name: "打开侧边栏" }))
+  expect(screen.getByTestId("visible-sidebar").textContent).toBe("open")
+  const report = vi.fn()
+  act(() => window.dispatchEvent(new CustomEvent("vessel:request-sidebar-state", { detail: report })))
+  expect(report).toHaveBeenCalledExactlyOnceWith(true)
+  fireEvent.keyDown(window, { key: "b", ctrlKey: true })
+  expect(screen.getByTestId("visible-sidebar").textContent).toBe("closed")
+  expect(screen.getByTestId("cached-sidebar").textContent).toBe("open")
+  expect(screen.getByTestId("embedded-sidebar").textContent).toBe("open")
+  act(() => window.dispatchEvent(new CustomEvent("vessel:set-sidebar-open", { detail: true })))
   expect(screen.getByTestId("visible-sidebar").textContent).toBe("open")
 })
 
@@ -244,7 +290,7 @@ it("opens the existing API manual from help without offering workspace controls"
   expect(screen.queryByRole("menuitem", { name: "打开控制台" })).toBeNull()
   fireEvent.click(screen.getByRole("menuitem", { name: "帮助", exact: true }))
   expect(await screen.findByRole("dialog", { name: "使用说明" })).toBeTruthy()
-  expect(screen.getByText("Pre-request / Tests 脚本、环境变量与 pm 对象完整参考")).toBeTruthy()
+  expect(screen.getByText(/Pre-request \/ Tests 脚本、环境变量.*pm 对象/)).toBeTruthy()
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
   expect(screen.getByRole("dialog", { name: "使用说明" })).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "知道了" }))

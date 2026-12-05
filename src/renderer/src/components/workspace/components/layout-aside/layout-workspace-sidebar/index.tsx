@@ -13,7 +13,6 @@ import { cn } from "@/lib/utils"
 import { AnimatedSearchSheet } from "@/pages/search/components/animated-search-sheet"
 import "@/pages/search/search.css"
 import { revealSearchHit, type ContentMatch } from "@/pages/search/reveal-hit"
-import { countFileNodes } from "@vessel/utils"
 import { ArrowDown, ArrowDownAZ, ArrowUp, ArrowUpDown, Calendar, Check, Clock, LocateFixed, Search, Sparkles, Wrench } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
@@ -26,7 +25,6 @@ export default function LayoutWorkspaceSidebar({ activity }: LayoutWorkspaceSide
   const [revealCentered, setRevealCentered] = useState(false)
   const treeOpenedPath = useRef<string | null>(null)
   const movedActivePath = useRef<string | null>(null)
-  const [addedFiles, setAddedFiles] = useState(0)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchTarget, setSearchTarget] = useState("")
   const [searchHit, setSearchHit] = useState<ContentMatch | null>(null)
@@ -176,17 +174,9 @@ export default function LayoutWorkspaceSidebar({ activity }: LayoutWorkspaceSide
       className="relative isolate flex h-full w-full min-h-0 flex-col"
     >
       <header className="flex h-9 shrink-0 items-center justify-between gap-2 px-3 text-xs font-semibold text-stone-500">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span
-              tabIndex={0}
-              className="min-w-0 truncate font-semibold text-black dark:text-white"
-            >
-              {activity === "files" ? workspaceName : "开发工具"}
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">{countFileNodes(workspace.files) + addedFiles} 个文件</TooltipContent>
-        </Tooltip>
+        <span className="min-w-0 truncate font-semibold text-black dark:text-white">
+          {activity === "files" ? workspaceName : "开发工具"}
+        </span>
         {activity === "files" && (
           <div className="flex shrink-0 items-center">
             <DropdownMenu>
@@ -337,8 +327,7 @@ export default function LayoutWorkspaceSidebar({ activity }: LayoutWorkspaceSide
             revealPath={revealPath}
             revealCentered={revealCentered}
             onRevealed={() => setRevealPath("")}
-            onDraftFinish={(created) => {
-              if (created && draft?.kind === "file") setAddedFiles((value) => value + 1)
+            onDraftFinish={() => {
               const savedScroll = viewport?.scrollTop
               setDraft(null)
               if (savedScroll !== undefined && viewport) {

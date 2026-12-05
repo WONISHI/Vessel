@@ -3,6 +3,7 @@ import { projectDocuments } from "@/features/project-diagnostics/store"
 import { toast } from "sonner"
 import { applyProjectEdits } from "./apply-project-edits"
 import { monaco } from "./monaco"
+import { encodeProjectSemanticTokens, projectSemanticLegend } from "./project-semantic-tokens"
 
 type Source = monaco.editor.ITextModel
 type Location = monaco.languages.Location
@@ -27,6 +28,20 @@ export function registerProjectLanguage(editor: monaco.editor.IStandaloneCodeEdi
   const selector = projectModelSelector(source)
   let disposed = false
   const isCurrent = (version: number) => !disposed && !source.isDisposed() && source.getVersionId() === version
+  const semantic = monaco.languages.registerDocumentRangeSemanticTokensProvider(selector, {
+    getLegend: () => projectSemanticLegend,
+    async provideDocumentRangeSemanticTokens(model, range, token) {
+      if (disposed || model !== source || token.isCancellationRequested) return null
+      const version = model.getVersionId()
+      const start = model.getOffsetAt(range.getStartPosition())
+      const end = model.getOffsetAt(range.getEndPosition())
+      // Range providers follow the viewport. Hidden retained editors do not run
+      // an extra whole-file/project semantic pass on every keystroke.
+      const result = await queryProjectModel(root, model, { kind: "semanticTokens", start, length: end - start }).catch(() => undefined)
+      if (!result?.semanticTokens || token.isCancellationRequested || !isCurrent(version)) return null
+      return { data: encodeProjectSemanticTokens(model, result.semanticTokens) }
+    }
+  })
   const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error)
   const commandId = `vessel.project.applyCodeFix.${++nextCommand}`
   const quickFix = monaco.editor.registerCommand(commandId, (_accessor, edits: ProjectFileEdit[]) => {
@@ -125,5 +140,5 @@ export function registerProjectLanguage(editor: monaco.editor.IStandaloneCodeEdi
       }
     }
   })
-  return { dispose() { disposed = true; [quickFix, hover, hints, signature, references, fixes, rename].forEach(item => item.dispose()) } }
+  return { dispose() { disposed = true; [semantic, quickFix, hover, hints, signature, references, fixes, rename].forEach(item => item.dispose()) } }
 }

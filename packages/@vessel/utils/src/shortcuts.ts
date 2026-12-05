@@ -28,6 +28,8 @@ export const shortcuts = {
   refreshBrowser: { label: "刷新当前网页", key: "F5", scope: "浏览器" },
   browserQuickControls: { label: "浏览器快捷操作", key: " ", ctrl: true, scope: "浏览器搜索栏收起或全屏时" },
   browserTabSearch: { label: "聚焦浏览器标签搜索", key: " ", shift: true, scope: "浏览器（非输入区域）" },
+  browserPreviousTab: { label: "上一个浏览器标签页", key: "ArrowLeft", mod: true, scope: "浏览器" },
+  browserNextTab: { label: "下一个浏览器标签页", key: "ArrowRight", mod: true, scope: "浏览器" },
   pageFullscreen: { label: "切换页面全屏", key: "F11", ctrl: true, scope: "工作区、浏览器" },
   previousTab: { label: "上一个文档标签", key: "l", ctrl: true, scope: "工作区、项目资源库" },
   nextTab: { label: "下一个文档标签", key: "r", ctrl: true, scope: "工作区、项目资源库" },
@@ -64,7 +66,8 @@ export function matchesShortcut(event: KeyInput, id: ShortcutId) {
 /** Performs the shortcut label operation. */
 export function shortcutLabel(id: ShortcutId, mac: boolean) {
   const item: { key: string; mod?: boolean; ctrl?: boolean; shift?: boolean } = shortcuts[id]
-  return [item.mod ? (mac ? "⌘" : "Ctrl") : item.ctrl ? "Ctrl" : "", item.shift ? "Shift" : "", item.key === " " ? "空格" : item.key.toUpperCase()].filter(Boolean).join(" + ")
+  const key = item.key === " " ? "空格" : item.key === "ArrowLeft" ? "←" : item.key === "ArrowRight" ? "→" : item.key.toUpperCase()
+  return [item.mod ? (mac ? "⌘" : "Ctrl") : item.ctrl ? "Ctrl" : "", item.shift ? "Shift" : "", key].filter(Boolean).join(" + ")
 }
 
 export const screenshotShortcut = { label: "端外截图", scope: "全局", mac: "Control+X", windows: "F1" }

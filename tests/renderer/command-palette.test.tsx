@@ -2,7 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ShortcutSettings } from "@/pages/settings/components/shortcuts/components/shortcut-settings"
 import { CommandPalette } from "@/components/command-palette"
-import { closeActivityDock, dockActivity, getActivityDockState } from "@/features/activity-dock/state"
+import { focusActivity, getActivityDockState } from "@/features/activity-dock/state"
+import { attachResourceBrowser, detachResourceBrowser, getResourceBrowser, setResourceContent, showResourceLayer } from "@/features/resource-browser/state"
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock("@vessel/react-router", () => ({ useRouter: () => navigation }))
@@ -10,7 +11,7 @@ vi.mock("@vessel/react-router", () => ({ useRouter: () => navigation }))
 describe("CommandPalette theme toggle", () => {
   beforeEach(() => {
     navigation.push.mockReset()
-    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
+    vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
     window.HTMLElement.prototype.scrollIntoView = vi.fn()
     document.documentElement.classList.remove("dark")
     const mockSettings = {
@@ -31,9 +32,12 @@ describe("CommandPalette theme toggle", () => {
 
   afterEach(() => {
     cleanup()
-    for (const dock of getActivityDockState().docks) closeActivityDock(dock.id)
+    detachResourceBrowser()
+    setResourceContent(null, null)
+    focusActivity(undefined)
     document.documentElement.classList.remove("dark")
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   it("opens the debugging page from the common commands", async () => {
@@ -66,8 +70,7 @@ describe("CommandPalette theme toggle", () => {
     } finally { window.removeEventListener(eventName, action) }
   })
 
-  it("uses the docked browser and reflects its current chrome state", async () => {
-    dockActivity("browser", "right")
+  it("opens the main browser and reflects its current chrome state", async () => {
     const provide = () => window.dispatchEvent(new CustomEvent("vessel-browser-chrome-state", { detail: { browserFullscreen: true, toolbarCollapsed: true } }))
     window.addEventListener("vessel-browser-request-chrome-state", provide)
     const action = vi.fn()
@@ -78,7 +81,7 @@ describe("CommandPalette theme toggle", () => {
       expect(await screen.findByText("展开浏览器搜索栏")).toBeTruthy()
       fireEvent.click(screen.getByText("退出浏览器全屏"))
       await waitFor(() => expect(action).toHaveBeenCalledOnce())
-      expect(navigation.push).not.toHaveBeenCalled()
+      expect(navigation.push).toHaveBeenCalledWith("/browser")
       expect(getActivityDockState().focused).toBe("browser")
     } finally {
       window.removeEventListener("vessel-browser-request-chrome-state", provide)
@@ -201,6 +204,20 @@ describe("CommandPalette theme toggle", () => {
     const callback = vi.mocked(window.electronAPI.onCommandPalette).mock.calls.at(-1)![0]
     act(() => callback("hideControls"))
     expect(localStorage.getItem("vessel-control-visible")).toBe("false")
+  })
+
+  it.each([false, true])("routes the browser shortcut to its current owner (embedded=%s)", embedded => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }))
+    if (embedded) {
+      setResourceContent(document.createElement("div"), { left: 200, top: 40, width: 1000, height: 700 })
+      attachResourceBrowser()
+      showResourceLayer("resources")
+    }
+    render(<CommandPalette />)
+    const execute = vi.mocked(window.electronAPI.onCommandPalette).mock.calls.at(-1)![0]
+    act(() => execute("openBrowser"))
+    expect(navigation.push).toHaveBeenCalledWith(embedded ? "/resources" : "/browser")
+    if (embedded) expect(getResourceBrowser().front).toBe("browser")
   })
 
   it("lists all seven command shortcuts in settings", () => {

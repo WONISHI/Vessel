@@ -1,4 +1,5 @@
 import { gitGraphTabRoot } from "../../../../../shared/git-graph-tab"
+import { SEARCH_OPEN_FILES_REQUEST, type SearchOpenFilesRequest } from "@/pages/search/use-open-search-files"
 import type { FilePickerRequest } from "@/components/workspace-file-picker/types"
 import { useDirectoryWatch, useFileChanges } from "@/components/workspace/hooks/file-changes"
 import { useWorkspaceSessionPersistence } from "@/components/workspace/hooks/use-workspace-session-persistence"
@@ -152,6 +153,15 @@ export function useWorkspaceController(workspace: WorkspaceData, initialFile?: s
     setActiveFilePath(file.path)
     if (!preview && activeRef.current) navigate(getFileRoute(file.path))
   }
+  useEffect(() => {
+    const provideSearchFiles = (event: Event) => {
+      const request = (event as CustomEvent<SearchOpenFilesRequest>).detail
+      if (!preview && request.root === workspace.path) request.provide(openFiles.map(file => file.path))
+    }
+    window.addEventListener(SEARCH_OPEN_FILES_REQUEST, provideSearchFiles)
+    window.dispatchEvent(new Event("vessel:file-menu-refresh"))
+    return () => window.removeEventListener(SEARCH_OPEN_FILES_REQUEST, provideSearchFiles)
+  }, [workspace.path, openFiles, preview])
   useEffect(() => {
     /** Supplies only the visible workspace's tabs and navigation callback to the global command palette. */
     const provideFiles = (event: Event) => {

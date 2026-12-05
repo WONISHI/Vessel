@@ -4,12 +4,35 @@ import { SearchPanel } from "@/pages/search/components/search-panel"
 import { registerEditorSearchHighlights } from "@/pages/search/editor-search-highlights"
 import type { editor } from "monaco-editor"
 import { Profiler } from "react"
+import { SEARCH_OPEN_FILES_REQUEST, type SearchOpenFilesRequest } from "@/pages/search/use-open-search-files"
 
 vi.mock("@/features/file-icons", () => ({ FileThemeIcon: () => null }))
 vi.mock("@/pages/search/replace-search-results", () => ({ replaceSearchResults: vi.fn().mockResolvedValue(undefined) }))
 vi.mock("@/pages/search/use-live-search-results", () => ({ useLiveSearchResults: (result: unknown) => result }))
 vi.mock("@/components/workspace/components/layout-aside/layout-workspace-sidebar/utils", () => ({ getFilePresentation: () => ({ color: "" }) }))
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+it("passes all open tab paths to the background search and reruns when tabs change", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
+  const searchContent = vi.fn(async () => ({ matches: [], truncated: false }))
+  vi.stubGlobal("electronAPI", { cancelContentSearch: vi.fn(), searchContent })
+  let files = ["/project/a.ts", "/project/b.ts", "/project/c.ts", "/project/evicted.ts"]
+  const provide = (event: Event) => {
+    const request = (event as CustomEvent<SearchOpenFilesRequest>).detail
+    if (request.root === "/project") request.provide(files)
+  }
+  window.addEventListener(SEARCH_OPEN_FILES_REQUEST, provide)
+  try {
+    render(<SearchPanel root="/project" onSelect={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText("搜索文件内容"), { target: { value: "a" } })
+    await waitFor(() => expect(searchContent).toHaveBeenCalledOnce())
+    expect(searchContent.mock.calls[0][0]).toMatchObject({ openFiles: files })
+    files = files.slice(0, 2)
+    act(() => window.dispatchEvent(new Event("vessel:file-menu-refresh")))
+    await waitFor(() => expect(searchContent).toHaveBeenCalledTimes(2))
+    expect(searchContent.mock.calls[1][0]).toMatchObject({ openFiles: files })
+  } finally { window.removeEventListener(SEARCH_OPEN_FILES_REQUEST, provide) }
+})
 
 it("uses the shared Checkbox and reruns search when ignored files are included", async () => {
   vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
@@ -19,10 +42,12 @@ it("uses the shared Checkbox and reruns search when ignored files are included",
   const checkbox = screen.getByRole("checkbox", { name: "包含被忽略文件" })
   expect(checkbox.tagName).toBe("BUTTON")
   expect(checkbox.getAttribute("aria-checked")).toBe("false")
+  expect(screen.getByText("已启用排除设置和忽略文件")).toBeTruthy()
   fireEvent.change(screen.getByLabelText("搜索文件内容"), { target: { value: "needle" } })
   await waitFor(() => expect(searchContent).toHaveBeenCalledTimes(1))
   fireEvent.click(checkbox)
   expect(checkbox.getAttribute("aria-checked")).toBe("true")
+  expect(screen.getByText("已禁用排除设置和忽略文件")).toBeTruthy()
   await waitFor(() => expect(searchContent).toHaveBeenCalledTimes(2))
   expect(searchContent.mock.calls[1][0]).toMatchObject({ includeIgnored: true })
 })

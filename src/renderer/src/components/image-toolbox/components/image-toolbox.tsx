@@ -34,7 +34,7 @@ export function ImageToolbox({ initialImage, initialTool = "ocr", embedded = fal
           ref={isLayer ? layerInput : fileInput}
           hidden
           type="file"
-          accept="image/png,image/jpeg,image/webp"
+          accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
           aria-label={isLayer ? "添加合成图片" : "导入图片文件"}
           onChange={(e) => {
             const file = e.target.files?.[0]

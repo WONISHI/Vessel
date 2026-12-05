@@ -1,14 +1,16 @@
 import { isPrivateBrowserSession, isPrivateBrowserPartition, registerBrowserPrivate } from "./browser-private"
 import { registerBrowserWheelZoom } from "./browser-wheel-zoom"
 import { registerBrowserQuickControls } from "./browser-quick-controls"
+import { registerBrowserTabShortcuts } from "./browser-tab-shortcuts"
 import { registerPageFullscreenShortcut } from "../page-fullscreen-shortcut"
+import { registerCommandShortcuts } from "../command-shortcuts"
 import { attachVaultGuest } from "../vault/service"
 import { registerBrowserDevtools } from "@main/browser/browser-devtools"
 import { registerBrowserExtensions } from "@main/browser/browser-extensions"
 import { registerBrowserProxy } from "@main/browser/browser-proxy"
 import { registerBrowserTools } from "@main/browser/browser-tools"
 import { generalSettings, shouldMonitorNavigation } from "@main/settings/settings"
-import { commandShortcutIds, matchesShortcut } from "@vessel/utils"
+import { matchesShortcut } from "@vessel/utils"
 import { session, type WebContents } from "electron"
 import { join } from "node:path"
 
@@ -50,7 +52,9 @@ function isSearchNavigation(from: string, to: string) {
 /** Performs the secure browser guests operation. */
 export function secureBrowserGuests(contents: WebContents) {
   registerPageFullscreenShortcut(contents)
+  registerCommandShortcuts(contents)
   registerBrowserQuickControls(contents)
+  registerBrowserTabShortcuts(contents)
   registerBrowserPrivate(contents)
   registerBrowserExtensions(contents)
   registerBrowserProxy(contents)
@@ -181,12 +185,6 @@ export function secureBrowserGuests(contents: WebContents) {
       if (matchesShortcut(input, "devtools")) {
         event.preventDefault()
         if (!input.isAutoRepeat) contents.send("browser:toggle-devtools", guest.id)
-      }
-      // ⌘K belongs to the page (command palettes, search); only the app shell handles 访问链接.
-      const command = commandShortcutIds.find((id) => id !== "visitLink" && matchesShortcut(input, id))
-      if (command) {
-        event.preventDefault()
-        if (!input.isAutoRepeat) contents.send("app:command", command)
       }
     })
     guest.on("will-navigate", (event, url) => {

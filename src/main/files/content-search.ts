@@ -44,6 +44,7 @@ export async function searchContent(options: ContentSearchOptions, signal?: Abor
   const root = await realpath(options.root)
   if (!(await stat(root)).isDirectory()) throw new Error("搜索范围必须是文件夹")
   if (options.paths !== undefined && (!Array.isArray(options.paths) || options.paths.length > 100 || options.paths.some((path) => typeof path !== "string" || !path.trim() || path.length > 4096))) throw new Error("搜索范围无效")
+  if (options.openFiles !== undefined && (!Array.isArray(options.openFiles) || options.openFiles.length > 1000 || options.openFiles.some(path => typeof path !== "string" || path.length > 4096))) throw new Error("打开的搜索文件无效")
   const paths: string[] = []
   for (const value of options.paths ?? []) {
     const path = await realpath(resolve(root, value.trim()))
@@ -91,7 +92,45 @@ export async function searchContent(options: ContentSearchOptions, signal?: Abor
   const scopeBudget = Math.max(0, 24000 - args.reduce((size, arg) => size + arg.length + 3, 0))
   for (const glob of await scopeExcludes(root, targets, signal, scopeBudget)) args.push("--glob", glob)
   if (signal?.aborted) throw new Error("搜索已取消")
+  const queryStart = args.length
   args.push("--", ...(options.wholeWord ? [] : [searchPattern]), ".")
+  // Evicted editors still have open tabs. Give those files the same independent
+  // per-file budgets as VS Code's open models without recreating Monaco editors.
+  const opened: ContentMatch[] = []
+  const covered = new Set<string>()
+  let openLimitHit = false
+  for (const value of new Set(options.openFiles ?? [])) {
+    if (signal?.aborted) throw new Error("搜索已取消")
+    if (!isAbsolute(value)) continue // Workbench and Git Graph tabs have virtual paths.
+    let path: string
+    try { path = await realpath(value) } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue
+      throw error
+    }
+    const local = relative(root, path)
+    if (!local || local === ".." || local.startsWith(`..${sep}`) || isAbsolute(local) || covered.has(path)) continue
+    if (!(await stat(path)).isFile()) continue
+    if (targets.length && !targets.some(target => target === "." || local === target || local.startsWith(`${target}${sep}`))) continue
+    // Explicit rg files bypass --glob as well as .gitignore. Search from the
+    // root with negative scope globs instead, so query excludes still apply.
+    const fileArgs = [...args.slice(0, queryStart), "--no-ignore"]
+    const budget = Math.max(0, 24000 - fileArgs.reduce((size, arg) => size + arg.length + 3, 0))
+    for (const glob of await scopeExcludes(root, [local], signal, budget)) fileArgs.push("--glob", glob)
+    fileArgs.push(...args.slice(queryStart))
+    const file = await runContentSearch(root, [local], fileArgs, limit, signal, onProgress)
+    covered.add(path)
+    for (const match of file.matches) opened.push(match)
+    if (file.truncated) { openLimitHit = true; break }
+  }
+  const disk = await runContentSearch(root, targets, args, limit, signal, onProgress ? batch => {
+    const fresh = batch.filter(match => !covered.has(match.path))
+    if (fresh.length) onProgress(fresh)
+  } : undefined)
+  return covered.size ? { matches: [...opened, ...disk.matches.filter(match => !covered.has(match.path))], truncated: openLimitHit || disk.truncated } : disk
+}
+
+/** Shared streaming decoder for disk and open-tab searches. */
+function runContentSearch(root: string, targets: string[], args: string[], limit: number, signal?: AbortSignal, onProgress?: (matches: ContentMatch[]) => void): Promise<ContentSearchResult> {
   return new Promise((resolveResult, reject) => {
     const child: ChildProcess = spawn(rgPath.replace(/app\.asar([/\\])/, "app.asar.unpacked$1"), args, { cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] })
     const matches: ContentMatch[] = []

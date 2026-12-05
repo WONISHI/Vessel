@@ -1,4 +1,5 @@
 import { drawShape } from "@/components/image-toolbox/components/image-toolbox-shared"
+import { normalizeSvg } from "@/components/ui/image/components/image-shared"
 import { recognizeImage } from "@/lib/image/image-ocr"
 import { canvasFor, clampRegion, cropImage, downloadImage, imageCanvas, loadImage, type ImageRegion } from "@vessel/utils/image/operations"
 import { fitCrop } from "@vessel/utils/image/photo"
@@ -9,7 +10,7 @@ import type { ImageToolboxProps } from "@/components/image-toolbox/types"
 
 /** 图片工具箱的图片处理、指针交互与导入导出操作 */
 export function useImageToolboxActions(state: ImageToolboxState, { initialImage }: ImageToolboxProps) {
-  const { originalImage, backgroundEdit, image, setImage, history, setHistory, tool, setMeta, size, setSize, setResize, region, setRegion, regionOCR, setRegionOCR, busy, setBusy, setResult, setElapsed, setPhotoSize, setStandardPhotoOutput, cropRatio, setCropRatio, setBackgroundColor, setPortraitFeather, setShadowCleanup, setPortraitDecontaminate, setPan, panDrag, setZoom, locked, setLocked, quality, setQuality, format, setFormat, setAngle, setStrength, setWatermark, setFontSize, setOpacity, setInk, setColors, setLayer, setLayerX, setLayerY, setLayerWidth, setBlend, drag, shapes, setShapes, draft, setDraft, pen, setPen, penColor, setPenColor, penWidth, setPenWidth, note, setNote, noteSize, setNoteSize, scale, selection } = state
+  const { originalImage: originalImageRef, backgroundEdit: backgroundEditRef, image, setImage, history, setHistory, tool, setMeta, size, setSize, setResize, region, setRegion, regionOCR, setRegionOCR, busy, setBusy, setResult, setElapsed, setPhotoSize, setStandardPhotoOutput, cropRatio, setCropRatio, setBackgroundColor, setPortraitFeather, setShadowCleanup, setPortraitDecontaminate, setPan, panDrag: panDragRef, setZoom, locked, setLocked, quality, setQuality, format, setFormat, setAngle, setStrength, setWatermark, setFontSize, setOpacity, setInk, setColors, setLayer, setLayerX, setLayerY, setLayerWidth, setBlend, drag: dragRef, shapes, setShapes, draft, setDraft, pen, setPen, penColor, setPenColor, penWidth, setPenWidth, note, setNote, noteSize, setNoteSize, scale, selection } = state
 
   /** Runs run. */
   const run = async (fn: () => Promise<void>) => {
@@ -30,11 +31,12 @@ export function useImageToolboxActions(state: ImageToolboxState, { initialImage 
     setPhotoSize("")
     setStandardPhotoOutput(false)
     setCropRatio(null)
+    src = normalizeSvg(src) || src
     const img = await loadImage(src),
       next = { width: img.naturalWidth, height: img.naturalHeight }
     if (reset) {
-      originalImage.current = src
-      backgroundEdit.current = null
+      originalImageRef.current = src
+      backgroundEditRef.current = null
     }
     setShapes([])
     setDraft(null)
@@ -76,7 +78,7 @@ export function useImageToolboxActions(state: ImageToolboxState, { initialImage 
 
   /** Resets options. */
   const resetOptions = () => {
-    backgroundEdit.current = null
+    backgroundEditRef.current = null
     setShapes([])
     setDraft(null)
     setLayer("")
@@ -111,13 +113,13 @@ export function useImageToolboxActions(state: ImageToolboxState, { initialImage 
     setRegionOCR(false)
     setZoom(1)
     setPan({ x: 0, y: 0 })
-    drag.current = null
-    panDrag.current = null
+    dragRef.current = null
+    panDragRef.current = null
   }
 
   /** Clears image. */
   const clearImage = () => {
-    originalImage.current = ""
+    originalImageRef.current = ""
     setImage("")
     setHistory([])
     resetOptions()
@@ -130,8 +132,8 @@ export function useImageToolboxActions(state: ImageToolboxState, { initialImage 
   /** Resets image. */
   const resetImage = () =>
     void run(async () => {
-      if (!originalImage.current) return
-      await accept(originalImage.current)
+      if (!originalImageRef.current) return
+      await accept(originalImageRef.current)
       resetOptions()
     })
 
@@ -144,13 +146,16 @@ export function useImageToolboxActions(state: ImageToolboxState, { initialImage 
 
   /** Reads file. */
   const readFile = async (file: File, isLayer: boolean) => {
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 30_000_000) throw new Error("请选择 30 MB 以内的 PNG、JPEG 或 WebP 图片")
-    const src = await new Promise<string>((resolve, reject) => {
+    const svg = file.type.toLowerCase() === "image/svg+xml" || /\.svg$/i.test(file.name)
+    if ((!/^image\/(png|jpeg|webp)$/i.test(file.type) && !svg) || file.size > 30_000_000) throw new Error("请选择 30 MB 以内的 PNG、JPEG、WebP 或 SVG 图片")
+    let src = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader()
       reader.onload = () => resolve(String(reader.result))
       reader.onerror = () => reject(new Error("读取图片失败"))
       reader.readAsDataURL(file)
     })
+    // Dropped SVG files may have an empty or generic MIME type on some platforms.
+    if (svg) src = normalizeSvg(src.replace(/^data:[^,]*,/, "data:image/svg+xml;base64,")) || src
     if (isLayer) {
       const img = await loadImage(src)
       setLayer(src)
@@ -214,7 +219,7 @@ export function useImageToolboxActions(state: ImageToolboxState, { initialImage 
       setDraft((d) => d && (d.kind === "pen" ? { ...d, points: [...d.points, p] } : { ...d, points: [d.points[0], p] }))
       return
     }
-    const d = drag.current
+    const d = dragRef.current
     if (!d) return
     const p = point(e),
       o = d.origin
@@ -250,7 +255,7 @@ export function useImageToolboxActions(state: ImageToolboxState, { initialImage 
     e.currentTarget.setPointerCapture(e.pointerId)
     const handle = (e.target as HTMLElement).dataset.handle,
       p = point(e)
-    drag.current = { mode: handle || "new", start: p, origin: region }
+    dragRef.current = { mode: handle || "new", start: p, origin: region }
     if (!handle) move(e)
   }
 
@@ -262,12 +267,12 @@ export function useImageToolboxActions(state: ImageToolboxState, { initialImage 
       return
     }
     move(e)
-    drag.current = null
+    dragRef.current = null
   }
 
   /** Cancels cancel. */
   const cancel = () => {
-    drag.current = null
+    dragRef.current = null
     setDraft(null)
   }
 

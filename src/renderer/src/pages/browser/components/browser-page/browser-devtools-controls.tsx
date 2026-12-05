@@ -10,7 +10,7 @@ export function BrowserDevtoolsControls({ b }: { b: BrowserPageModel }) {
     setOpen(false)
     b.setDock(event.target.value)
   }}>
-    <option value="bottom">底部停靠</option><option value="left">左侧停靠</option><option value="right">右侧停靠</option><option value="detached">独立窗口</option>
+    <option value="top">顶部停靠</option><option value="bottom">底部停靠</option><option value="left">左侧停靠</option><option value="right">右侧停靠</option><option value="detached">独立窗口</option>
   </select>
   const fontControl = () => <select aria-label="控制台字体" value={b.consoleFont} onChange={event => b.setConsoleFont(event.target.value)}>
     {["Plus Jakarta Sans", "Menlo", "Consolas", "Courier New", "monospace", "system-ui"].map(font => <option key={font}>{font}</option>)}

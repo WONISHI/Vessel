@@ -55,6 +55,15 @@ export function deleteTransit(id: string) {
   save(state.items.filter((i) => i.id !== id))
 }
 
+/** Update the fragment in place, preserving its title, position and current selection. */
+export function updateTransitText(id: string, content: string) {
+  if (content.length > 1_000_000) throw new Error("文本不能超过 1,000,000 个字符")
+  if (!state.items.some(item => item.id === id && item.kind === "text")) throw new Error("中转文本已被移除")
+  const items = state.items.map(item => item.id === id ? { ...item, content } : item)
+  try { save(items) }
+  catch (error) { update({ ...state, items }); throw error } // Keep the editable copy if persistent storage is full.
+}
+
 /** Adds transit. */
 export function addTransit(raw: string, title?: string, preview?: TransitItem["preview"]) {
   const content = raw.trim()

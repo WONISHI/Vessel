@@ -13,8 +13,9 @@ export const SidebarProvider = React.forwardRef<
     defaultOpen?: boolean
     open?: boolean
     onOpenChange?: (open: boolean) => void
+    sidebarEnabled?: boolean
   }
->(({ defaultOpen = true, open: openProp, onOpenChange: setOpenProp, className, style, children, ...props }, ref) => {
+>(({ defaultOpen = true, open: openProp, onOpenChange: setOpenProp, sidebarEnabled = true, className, style, children, ...props }, ref) => {
   const containerRef = React.useRef<HTMLDivElement>(null)
   React.useImperativeHandle(ref, () => containerRef.current!, [])
   const [width, setWidth] = useDirectoryTreeSidebarWidth()
@@ -46,24 +47,32 @@ export const SidebarProvider = React.forwardRef<
 
   /** Toggles sidebar. */
   const toggleSidebar = React.useCallback(() => {
+    if (!sidebarEnabled) return
     return isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open)
-  }, [isMobile, setOpen, setOpenMobile])
+  }, [isMobile, setOpen, setOpenMobile, sidebarEnabled])
+
+  const ownsPageSidebar = React.useCallback(() => {
+    if (!sidebarEnabled || !containerRef.current) return false
+    // Embedded layouts and hidden cached pages must not claim another page's sidebar.
+    for (let node: HTMLElement | null = containerRef.current; node; node = node.parentElement) {
+      if (node.hidden || getComputedStyle(node).display === "none") return false
+    }
+    return true
+  }, [sidebarEnabled])
 
   React.useEffect(() => {
     const report = (event: Event) => {
+      if (!ownsPageSidebar()) return
       const callback = (event as CustomEvent).detail
       if (typeof callback === "function") callback(isMobile ? openMobile : open)
     }
     const change = (event: Event) => {
+      if (!ownsPageSidebar()) return
       const expanded = (event as CustomEvent).detail
       if (typeof expanded === "boolean") (isMobile ? setOpenMobile : setOpen)(expanded)
     }
     const reportPage = (event: Event) => {
-      // Cached workspaces remain mounted. Only the displayed page owns this action.
-      if (!containerRef.current) return
-      for (let node: HTMLElement | null = containerRef.current; node; node = node.parentElement) {
-        if (node.hidden || getComputedStyle(node).display === "none") return
-      }
+      if (!ownsPageSidebar()) return
       const callback = (event as CustomEvent).detail
       if (typeof callback === "function") callback(isMobile ? openMobile : open, isMobile ? setOpenMobile : setOpen)
     }
@@ -75,13 +84,13 @@ export const SidebarProvider = React.forwardRef<
       window.removeEventListener("vessel:set-sidebar-open", change)
       window.removeEventListener("vessel:request-page-sidebar-state", reportPage)
     }
-  }, [isMobile, openMobile, open, setOpen])
+  }, [isMobile, openMobile, open, setOpen, ownsPageSidebar])
 
   // Adds a keyboard shortcut to toggle the sidebar.
   React.useEffect(() => {
     /** Handles key down events. */
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (matchesShortcut(event, "sidebar")) {
+      if (matchesShortcut(event, "sidebar") && ownsPageSidebar()) {
         event.preventDefault()
         toggleSidebar()
       }
@@ -89,7 +98,7 @@ export const SidebarProvider = React.forwardRef<
 
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [toggleSidebar])
+  }, [toggleSidebar, ownsPageSidebar])
 
   // We add a state so that we can do data-state="expanded" or "collapsed".
   // This makes it easier to style the sidebar with Tailwind classes.

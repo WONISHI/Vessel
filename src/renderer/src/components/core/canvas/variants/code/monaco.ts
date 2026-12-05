@@ -8,11 +8,13 @@ import HtmlWorker from "monaco-editor/esm/vs/language/html/html.worker?worker"
 import JsonWorker from "monaco-editor/esm/vs/language/json/json.worker?worker"
 import TsWorker from "monaco-editor/esm/vs/language/typescript/ts.worker?worker"
 import { registerVueHighlighting } from "./vue-highlighting"
+import { registerScriptHighlighting } from "./script-highlighting"
 import { registerVueFormatting } from "./vue-formatting"
 import { registerJsonHighlighting } from "./json-highlighting"
 import { setSearchEditorModels } from "@/pages/search/editor-models"
 import { getOwnedCodeModels, onOwnedCodeModelsChange } from "../../session/code-model"
 import { registerLinkedTagEditing } from "./linked-tag-editing"
+import { registerEmmetCompletions } from "./emmet-provider"
 self.MonacoEnvironment = {
   /** Returns worker. */
   getWorker(_id, label) {
@@ -28,9 +30,11 @@ for (const defaults of [monaco.typescript.typescriptDefaults, monaco.typescript.
   defaults.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: true })
 }
 registerJsonHighlighting(monaco)
+registerScriptHighlighting(monaco)
 registerVueHighlighting(monaco)
 registerVueFormatting(monaco)
 registerLinkedTagEditing(monaco)
+registerEmmetCompletions(monaco)
 loader.config({ monaco })
 // Search open tabs, including hidden retained editors; exclude definition/diff preview models.
 setSearchEditorModels({ getModels: getOwnedCodeModels, onDidCreateModel: onOwnedCodeModelsChange })

@@ -11,12 +11,12 @@ import { BrowserExtensions } from "@/pages/browser/components/extensions"
 import { HistoryInput } from "@/pages/browser/components/history-input"
 import { newTab } from "@/pages/browser/components/index-shared"
 import { BrowserMore } from "@/pages/browser/components/tools"
-import { createElementPickerScript } from "@/pages/browser/element-picker"
 import { withGuest } from "@/pages/browser/guest-lifecycle"
 import { browserURL } from "@/pages/browser/url"
 import { browserTabAction } from "@/pages/browser/tab-state"
-import { Bug, Home, Info, LoaderCircle, LockKeyhole, Pin, Search, Sparkles, SquareDashedMousePointer } from "lucide-react"
+import { Bug, Home, Info, LoaderCircle, LockKeyhole, Pin, Search, Sparkles } from "lucide-react"
 import { BrowserNavigationButtons } from "./browser-navigation-buttons"
+import { BrowserElementPickerButton } from "./browser-element-picker-button"
 import "@vscode/codicons/dist/codicon.css"
 import type { BrowserPageModel } from "@/pages/browser/components/browser-page/hooks/use-browser-page"
 
@@ -130,18 +130,7 @@ export function BrowserToolbar({ b, visible = true }: { b: BrowserPageModel; vis
                 </button>
               </form>
               <FloatingVideo visible={visible} tabId={tab.id} url={tab.url} getGuest={() => views.current.get(tab.id)} />
-              <Button
-                variant="ghost"
-                size="icon"
-                data-title="查看元素信息（Esc 退出，再次点击关闭）"
-                aria-label="查看元素信息"
-                disabled={!tab.url}
-                onClick={() => {
-                  void withGuest(views.current.get(tab.id), (guest) => guest.executeJavaScript(createElementPickerScript(tab.faviconColor)).catch((error) => window.alert(`无法查看元素：${String(error)}`)))
-                }}
-              >
-                <SquareDashedMousePointer />
-              </Button>
+              <BrowserElementPickerButton b={b} />
               <Button
                 variant="ghost"
                 size="icon"

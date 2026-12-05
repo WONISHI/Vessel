@@ -59,6 +59,12 @@ it("boots the production HTTP preload across isolated worlds and shows saved acc
     })
     window.document.dispatchEvent(new window.Event("DOMContentLoaded"))
     await flush()
+    expect(window.eval('$bg("rgba(22, 163, 74, 0.5)")')).toMatchObject({
+      hex: "#16A34A", hex8: "#16A34A80", rgba: "rgba(22, 163, 74, 0.5)",
+      channels: { r: 22, g: 163, b: 74, a: 0.5 }, opacity: "50%"
+    })
+    expect(window.eval('$bg("#abc")').rgb).toBe("rgb(170, 187, 204)")
+    expect(() => window.eval('$bg("invalid")')).toThrow(/\$bg/)
     expect(handlers.has("vault:fill")).toBe(true)
     expect(invoke).toHaveBeenCalledWith("vault:suggest")
     const username = window.document.querySelector<HTMLInputElement>('[autocomplete="username"]')!

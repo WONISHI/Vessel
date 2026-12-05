@@ -111,6 +111,17 @@ it('opens and focuses browser tab search with Shift Space and retires double Spa
  expect(screen.getByRole('button', { name: '搜索浏览器标签' }).getAttribute('aria-keyshortcuts')).toBe('Shift+Space')
 })
 
+it('opens browser search while a toolbar button retains focus after activation', () => {
+ render(<MemoryRouter initialEntries={['/browser']}><TopSearch /></MemoryRouter>)
+ const button = screen.getByRole('button', { name: '搜索浏览器标签' })
+ button.focus()
+ fireEvent(window, new Event('blur'))
+ fireEvent(window, new Event('focus'))
+ expect(document.activeElement).toBe(button)
+ expect(shiftSpace(button)).toBe(false)
+ expect(document.activeElement).toBe(screen.getByLabelText('标签名称或网址'))
+})
+
 it('routes fullscreen Shift Space and active guest requests to quick controls instead of the hidden titlebar search', () => {
  publishBrowserTabs([{ id: 'active', title: '当前网页', url: 'https://active.test', active: true }])
  const quick = vi.fn()
@@ -331,6 +342,7 @@ it.each(['/browser', '/git', '/editor'])('exposes navigation when the activity r
   fireEvent.click(screen.getByLabelText('隐藏活动栏'))
   fireEvent.keyDown(screen.getByRole('button', { name: '活动栏菜单' }), { key: 'Enter' })
   expect(await screen.findByRole('menuitem', { name: '附件库' })).toBeTruthy()
+  expect(screen.getAllByRole('menuitem').every(item => !item.draggable)).toBe(true)
   expect(screen.queryByRole('menuitem', { name: '全局搜索' })).toBeNull()
   expect(screen.getByRole('menuitem', { name: path === '/editor' ? '工作区' : path === '/git' ? 'Git' : '浏览器' }).getAttribute('aria-current')).toBe('page')
   fireEvent.click(screen.getByRole('menuitem', { name: 'API' }))
@@ -389,14 +401,16 @@ it.each([['/editor', true], ['/editor/file', true], ['/resources', true], ['/res
  } finally { cleanup(); setStatusBarVisible(true); setActivityBarCollapsed(false) }
 })
 
-it.each([true, false])('keeps the clock, window pin and page tools in the standalone browser titlebar when statusVisible=%s', (statusVisible) => {
+it.each([true, false])('keeps transit, developer tools, clock and window controls in the standalone browser titlebar when statusVisible=%s', (statusVisible) => {
  setStatusBarVisible(statusVisible)
  setActivityBarCollapsed(true)
  try {
   render(<MemoryRouter initialEntries={['/browser']}><TopSearch standaloneBrowser /></MemoryRouter>)
   expect(screen.getByRole('button', { name: '页面工具' })).toBeTruthy()
   expect(screen.getByRole('button', { name: '窗口置顶' })).toBeTruthy()
-  for (const name of ['待办', '开发工具', '中转站', '活动栏菜单', '显示活动栏', '隐藏底部状态栏', '显示底部状态栏']) expect(screen.queryByRole('button', { name })).toBeNull()
+  expect(screen.getByRole('button', { name: '中转站' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '开发工具' })).toBeTruthy()
+  for (const name of ['待办', '活动栏菜单', '显示活动栏', '隐藏底部状态栏', '显示底部状态栏']) expect(screen.queryByRole('button', { name })).toBeNull()
   expect(screen.getByLabelText('搜索浏览器标签')).toBeTruthy()
   const clock = document.querySelector('.vessel-titlebar-clock')!
   expect(clock.querySelector('time')).toBeTruthy()
@@ -627,4 +641,19 @@ it.each(['/browser', '/editor/file', '/resources/file'])('hides the activity men
   view.rerender(tree(false))
   expect(screen.getByRole('button', { name: '活动栏菜单' })).toBeTruthy()
  } finally { cleanup(); setActivityBarCollapsed(false); setStatusBarVisible(true) }
+})
+
+
+it('opens and closes developer tools in a standalone browser without navigating its page', () => {
+ function Location() { return <output>{useLocation().pathname}</output> }
+ render(<MemoryRouter initialEntries={['/browser']}><TopSearch standaloneBrowser /><Location /><input aria-label="保留的网页" defaultValue="未保存内容" /></MemoryRouter>)
+ const input = screen.getByLabelText('保留的网页')
+ fireEvent.click(screen.getByRole('button', { name: '开发工具' }))
+ expect(screen.getByRole('dialog', { name: '开发工具' })).toBeTruthy()
+ expect(screen.getByRole('button', { name: '开发工具' }).getAttribute('aria-pressed')).toBe('true')
+ expect(screen.getByRole('status').textContent).toBe('/browser')
+ fireEvent.click(screen.getByRole('button', { name: '关闭开发工具' }))
+ expect(screen.queryByRole('dialog', { name: '开发工具' })).toBeNull()
+ expect(screen.getByLabelText('保留的网页')).toBe(input)
+ expect((input as HTMLInputElement).value).toBe('未保存内容')
 })

@@ -4,9 +4,9 @@ import { WorkspaceFilePicker } from "@/components/workspace-file-picker"
 import type { FilePickerWorkspace, FilePickerRequest } from "@/components/workspace-file-picker/types"
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
 import { useDarkAppearance } from "@/hooks/use-dark-appearance"
-import { focusActivity, focusDockedActivity } from "@/features/activity-dock/state"
+import { focusActivity } from "@/features/activity-dock/state"
 import { useBrowserChrome } from "@/pages/browser/use-browser-chrome"
-import { openInAppBrowser, toURL } from "@/lib/app-browser"
+import { openBrowserActivity, openInAppBrowser, toURL } from "@/lib/app-browser"
 import { applyAppearance } from "@/pages/settings/appearance"
 import { useRouter } from "@vessel/react-router"
 import { commandShortcutIds, matchesShortcut, shortcutLabel } from "@vessel/utils"
@@ -27,20 +27,22 @@ export function CommandPalette() {
   const [finderWorkspace, setFinderWorkspace] = useState<FilePickerWorkspace | null>(null)
   const [open, setOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState<boolean | null>(null)
+  const [search, setSearch] = useState("")
+  const [previousOpen, setPreviousOpen] = useState(open)
+  if (previousOpen !== open) {
+    setPreviousOpen(open)
+    if (open) setSidebarOpen(null)
+    else setSearch("")
+  }
   useEffect(() => {
     if (!open) return
-    setSidebarOpen(null)
     window.dispatchEvent(new CustomEvent("vessel:request-sidebar-state", { detail: setSidebarOpen }))
   }, [open])
   const changeSidebar = (expanded: boolean) => {
     window.dispatchEvent(new CustomEvent("vessel:set-sidebar-open", { detail: expanded }))
     setOpen(false)
   }
-  const [search, setSearch] = useState("")
   const [visible, setVisible] = useState(() => localStorage.getItem("vessel-control-visible") === "true")
-  useEffect(() => {
-    if (!open) setSearch("")
-  }, [open])
 
   /** Performs the choose operation. */
   const choose = (value: boolean) => {
@@ -108,7 +110,6 @@ export function CommandPalette() {
       window.clearTimeout(timeout)
       frame = requestAnimationFrame(() => {
         focusActivity("browser")
-        focusDockedActivity("browser")
         window.dispatchEvent(new Event(eventName))
       })
     }
@@ -118,7 +119,7 @@ export function CommandPalette() {
     }, 10000)
     browserCommandCleanup.current = cleanup
     window.addEventListener("vessel-browser-chrome-state", ready)
-    if (!focusDockedActivity("browser")) void Promise.resolve(router.push("/browser")).catch(() => cleanup())
+    void Promise.resolve(openBrowserActivity(path => router.push(path))).catch(() => cleanup())
     window.dispatchEvent(new Event("vessel-browser-request-chrome-state"))
   }
   useEffect(() => {
@@ -130,7 +131,7 @@ export function CommandPalette() {
         case "openBrowser":
           setOpen(false)
           setFinderOpen(false)
-          void router.push("/browser")
+          void openBrowserActivity(path => router.push(path))
           break
         case "openWorkspace": {
           setOpen(false)

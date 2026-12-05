@@ -84,6 +84,7 @@ const EditorCanvas = ({ fileType: rawFileType, activeFilePath, workspacePath, re
         />
       </Suspense>
     )
+  if (fileType === "svg" || lowerPath.endsWith(".svg")) return <MediaCanvas key={activeFilePath} activeFilePath={activeFilePath} />
   if (fileType === "md" || fileType === "markdown") {
     return (
       <Suspense fallback={<EditorLoading />}>

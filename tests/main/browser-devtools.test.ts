@@ -285,6 +285,51 @@ it("does not let a late transition capture hide the restored console", async () 
   expect(mock.panel.getVisible()).toBe(true)
 })
 
+it("captures a hidden console's first incoming frame without raising it", async () => {
+  const host = Object.assign(new EventEmitter(), { ipc: { handle: (name: string, handler: (...args: any[]) => any) => mock.handlers.set(name, handler) }, isDestroyed: () => false, send: vi.fn() })
+  mock.guest = Object.assign(new EventEmitter(), { id: 7, hostWebContents: host, session: {}, isDestroyed: () => false, closeDevTools: vi.fn(), setDevToolsWebContents: vi.fn(), openDevTools: vi.fn() })
+  mock.window = ownerWindow()
+  registerBrowserDevtools(host as any)
+  const sync = mock.handlers.get("browser:devtools")!, transition = mock.handlers.get("browser:devtools-transition")!
+  const bounds = { x: 600, y: 100, width: 400, height: 500 }, options = { font: "Menlo", size: 13 }
+  sync({}, 7, bounds, { ...options, hidden: true })
+  const panel = mock.panel
+  expect(panel.getVisible()).toBe(false)
+  expect(panel.setBounds).toHaveBeenLastCalledWith(bounds)
+  expect(await transition({}, 1, true)).toEqual({ id: 7, image: "data:image/png;base64,console" })
+  expect(panel.webContents.capturePage).toHaveBeenCalledWith(undefined, { stayHidden: true, stayAwake: true })
+  expect(panel.getVisible()).toBe(false)
+  // Animated client rects must not resize the native panel underneath the preview.
+  const calls = panel.setBounds.mock.calls.length
+  sync({}, 7, { x: 720, y: 120, width: 360, height: 450 }, { ...options, hidden: true, occluded: false })
+  expect(panel.setBounds.mock.calls).toHaveLength(calls)
+  await transition({}, 1, false)
+  expect(panel.getVisible()).toBe(false)
+  sync({}, 7, bounds, options)
+  expect(panel.getVisible()).toBe(true)
+  expect(panel.setBounds).toHaveBeenLastCalledWith(bounds)
+  expect(mock.guest.openDevTools).toHaveBeenCalledOnce()
+  expect(mock.guest.closeDevTools).not.toHaveBeenCalled()
+  sync({}, null)
+})
+
+it("does not capture or change the visibility of a detached console during layer preparation", async () => {
+  const host = Object.assign(new EventEmitter(), { ipc: { handle: (name: string, handler: (...args: any[]) => any) => mock.handlers.set(name, handler) }, isDestroyed: () => false, send: vi.fn() })
+  mock.guest = Object.assign(new EventEmitter(), { id: 7, hostWebContents: host, session: {}, isDestroyed: () => false, closeDevTools: vi.fn(), setDevToolsWebContents: vi.fn(), openDevTools: vi.fn(), getBackgroundThrottling: () => true, setBackgroundThrottling: vi.fn() })
+  mock.window = ownerWindow()
+  registerBrowserDevtools(host as any)
+  const sync = mock.handlers.get("browser:devtools")!, transition = mock.handlers.get("browser:devtools-transition")!
+  sync({}, 7, { x: 600, y: 100, width: 400, height: 500 }, { font: "Menlo", size: 13, detached: true, pageTitle: "Tab", pageURL: "https://example.test" })
+  const panel = mock.panel, visibility = vi.spyOn(panel, "setVisible"), calls = panel.setBounds.mock.calls.length
+  await transition({}, 1, true)
+  await transition({}, 1, false)
+  expect(panel.webContents.capturePage).not.toHaveBeenCalled()
+  expect(visibility).not.toHaveBeenCalled()
+  expect(panel.setBounds.mock.calls).toHaveLength(calls)
+  expect(panel.getVisible()).toBe(true)
+  sync({}, null)
+})
+
 
 it("briefly waits for a nonempty preview while giving overlapping menus a bounded handoff", async () => {
   vi.useFakeTimers()

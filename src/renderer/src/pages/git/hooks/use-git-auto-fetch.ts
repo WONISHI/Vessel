@@ -5,9 +5,9 @@ const attempts = new Map<string, number>()
 const pending = new Set<string>()
 
 /** Update remote refs without blocking local status or changing the worktree. */
-export function useGitAutoFetch(repoPath: string, isRepo: boolean | null, refresh: (silent?: boolean) => Promise<void>, remotePending: RefObject<boolean>) {
+export function useGitAutoFetch(repoPath: string, isRepo: boolean | null, refresh: (silent?: boolean) => Promise<void>, remotePending: RefObject<boolean>, enabled = true) {
   useEffect(() => {
-    if (!repoPath || !isRepo) return
+    if (!enabled || !repoPath || !isRepo) return
     let disposed = false
     const fetch = async () => {
       if (disposed || document.visibilityState === 'hidden' || remotePending.current || pending.has(repoPath)) return
@@ -32,5 +32,5 @@ export function useGitAutoFetch(repoPath: string, isRepo: boolean | null, refres
       window.removeEventListener('focus', update)
       document.removeEventListener('visibilitychange', update)
     }
-  }, [repoPath, isRepo, refresh, remotePending])
+  }, [repoPath, isRepo, refresh, remotePending, enabled])
 }

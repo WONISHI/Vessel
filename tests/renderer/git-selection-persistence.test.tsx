@@ -9,6 +9,8 @@ import { GitUnstagedFiles } from '@/pages/git/components/git-unstaged-files'
 import { GitStagedFiles } from '@/pages/git/components/git-staged-files'
 import type { GitPageModel } from '@/pages/git/hooks/use-git-page'
 import { GIT_CURRENT_REPO_KEY, GIT_REPOSITORIES_KEY } from '@/pages/git/utils'
+import { WorkspaceVisible } from '@/components/workspace/components/layout-main/document-cache'
+import { createElement } from 'react'
 const status: GitStatusResult = { isRepo: true, branch: 'main', upstream: '', ahead: 0, behind: 0, staged: [], unstaged: [{ path: 'first.md', status: 'M' }, { path: 'chosen.md', status: 'M' }], untracked: [], conflicts: [] }
 let root = ''
 beforeEach(() => {
@@ -41,6 +43,7 @@ it.each(['first.md', 'chosen.md'])('keeps historical diff %s mounted when window
  const page = renderHook(() => { const repo = useGitRepository(); rendered.push(repo.diffText); return repo })
  await waitFor(() => expect(page.result.current.commits).toHaveLength(1))
  act(() => page.result.current.setActiveTab('history'))
+ await waitFor(() => expect(page.result.current.commitDetail?.hash).toBe('immutable-commit'))
  await waitFor(() => expect(page.result.current.diffText).toBe('diff:first.md'))
  if (path === 'chosen.md') act(() => page.result.current.setDiffText('diff:chosen.md'))
  const detail = page.result.current.commitDetail
@@ -408,4 +411,26 @@ it('keeps a new explicit selection when a slower device read returns the previou
  await act(async () => { finish('/old-repo'); await pending })
  expect(page.result.current.repoPath).toBe('/new-repo')
  expect(set.mock.calls.filter(([key]) => key === GIT_CURRENT_REPO_KEY)).toEqual([[GIT_CURRENT_REPO_KEY, '/new-repo']])
+})
+
+it('stops Git watches and repository refresh while its cached page is hidden, and refreshes once on return', async () => {
+ let visible = true
+ const hook = renderHook(() => useGitRepository(), { wrapper: ({ children }) => createElement(WorkspaceVisible.Provider, { value: visible }, children) })
+ await waitFor(() => expect(hook.result.current.isRepo).toBe(true))
+ const stop = vi.mocked(window.electronAPI.watchStop)
+ vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+ visible = false
+ hook.rerender()
+ await act(async () => { await Promise.resolve() })
+ const calls = vi.mocked(window.electronAPI.git.getStatus).mock.calls.length
+ const watches = vi.mocked(window.electronAPI.watchStart).mock.calls.length
+ act(() => window.dispatchEvent(new Event('focus')))
+ await act(async () => { await vi.advanceTimersByTimeAsync(3000); await hook.result.current.refresh() })
+ expect(window.electronAPI.git.getStatus).toHaveBeenCalledTimes(calls)
+ expect(window.electronAPI.watchStart).toHaveBeenCalledTimes(watches)
+ expect(stop).toHaveBeenCalled()
+ visible = true
+ hook.rerender()
+ await act(async () => { await Promise.resolve() })
+ expect(vi.mocked(window.electronAPI.git.getStatus).mock.calls.length).toBeGreaterThan(calls)
 })

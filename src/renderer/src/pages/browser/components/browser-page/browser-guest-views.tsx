@@ -6,14 +6,15 @@ import { useCallback } from 'react'
 type GuestModel = Pick<BrowserPageModel, 'allTabs' | 'activatedTabs' | 'privateWindow' | 'tab' | 'registerView' | 'update' | 'split' | 'setActive' | 'setInput' | 'lastActivation'>
 
 /** Keep webviews in a stable DOM order: moving an Electron webview reloads its guest. Split panes are laid out side by side by the flex row. */
-export function BrowserGuestViews({ b, visible }: { b: GuestModel; visible: boolean }) {
+export function BrowserGuestViews({ b, visible, interactive = true }: { b: GuestModel; visible: boolean; interactive?: boolean }) {
   const inSplit = (id: string) => !!b.split && (id === b.split.left || id === b.split.right)
   const onGuestFocus = useCallback((id: string) => {
+    if (!interactive) return
     focusActivity('browser')
     if (!b.split || (id !== b.split.left && id !== b.split.right) || id === b.tab.id) return
     if (Date.now() - b.lastActivation.current < 500) return
     b.setActive(id); b.setInput(null)
-  }, [b.split, b.tab.id, b.lastActivation, b.setActive, b.setInput])
+  }, [interactive, b.split, b.tab.id, b.lastActivation, b.setActive, b.setInput])
   return b.allTabs
     .filter(item => (item.url || item.back || item.forward) && !item.frozen && (b.activatedTabs.has(item.id) || inSplit(item.id)))
     .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)

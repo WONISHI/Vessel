@@ -20,7 +20,7 @@ const main = path.join(source, 'src/main/main.ts')
 const namespace = code => code.replaceAll('const name = "ipc";', 'const name = "vessel-esearch:ipc";').replaceAll('"store",', '"vessel-esearch:store",')
 function mainSource(code) {
   code = namespace(code)
-  code = `import { captureDesktopFrame, configureCaptureToolbar } from ${JSON.stringify(host)};\nlet captureDisplayId: number | undefined;\n` + code.replace('store.setDefaultData(defaultSetting);', 'store.setDefaultData(defaultSetting);\nconfigureCaptureToolbar(store);')
+  code = `import { captureDesktopFrame, configureCaptureToolbar, createEmbeddedSettingsView } from ${JSON.stringify(host)};\nlet captureDisplayId: number | undefined;\n` + code.replace('store.setDefaultData(defaultSetting);', 'store.setDefaultData(defaultSetting);\nconfigureCaptureToolbar(store);')
   code = code.replace('join(tmpdir(), "eSearch")', 'join(tmpdir(), "vessel-esearch")')
   code = code.replaceAll('!app.isPackaged && process.env.ELECTRON_RENDERER_URL', 'false')
   code = code.replace('app.whenReady().then(() => {', 'export const ready = app.whenReady().then(() => {')
@@ -64,6 +64,20 @@ export async function startCapture(image?: Buffer) {
   await sendCaptureEvent(image, undefined, display.id, desktopFrame);
 }
 export async function openSettings() { await ready; await createSettingWindow(); }
+export async function createSettingsView() {
+  await ready;
+  const view = createEmbeddedSettingsView(baseWinConfig().webPreferences || {});
+  try {
+    await view.webContents.session.setProxy(store.get("代理"));
+    await view.webContents.loadFile(mainUrl("setting.html"));
+    view.webContents.setZoomFactor(store.get("全局.缩放") || 1.0);
+    await view.webContents.insertCSS('[data-name="_exit"] { display: none !important; }');
+    return view;
+  } catch (error) {
+    if (!view.webContents.isDestroyed()) view.webContents.close();
+    throw error;
+  }
+}
 export function togglePins() {
   const list = [...dingOverlayList.entries().map(([, value]) => value.win), ...dingSingleList.values()].filter(win => !win.isDestroyed());
   const hide = list.some(win => win.isVisible());

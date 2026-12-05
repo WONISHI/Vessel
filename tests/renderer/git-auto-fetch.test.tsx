@@ -10,6 +10,19 @@ const setup = (fetch = vi.fn().mockResolvedValue(undefined)) => {
 }
 const settle = async () => { await act(async () => { await Promise.resolve() }) }
 
+it('pauses remote fetching when the cached Git page is hidden', async () => {
+ const fetch = setup(), refresh = vi.fn(), busy = { current: false }
+ const hook = renderHook(({ visible }) => useGitAutoFetch('/auto-fetch-visibility', true, refresh, busy, visible), { initialProps: { visible: false } })
+ await act(async () => { await vi.advanceTimersByTimeAsync(120_000) })
+ expect(fetch).not.toHaveBeenCalled()
+ hook.rerender({ visible: true })
+ await settle()
+ expect(fetch).toHaveBeenCalledOnce()
+ hook.rerender({ visible: false })
+ await act(async () => { await vi.advanceTimersByTimeAsync(120_000); window.dispatchEvent(new Event('focus')) })
+ expect(fetch).toHaveBeenCalledOnce()
+})
+
 it('fetches on entry, refreshes counts after success, and throttles focus and periodic checks', async () => {
   const fetch = setup(), refresh = vi.fn().mockResolvedValue(undefined)
   const { unmount } = renderHook(() => useGitAutoFetch('/auto-fetch-entry', true, refresh, { current: false }))

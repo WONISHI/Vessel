@@ -9,6 +9,8 @@ import placeholderSquare from "@/assets/vessel-image-placeholder/placeholder-1x1
 import placeholder from "@/assets/vessel-image-placeholder/placeholder-4x3.svg"
 import { type ComponentPropsWithoutRef } from "react"
 export interface ImageProps extends Omit<ComponentPropsWithoutRef<"img">, "width"> {
+  /** Image URL, data URL, or complete SVG markup rendered in an isolated img. */
+  src?: string
   /** Original URL or attachment path, independent of the decoded image data. */
   sourceAddress?: string
   remote?: boolean
@@ -43,12 +45,15 @@ export const artwork = {
 
 /** Normalizes svg. */
 export function normalizeSvg(source?: string): string | undefined {
-  if (!source?.startsWith("data:image/svg+xml")) return source
+  if (!source) return source
+  const inline = source.trimStart().startsWith("<")
+  if (!inline && !/^data:image\/svg\+xml[;,]/i.test(source)) return source
   try {
     const comma = source.indexOf(",")
-    const raw = source.slice(0, comma).includes(";base64") ? new TextDecoder().decode(Uint8Array.from(atob(source.slice(comma + 1)), (c) => c.charCodeAt(0))) : decodeURIComponent(source.slice(comma + 1))
+    if (!inline && comma < 0) return source
+    const raw = inline ? source.trimStart() : /;base64/i.test(source.slice(0, comma)) ? new TextDecoder().decode(Uint8Array.from(atob(source.slice(comma + 1)), (c) => c.charCodeAt(0))) : decodeURIComponent(source.slice(comma + 1))
     const svg = new DOMParser().parseFromString(raw, "image/svg+xml")
-    if (svg.documentElement.localName !== "svg") return source
+    if (svg.documentElement.localName !== "svg" || svg.querySelector("parsererror")) return source
     svg.documentElement.setAttribute("xmlns", "http://www.w3.org/2000/svg")
     return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg))
   } catch {

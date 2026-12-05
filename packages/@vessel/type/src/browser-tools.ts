@@ -39,6 +39,7 @@ export interface BrowserToolsAPI {
   closeBrowserPrivateSession(): Promise<void>
   listBrowserDownloads(): Promise<BrowserDownloadEntry[]>
   previewBrowserDownload(id: number): Promise<string>
+  copyBrowserSavedFile(url: string): Promise<void>
   revealBrowserDownload(id: number): Promise<void>
   removeBrowserDownload(id: number): Promise<void>
   onBrowserDownloadsUpdated(callback: () => void): () => void

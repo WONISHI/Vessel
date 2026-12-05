@@ -5,6 +5,7 @@ import { registerDatabaseSync } from "../sync/database-sync"
 import { registerVault } from "../vault/service"
 import { assertDataClient } from "../database/data-domain"
 import { secureBrowserGuests } from "./browser-security"
+import { registerWindowKeyboardFocus } from "../window-keyboard-focus"
 import { inheritBrowserPrivateSession, isPrivateBrowserSession } from "./browser-private"
 import type { BrowserDetachRequest, StandaloneBrowserState } from "../../shared/browser-standalone"
 
@@ -47,6 +48,7 @@ async function openStandaloneBrowser(source: WebContents, request: BrowserDetach
     webPreferences: { preload: join(__dirname, "../preload/index.js"), webviewTag: true, sandbox: false, contextIsolation: true, nodeIntegration: false }
   })
   windows.add(win)
+  registerWindowKeyboardFocus(win)
   win.once("closed", () => windows.delete(win))
   registerSettings(win.webContents, false)
   registerDatabaseSync(win.webContents)

@@ -23,6 +23,19 @@ it("restores the Node Store dock and persists a changed position across remounts
   await waitFor(() => expect(reopened.result.current[0]).toBe("left"))
 })
 
+it("persists and restores top docking", async () => {
+  const store = mockStore("bottom")
+  const hook = renderHook(useDevtoolsDock)
+  await waitFor(() => expect(store.get).toHaveBeenCalled())
+  act(() => hook.result.current[1]("top"))
+  expect(hook.result.current[0]).toBe("top")
+  expect(store.set).toHaveBeenCalledWith("browser-devtools-dock", "top")
+  hook.unmount()
+  store.get.mockResolvedValue("top")
+  const reopened = renderHook(useDevtoolsDock)
+  await waitFor(() => expect(reopened.result.current[0]).toBe("top"))
+})
+
 it("migrates the old localStorage preference once", async () => {
   localStorage.setItem("browser-devtools-dock", "detached")
   const store = mockStore()

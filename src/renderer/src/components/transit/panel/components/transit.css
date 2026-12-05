@@ -49,6 +49,9 @@ html.dark :is(.transit-sheet, .transit-dock-menu) {
 [data-transit-surface] > .transit-status-bar { grid-area: 4 / 1; }
 .transit-sheet-body > * { min-height: 0; min-width: 0; }
 .transit-text-canvas, .transit-file-canvas { position: relative; min-height: 0; min-width: 0; flex: 1 1 0px; overflow: hidden; }
+.transit-edit-status { display:flex; flex-shrink:0; align-items:center; justify-content:space-between; gap:8px; min-height:28px; padding:2px 8px; border-top:1px solid var(--transit-border); background:var(--transit-soft); color:var(--transit-dim); font-size:11px; }
+.transit-edit-status > span { min-width:0; overflow-wrap:anywhere; }
+.transit-edit-status svg { width:13px; height:13px; }
 .transit-image-canvas { grid-template-rows: minmax(0, 1fr); }
 .transit-text-panel { padding: 16px; }
 .transit-clipboard-text { margin: 0; padding: 14px; background: var(--transit-soft); border: 1px solid var(--transit-border); border-radius: 8px; color: var(--transit-text); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, monospace; }

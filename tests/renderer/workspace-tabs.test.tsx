@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { useWorkspaceController } from "@/components/workspace/hooks/useWorkspaceController"
+import { useOpenSearchFiles } from "@/pages/search/use-open-search-files"
 import { webcrypto } from "node:crypto"
 const navigate = vi.hoisted(() => vi.fn())
 vi.mock("react-router-dom", () => ({ useNavigate: () => navigate }))
@@ -22,6 +23,23 @@ it("closes several tabs atomically and returns home when all are closed", () => 
   expect(result.current.openFiles).toEqual([])
   expect(result.current.activeFilePath).toBe("")
   expect(navigate).toHaveBeenLastCalledWith("/editor")
+})
+
+it("provides all open tabs to search even when the workspace is inactive and editors are evicted", async () => {
+  const workspace = { name: "test", path: "/test", files: [] }
+  const controller = renderHook(() => useWorkspaceController(workspace, undefined, "workspace", false, false))
+  await waitFor(() => expect(window.electronAPI.setAppState).toHaveBeenCalled())
+  for (let i = 0; i < 5; i++) act(() => controller.result.current.openWorkspaceFile({ name: `${i}.ts`, path: `/test/${i}.ts` }))
+  navigate.mockClear()
+  const search = renderHook(({ root }) => useOpenSearchFiles(root), { initialProps: { root: "/test" } })
+  expect(search.result.current).toEqual(["/test/0.ts", "/test/1.ts", "/test/2.ts", "/test/3.ts", "/test/4.ts"])
+  expect(navigate).not.toHaveBeenCalled()
+  act(() => controller.result.current.closeWorkspaceFile("/test/1.ts"))
+  expect(search.result.current).not.toContain("/test/1.ts")
+  search.rerender({ root: "/other" })
+  expect(search.result.current).toEqual([])
+  search.rerender({ root: "/test" })
+  expect(search.result.current).toHaveLength(4)
 })
 
 it("restores file order and selection before saving, and restores after remount", async () => {

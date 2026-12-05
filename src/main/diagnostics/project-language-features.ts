@@ -78,6 +78,14 @@ export function queryProjectLanguage(request: ProjectLanguageRequest): ProjectLa
   }
 
   switch (request.kind) {
+    case "semanticTokens": {
+      if (request.start > source.length) return { semanticTokens: [] }
+      // Volar's proxy maps virtual TS spans back to the original Vue SFC. Reuse
+      // this project's graph, including unsaved drafts, instead of a second parser.
+      return { semanticTokens: service.getEncodedSemanticClassifications(path, {
+        start: request.start, length: Math.min(request.length, source.length - request.start)
+      }, ts.SemanticClassificationFormat.TwentyTwenty).spans }
+    }
     case "inlayHints": {
       if (request.start > source.length) return { inlayHints: [] }
       const hints = service.provideInlayHints(path, { start: request.start, length: Math.min(request.length, source.length - request.start) }, {

@@ -30,7 +30,7 @@ export function BrowserStatusLeft({ b }: { b: BrowserPageModel }) {
               </button>
               {quickControlsEnabled && <button type="button" className={buttonClass}
                 aria-label="浏览器快捷操作" data-title="浏览器快捷操作（Ctrl + 空格）"
-                aria-keyshortcuts="Control+Space" aria-expanded={quickControlsOpen} onClick={() => setQuickControlsOpen(value => !value)}>
+                aria-keyshortcuts="Control+Space" aria-expanded={quickControlsOpen} onClick={() => setQuickControlsOpen(true)}>
                 <SlidersHorizontal size={13} />
               </button>}
               <button

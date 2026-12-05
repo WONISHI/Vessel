@@ -1,5 +1,6 @@
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import type { CSSProperties } from "react"
+import type { ContentBounds } from "@/features/resource-browser/state"
 import { siteAccentStyle } from "@/pages/browser/favicon-color"
 import { BrowserContextMenu } from "./browser-page/browser-context-menu"
 import { browserTabAction } from "@/pages/browser/tab-state"
@@ -26,8 +27,8 @@ import { BrowserStatusLeft } from "@/pages/browser/components/browser-page/brows
 import { BrowserQuickControls } from "@/pages/browser/components/browser-page/browser-quick-controls"
 
 /** Renders the browser page component. */
-export function BrowserPage({ visible = true, standalone = false }: { visible?: boolean; standalone?: boolean }) {
-  const b = useBrowserPage(visible)
+export function BrowserPage({ visible = true, standalone = false, embedded = false, moving = false, contentBounds }: { visible?: boolean; standalone?: boolean; embedded?: boolean; moving?: boolean; contentBounds?: ContentBounds | null }) {
+  const b = useBrowserPage(visible, embedded, moving)
   const { router, deviceViewport, setDeviceViewport, toolbarCollapsed, deviceMode, setDeviceMode, findOpen, consoleWidth, setConsoleWidth, consoleHeight, setConsoleHeight, devtoolsOpen, dock, bookmarks, removeBookmark, resetBookmarks, importBookmarks, bookmarkLayout, editBookmarkLayout, views, tab, navigate, zoom, split, allTabs, tabs, splitPair, pickSplitTab, closeSplit } = b
   const activeSide = split ? (tab.id === split.left ? 0 : 1) : -1
   const mateId = split ? (activeSide === 0 ? split.right : split.left) : undefined
@@ -37,11 +38,13 @@ export function BrowserPage({ visible = true, standalone = false }: { visible?: 
   const matePaneStyle = sideStyle(activeSide === 0 ? 1 : 0)
   const pickerTab = split && splitPair ? tabs.find((item) => item.id === splitPair.right && item.picker) : undefined
   const hideToolbar = toolbarCollapsed || b.browserFullscreen
+  const verticalDock = dock === "top" || dock === "bottom"
 
   return (
     <Layout
+      sidebarEnabled={!embedded && !standalone}
       aside={
-        !standalone && <ActivityBar
+        !standalone && !embedded && <ActivityBar
           activity="browser"
           onActivityChange={(item) => {
             if (item !== "browser") void router.push(item === "tools" ? "/devtools" : item === "files" ? "/editor" : `/${item}`)
@@ -88,13 +91,13 @@ export function BrowserPage({ visible = true, standalone = false }: { visible?: 
         <div className={`browser-content dock-${dock}`}>
           <ResizableSplit
             paneOpen={devtoolsOpen && Boolean(tab.url) && !tab.frozen}
-            side={dock === "detached" ? "detached" : dock === "left" ? "left" : dock === "right" ? "right" : "bottom"}
-            size={dock === "bottom" ? consoleHeight : consoleWidth}
-            min={dock === "bottom" ? 180 : 280}
-            max={dock === "bottom" ? window.innerHeight * 0.7 : window.innerWidth * 0.7}
-            label={dock === "bottom" ? "调整控制台高度" : "调整网页控制台宽度"}
+            side={dock === "detached" ? "detached" : dock === "left" ? "left" : dock === "right" ? "right" : dock === "top" ? "top" : "bottom"}
+            size={verticalDock ? consoleHeight : consoleWidth}
+            min={verticalDock ? 180 : 280}
+            max={verticalDock ? window.innerHeight * 0.7 : window.innerWidth * 0.7}
+            label={verticalDock ? "调整控制台高度" : "调整网页控制台宽度"}
             onResize={(value) => {
-              if (dock === "bottom") {
+              if (verticalDock) {
                 setConsoleHeight(value)
                 localStorage.setItem("browser-console-height", String(value))
               } else {
@@ -126,7 +129,7 @@ export function BrowserPage({ visible = true, standalone = false }: { visible?: 
                       data-split={split ? "" : undefined}
                       style={deviceMode && tab.url ? { width: deviceViewport.width, height: deviceViewport.height, transform: `scale(${deviceViewport.scale})`, transformOrigin: "top left", display: "flex" } : { width: "100%", height: "100%", display: "flex" }}
                     >
-                      <BrowserGuestViews b={b} visible={visible} />
+                      <BrowserGuestViews b={b} visible={visible} interactive={!moving} />
                     </div>
                   </div>
                 </div>
@@ -207,7 +210,7 @@ export function BrowserPage({ visible = true, standalone = false }: { visible?: 
             </div>
           </ResizableSplit>
         </div>
-        <StatusBar
+        {!embedded && <StatusBar
           className="browser-shared-status"
           left={
             <BrowserStatusLeft b={b} />
@@ -223,8 +226,8 @@ export function BrowserPage({ visible = true, standalone = false }: { visible?: 
               {Math.round(tab.zoom * 100)}%
             </button>
           }
-        />
-        {b.quickControlsOpen && <BrowserQuickControls key={tab.id} b={b} />}
+        />}
+        {b.quickControlsOpen && !moving && <BrowserQuickControls b={b} bounds={contentBounds} />}
       </main>
     </Layout>
   )

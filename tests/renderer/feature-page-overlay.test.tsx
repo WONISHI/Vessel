@@ -1,3 +1,4 @@
+import { setStatusBarVisible } from "@/features/status-bar/visibility"
 import type { ReactNode } from "react"
 import { useState } from "react"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
@@ -30,4 +31,13 @@ it.each(["todos", "devtools"] as const)("mounts %s as a full-page dialog and clo
   }
   fireEvent.keyDown(dialog, { key: "Escape" })
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+})
+
+
+it("fills the standalone browser height even when the main status bar is visible", () => {
+  setStatusBarVisible(true)
+  render(<FeaturePageOverlay feature="devtools" tool="json" onToolChange={() => {}} onClose={() => {}} standaloneBrowser />)
+  const dialog = screen.getByRole("dialog", { name: "开发工具" })
+  expect(dialog.style.bottom).toBe("0px")
+  expect(dialog.style.height).toContain("- 0px")
 })

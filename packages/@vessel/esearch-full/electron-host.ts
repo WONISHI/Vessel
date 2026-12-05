@@ -27,6 +27,7 @@ export async function captureDesktopFrame(display: electron.Display): Promise<Bu
     : source.thumbnail.resize({ width, height, quality: 'best' })).toPNG()
 }
 const windows = new Set<electron.BrowserWindow>()
+const embeddedSettings = new Set<electron.WebContents>()
 const shortcuts = new Set<string>()
 const captureSession = electron.session.fromPartition('persist:vessel-esearch')
 export const session = new Proxy(electron.session, {
@@ -60,9 +61,18 @@ export const WebContentsView = new Proxy(electron.WebContentsView, {
     return Reflect.construct(target, [{ ...options, webPreferences: { session: captureSession, ...(options.webPreferences?.nodeIntegration ? { preload: join(__dirname, 'preload.cjs') } : {}), ...options.webPreferences } }], target)
   }
 })
+/** Only the local settings renderer receives the upstream IPC privileges. */
+export function createEmbeddedSettingsView(preferences: electron.WebPreferences) {
+  const view = new WebContentsView({ webPreferences: preferences })
+  embeddedSettings.add(view.webContents)
+  view.webContents.once('destroyed', () => embeddedSettings.delete(view.webContents))
+  view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  view.webContents.on('will-navigate', event => event.preventDefault())
+  return view
+}
 const owned = (event: electron.IpcMainEvent | electron.IpcMainInvokeEvent) => {
   const window = electron.BrowserWindow.fromWebContents(event.sender)
-  return !!window && windows.has(window) && event.senderFrame === event.sender.mainFrame && event.sender.getURL().startsWith('file:')
+  return (embeddedSettings.has(event.sender) || !!window && windows.has(window)) && event.senderFrame === event.sender.mainFrame && event.sender.getURL().startsWith('file:')
 }
 const readyRenderers = new WeakSet<electron.WebContents>()
 const queuedMessages = new Map<electron.WebContents, { channel: string; key: string; data: unknown }[]>()
@@ -87,7 +97,12 @@ electron.ipcMain.on('vessel-esearch:is-owned-window', (event, id: number) => {
 })
 export const ipcMain = {
   on(channel: string, listener: (...args: any[]) => unknown) {
-    electron.ipcMain.on(channel, (event, ...args) => { if (owned(event)) return listener(event, ...args); event.returnValue = null })
+    electron.ipcMain.on(channel, (event, ...args) => {
+      // Embedded content must never close, move or change the level of Vessel's window.
+      const windowControl = channel === 'vessel-esearch:ipc' && /^window/.test(String(args[0]))
+      if (owned(event) && !(embeddedSettings.has(event.sender) && windowControl)) return listener(event, ...args)
+      event.returnValue = null
+    })
   },
   handle(channel: string, listener: (...args: any[]) => unknown) {
     electron.ipcMain.handle(channel, (event, ...args) => { if (!owned(event)) throw new Error('Invalid eSearch IPC source'); return listener(event, ...args) })

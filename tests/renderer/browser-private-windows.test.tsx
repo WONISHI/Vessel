@@ -19,6 +19,7 @@ const close = vi.fn(async () => {})
 beforeEach(() => {
   localStorage.clear()
   localValues.clear()
+  recoveryToast.mockImplementation(() => recoveryToast.mock.calls.length)
   vi.stubGlobal("electronAPI", { localState, createBrowserPrivateSession: create, closeBrowserPrivateSession: close,
     onBrowserDevtoolsClosed: () => () => {}, syncBrowserBookmarks: vi.fn(async () => {}) })
 })
@@ -175,5 +176,67 @@ it("discards recovery on decline and ignores an old restore action after closing
   await act(() => page.result.current.enterIncognito())
   act(() => options.action.onClick())
   expect(page.result.current.tabs[0].url).toBe("")
+  expect(recoveryToast).toHaveBeenCalledOnce()
+})
+
+it("hides recovery on page exit and offers it again only after explicitly entering incognito", async () => {
+  const saved = { tabs: [{ id: "old", url: "https://secret.example/", title: "Secret" }], active: "old" }
+  localValues.set("browser-private-tabs", saved)
+  const page = renderHook(({ visible }) => useBrowserState(visible), { initialProps: { visible: true } })
+  await act(() => page.result.current.enterIncognito())
+  const firstOptions = recoveryToast.mock.calls[0][1]
+  const firstId = recoveryToast.mock.results[0].value
+
+  page.rerender({ visible: false })
+  expect(recoveryToast.dismiss).toHaveBeenCalledWith(firstId)
+  // Even a delayed dismiss callback from the hidden toast cannot discard the snapshot.
+  act(() => firstOptions.onDismiss())
+  expect(localValues.get("browser-private-tabs")).toEqual(saved)
+  page.rerender({ visible: true })
+  expect(recoveryToast).toHaveBeenCalledOnce()
+
+  await act(() => page.result.current.enterIncognito())
+  expect(recoveryToast).toHaveBeenCalledTimes(2)
+  expect(create).toHaveBeenCalledOnce()
+  act(() => firstOptions.onDismiss())
+  expect(localValues.get("browser-private-tabs")).toEqual(saved)
+  act(() => recoveryToast.mock.calls[1][1].action.onClick())
+  expect(page.result.current.tabs.map(tab => tab.url)).toEqual(["https://secret.example/"])
+  await act(() => page.result.current.enterIncognito())
+  expect(recoveryToast).toHaveBeenCalledTimes(2)
+})
+
+it("hides recovery when switching to the user window and reopens it without duplication", async () => {
+  localValues.set("browser-private-tabs", { tabs: [{ id: "old", url: "https://secret.example/" }] })
+  const page = renderHook(() => useBrowserWindows({ tabs: [user], activeId: user.id }))
+  await act(() => page.result.current.enterIncognito())
+  await act(() => page.result.current.enterIncognito())
+  expect(recoveryToast).toHaveBeenCalledOnce()
+  act(() => page.result.current.switchUserWindow())
+  expect(recoveryToast.dismiss).toHaveBeenCalledWith(recoveryToast.mock.results[0].value)
+  await act(() => page.result.current.enterIncognito())
+  expect(recoveryToast).toHaveBeenCalledTimes(2)
+  act(() => recoveryToast.mock.calls[1][1].onDismiss())
+  expect(localValues.get("browser-private-tabs")).toBeNull()
+  await act(() => page.result.current.enterIncognito())
+  expect(recoveryToast).toHaveBeenCalledTimes(2)
+})
+
+it("keeps recovery pending if navigation hides the browser while the private session is being prepared", async () => {
+  const saved = { tabs: [{ id: "old", url: "https://secret.example/" }] }
+  localValues.set("browser-private-tabs", saved)
+  let prepared!: (partition: string) => void
+  create.mockImplementationOnce(() => new Promise(resolve => { prepared = resolve }))
+  const page = renderHook(({ visible }) => useBrowserWindows({ tabs: [user], activeId: user.id }, visible), { initialProps: { visible: true } })
+  let entering!: Promise<void>
+  act(() => { entering = page.result.current.enterIncognito() })
+  await waitFor(() => expect(prepared).toBeTypeOf("function"))
+  page.rerender({ visible: false })
+  await act(async () => { prepared("private-late"); await entering })
+  expect(recoveryToast).not.toHaveBeenCalled()
+  expect(localValues.get("browser-private-tabs")).toEqual(saved)
+  page.rerender({ visible: true })
+  expect(recoveryToast).not.toHaveBeenCalled()
+  await act(() => page.result.current.enterIncognito())
   expect(recoveryToast).toHaveBeenCalledOnce()
 })

@@ -1,3 +1,4 @@
+import { WorkspaceVisible } from "@/components/workspace/components/layout-main/document-cache"
 import { useGitSelectionState } from "./use-git-selection-state"
 import { useGitAutoFetch } from "./use-git-auto-fetch"
 import { captureGitFileOrder, reconcileGitFileSelection } from "../file-selection-state"
@@ -5,7 +6,7 @@ import { getCommitDraft, syncMergeCommitDraft } from "@/pages/git/commit-drafts"
 import { type GitRemoteOperation } from "@/pages/git/components/operation-loading"
 import { toast } from "@/components/ui/sonner"
 import type { GitCommitDetail, GitCommitItem, GitStatusResult, GitStashEntry } from "@vessel/type"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { cacheGitRepoPath, cleanGitErrorMessage, findCommitIndexForBranch, getInitialRepoPath, persistGitRepoPath, getSavedGitRepositories, GIT_CURRENT_REPO_KEY, GIT_REPOSITORIES_KEY, parseGitRepositories, type GitRepository } from "@/pages/git/utils"
 import { transitionPage } from "@/lib/page-transition"
 import { useGitViewState } from "../view-state"
@@ -16,6 +17,7 @@ function addRepository(projects: GitRepository[], path: string) {
 
 /** 仓库数据状态、刷新逻辑与派生计数 */
 export function useGitRepository() {
+  const visible = useContext(WorkspaceVisible)
   const [repositorySettingsOpen, setRepositorySettingsOpen] = useState(false)
   const [terminalOpen, setTerminalOpen] = useState(false)
   const [repoPath, updateRepoPath] = useState<string>(getInitialRepoPath)
@@ -98,6 +100,7 @@ export function useGitRepository() {
   const [historyLoading, setHistoryLoading] = useState(false)
   const historyVersion = useRef(0)
   const historyPending = useRef<number | null>(null)
+  useLayoutEffect(() => { if (!visible) historyVersion.current++ }, [visible])
   const [historyFailed, setHistoryFailed] = useState(false)
   const [selectedCommitIndex, setSelectedCommitIndex] = useGitViewState(repoPath, "selectedCommitIndex")
   /** Nonzero bump asks the history list to scroll the selected tip into view. */
@@ -143,6 +146,7 @@ export function useGitRepository() {
 
   /** Refreshes refresh. */
   const refresh = useCallback(async (silent = false) => {
+    if (!visible) return
     if (!repoPath) {
       setIsRepo(false)
       return
@@ -214,11 +218,11 @@ export function useGitRepository() {
     } finally {
       if (version === historyVersion.current) setLoading(false)
     }
-  }, [repoPath, historyScope, commitMessage])
+  }, [repoPath, historyScope, commitMessage, visible])
 
   /** Loads the next history page while rejecting responses from an older refresh. */
   const loadMoreHistory = async () => {
-    if (historyPending.current !== null || historyLoading || loading || commits.length >= commitTotal) return
+    if (!visible || historyPending.current !== null || historyLoading || loading || commits.length >= commitTotal) return
     const version = historyVersion.current
     historyPending.current = version
     setHistoryFailed(false)
@@ -240,12 +244,14 @@ export function useGitRepository() {
   }
 
   useEffect(() => {
-    void refresh()
+    let cancelled = false
+    queueMicrotask(() => { if (!cancelled) void refresh() })
+    return () => { cancelled = true }
   }, [refresh])
 
   // 合并连续文件事件，避免保存文件时重复扫描仓库。
   useEffect(() => {
-    if (!repoPath) return
+    if (!repoPath || !visible) return
     let disposed = false
     let watchId: string | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -291,15 +297,15 @@ export function useGitRepository() {
       if (watchId) void window.electronAPI.watchStop(watchId).catch(console.error)
       historyVersion.current++
     }
-  }, [repoPath, refresh])
+  }, [repoPath, refresh, visible])
 
-  useGitAutoFetch(repoPath, isRepo, refresh, remotePending)
+  useGitAutoFetch(repoPath, isRepo, refresh, remotePending, visible)
 
   // 加载选定文件的 Diff
   useEffect(() => {
     // 历史提交和工作区共用 diffText。回到应用会刷新 status，非状态页不能在这里清空
     // 历史预览，否则同一份 patch 也会先卸载再重画，且会丢失滚动/分栏视图状态。
-    if (activeTab !== "status") return
+    if (!visible || activeTab !== "status") return
     if (!repoPath || !selectedFile || !status || statusRepoPath.current !== repoPath) {
       setDiffText("")
       return
@@ -311,13 +317,13 @@ export function useGitRepository() {
       .then((res) => { if (!cancelled) setDiffText(res.diff) })
       .catch(() => { if (!cancelled) setDiffText("") })
     return () => { cancelled = true }
-  }, [repoPath, selectedFile, status, activeTab, activeFileSection])
+  }, [repoPath, selectedFile, status, activeTab, activeFileSection, visible])
 
   // 提交由哈希标识且内容不可变；刷新产生的新 commits 数组不是新的选择。
   // 只按仓库/页签/选中哈希重读，保留用户在该提交内选中的文件及已显示的差异。
   const selectedCommitHash = commits[selectedCommitIndex]?.hash
   useEffect(() => {
-    if (!repoPath || activeTab !== "history" || !selectedCommitHash) return
+    if (!visible || !repoPath || activeTab !== "history" || !selectedCommitHash) return
     let cancelled = false
     window.electronAPI.git
       .getCommitDetail(repoPath, selectedCommitHash)
@@ -335,15 +341,15 @@ export function useGitRepository() {
       })
       .catch(() => { if (!cancelled) setCommitDetail(null) })
     return () => { cancelled = true }
-  }, [repoPath, activeTab, selectedCommitHash])
+  }, [repoPath, activeTab, selectedCommitHash, visible])
 
   // A restored selection may be beyond the initial 150-row history page.
   useEffect(() => {
-    if (activeTab !== "history" || loading || historyLoading || historyFailed || !commits.length || selectedCommitIndex < commits.length || commits.length >= commitTotal) return
+    if (!visible || activeTab !== "history" || loading || historyLoading || historyFailed || !commits.length || selectedCommitIndex < commits.length || commits.length >= commitTotal) return
     let cancelled = false
     queueMicrotask(() => { if (!cancelled) void loadMoreHistory() })
     return () => { cancelled = true }
-  }, [activeTab, loading, historyLoading, historyFailed, commits.length, commitTotal, selectedCommitIndex])
+  }, [activeTab, loading, historyLoading, historyFailed, commits.length, commitTotal, selectedCommitIndex, visible])
 
   /** Selects a branch tip in the history graph (sidebar leaf click; not checkout). */
   const navigateToBranchTip = useCallback(
@@ -370,7 +376,7 @@ export function useGitRepository() {
   // After switching to history / all-branches, keep loading until the tip row is found.
   useEffect(() => {
     const branch = pendingBranchTipRef.current
-    if (!branch || activeTab !== "history" || loading || historyScope !== "all") return
+    if (!visible || !branch || activeTab !== "history" || loading || historyScope !== "all") return
 
     const idx = findCommitIndexForBranch(commits, branch)
     if (idx >= 0) {
@@ -389,7 +395,7 @@ export function useGitRepository() {
     }
     branchTipLoadAttemptsRef.current += 1
     void loadMoreHistory()
-  }, [activeTab, loading, historyScope, commits, commitTotal, historyLoading, branchTipRequestId])
+  }, [activeTab, loading, historyScope, commits, commitTotal, historyLoading, branchTipRequestId, visible])
 
   // 待推送 (未推送到远程仓库的本地提交数) 与 待拉取 (远程仓库更新数)
   const aheadCount = Math.max(status?.ahead || 0, unpushedHashes.size)

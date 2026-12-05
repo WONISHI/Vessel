@@ -29,6 +29,7 @@ export type ProjectLanguageOperation =
   | { kind: "rename"; offset: number; name: string }
   | { kind: "fixes"; diagnostics: (CodeTextSpan & { code: number })[]; tabSize: number; insertSpaces: boolean }
   | { kind: "inlayHints"; start: number; length: number }
+  | { kind: "semanticTokens"; start: number; length: number }
 
 export type ProjectLanguageRequest = ProjectDiagnosticsRequest & { path: string } & ProjectLanguageOperation
 
@@ -42,6 +43,8 @@ export interface ProjectFileEdit {
 }
 
 export interface ProjectLanguageResult {
+  /** TypeScript TwentyTwenty triples: source offset, UTF-16 length, encoded classification. */
+  semanticTokens?: number[]
   inlayHints?: { position: number; text: string; kind: "type" | "parameter"; paddingLeft?: boolean; paddingRight?: boolean }[]
   locations?: CodeDefinition[]
   hover?: { span: CodeTextSpan; text: string; documentation: string }

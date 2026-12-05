@@ -4,7 +4,7 @@ vi.mock('electron', () => {
   class Window {
     closed = false
     webContents: any
-    constructor(public options: any) { this.webContents = { mainFrame: {}, getURL: () => 'file:///capture.html', owner: this, send: vi.fn(), once: vi.fn() }; mock.windows.push(this) }
+    constructor(public options: any) { this.webContents = { mainFrame: {}, getURL: () => 'file:///capture.html', owner: this, send: vi.fn(), once: vi.fn(), on: vi.fn(), setWindowOpenHandler: vi.fn() }; mock.windows.push(this) }
     getMediaSourceId() { return 'window:42:0' }
     once() { /* No native event loop in this fixture. */ }
     isDestroyed() { return this.closed }
@@ -21,7 +21,7 @@ vi.mock('electron', () => {
     nativeImage: {}
   }
 })
-import { app, BrowserWindow, ipcMain, globalShortcut, clipboard, ClipboardItem, sendToESearchRenderer, configureCaptureToolbar, captureDesktopFrame } from '../../packages/@vessel/esearch-full/electron-host'
+import { app, BrowserWindow, ipcMain, globalShortcut, clipboard, ClipboardItem, sendToESearchRenderer, configureCaptureToolbar, captureDesktopFrame, createEmbeddedSettingsView } from '../../packages/@vessel/esearch-full/electron-host'
 
 it('captures the selected display in physical pixels even when desktop sources are out of order', async () => {
   const png = Buffer.from('selected desktop')
@@ -100,4 +100,22 @@ it('excludes only module windows from auto selection, keeping Vessel windows sel
   const query = mock.handlers.get('vessel-esearch:is-owned-window')!
   query(event, 42); expect(event.returnValue).toBe(true)
   query(event, 123); expect(event.returnValue).toBe(false)
+})
+
+it('allows the embedded local settings store without granting control over the host window', () => {
+  const view = createEmbeddedSettingsView({ nodeIntegration: true, contextIsolation: false })
+  const listener = vi.fn(() => 'allowed')
+  ipcMain.on('vessel-esearch:ipc', listener)
+  const handler = mock.handlers.get('vessel-esearch:ipc')!
+  const event = { sender: view.webContents, senderFrame: view.webContents.mainFrame, returnValue: undefined }
+  handler(event, 'getDefaultSetting', [])
+  expect(listener).toHaveBeenCalledOnce()
+  handler(event, 'windowClose', [])
+  expect(listener).toHaveBeenCalledOnce()
+  expect(event.returnValue).toBeNull()
+  ipcMain.handle('embedded-store-test', listener)
+  const store = mock.handlers.get('embedded-store-test')!
+  expect(store(event)).toBe('allowed')
+  expect(() => store({ ...event, senderFrame: {} })).toThrow('Invalid')
+  expect(view.webContents.setWindowOpenHandler).toHaveBeenCalledOnce()
 })

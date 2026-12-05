@@ -225,7 +225,8 @@ html.dark .browser-shortcuts button > span { background: #ffffff12; color: #e7e5
   min-height: 0;
   min-width: 0;
 }
-.browser-content.dock-bottom {
+.browser-content.dock-bottom,
+.browser-content.dock-top {
   flex-direction: column;
 }
 /* Let the native console follow the animated panel's actual bounds on both axes. */
@@ -401,14 +402,14 @@ html.dark .browser-devtools > header :is(select, button):focus-visible {
 .browser-loading-skeleton { display: grid; gap: 7px; flex: 1; }
 .browser-loading-skeleton i { height: 5px; border-radius: 4px; background: #e7e5e4; }
 .browser-loading-skeleton i:last-child { width: 65%; }
-.browser-loading-window-track { height: 3px; overflow: hidden; background: #f0fdf4; }
+.browser-loading-window-track { height: 3px; overflow: hidden; background: color-mix(in srgb, var(--browser-site-color, #16a34a) 10%, transparent); }
 .browser-loading-window-track::after {
   content: "";
   display: block;
   width: 40%;
   height: 100%;
   border-radius: 4px;
-  background: #22c55e;
+  background: var(--browser-site-color, #16a34a);
   animation: browser-loading-sweep 1.6s ease-in-out infinite;
 }
 .browser-loading-content strong { font-size: 14px; font-weight: 500; letter-spacing: .02em; }
@@ -428,7 +429,7 @@ html.dark .browser-devtools > header :is(select, button):focus-visible {
   left: 0;
   height: 3px;
   width: 35%;
-  background: linear-gradient(90deg, #16a34a, #4ade80);
+  background: linear-gradient(90deg, var(--browser-site-color, #16a34a), color-mix(in srgb, var(--browser-site-color, #16a34a) 70%, white));
   animation: browser-progress 1.5s ease-in-out infinite;
 }
 @keyframes browser-dot {

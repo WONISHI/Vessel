@@ -23,7 +23,7 @@ export function useBrowserState(visible: boolean) {
   const [deviceMode, setDeviceMode] = useState(false)
   const standalone = getStandaloneBrowserState()
   const [initialTabsState] = useState(() => standalone ? { tabs: [{ ...newTab(), ...standalone.tab, loading: !!standalone.tab.url }], activeId: standalone.tab.id } : loadSavedBrowserTabs())
-  const browserWindows = useBrowserWindows(initialTabsState)
+  const browserWindows = useBrowserWindows(initialTabsState, visible)
   const { tabs, allTabs, setTabs, setAllTabs, active, setActiveId, userWindow } = browserWindows
   const [findOpen, setFindOpen] = useState(false)
   const [matchCase, setMatchCase] = useState(false)

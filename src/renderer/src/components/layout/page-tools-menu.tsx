@@ -18,6 +18,7 @@ import type { FilePickerRequest, FilePickerWorkspace } from "@/components/worksp
 import { ApiHelpDialog } from "@/pages/postman/components/api-help-dialog"
 import { cn } from "@/lib/utils"
 import type { WorkspaceFullscreenControl } from "@/components/workspace/workspace-fullscreen-state"
+import { useResourceBrowser } from "@/features/resource-browser/state"
 import "@vscode/codicons/dist/codicon.css"
 
 export function PageToolsMenu({ browser, standaloneBrowser = false }: { browser: boolean; standaloneBrowser?: boolean }) {
@@ -51,6 +52,8 @@ export function PageToolsMenu({ browser, standaloneBrowser = false }: { browser:
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const resources = /^\/resources(\/|$)/.test(pathname)
+  const resourceBrowser = useResourceBrowser()
+  const consoleDisabled = resources && resourceBrowser.attached && resourceBrowser.front === "browser"
   const workspace = /^\/editor(\/|$)/.test(pathname)
   const apiClient = /^\/api-client(\/|$)/.test(pathname)
   const sync = useWorkspaceSync(workspace)
@@ -131,7 +134,9 @@ export function PageToolsMenu({ browser, standaloneBrowser = false }: { browser:
         {!standaloneBrowser && <DropdownMenuItem className={itemClass} onSelect={() => window.dispatchEvent(new Event("vessel-browser-detach-tab"))}><AppWindow />在独立窗口中打开</DropdownMenuItem>}
         <DropdownMenuItem className={itemClass} disabled={!isOpenableUrl(activeURL)} onSelect={() => setExternalURL(activeURL)}><ExternalLink />在默认浏览器中打开</DropdownMenuItem>
       </> : <>
-        <DropdownMenuItem className={itemClass} onSelect={() => window.dispatchEvent(new Event("vessel:toggle-workspace-console"))}><SquareTerminal />{consoleOpen ? "关闭控制台" : "打开控制台"}</DropdownMenuItem>
+        <DropdownMenuItem className={cn(itemClass, "data-[disabled]:!bg-transparent data-[disabled]:!text-stone-400")} disabled={consoleDisabled} onSelect={() => {
+          if (!consoleDisabled) window.dispatchEvent(new Event("vessel:toggle-workspace-console"))
+        }}><SquareTerminal />{consoleOpen ? "关闭控制台" : "打开控制台"}</DropdownMenuItem>
         {(workspace || resources) && <DropdownMenuItem className={itemClass} disabled={!canFullscreen} onSelect={() => fullscreenAction.current?.(!pageFullscreen)}>{pageFullscreen ? <Minimize /> : <Maximize />}{pageFullscreen ? "退出全屏" : "全屏"}</DropdownMenuItem>}
         {(workspace || resources) && <DropdownMenuItem className={itemClass} onSelect={() => sidebarAction.current?.(!sidebarOpen)}>{sidebarOpen ? <PanelLeftClose /> : <PanelLeftOpen />}{sidebarOpen ? "关闭侧边栏" : "打开侧边栏"}</DropdownMenuItem>}
         {(workspace || resources) && <DropdownMenuItem className={itemClass} disabled={!editorRoot || openingEditor} onSelect={() => { void openInEditor() }}><ExternalLink />{openingEditor ? "正在打开…" : "在编辑器中打开"}</DropdownMenuItem>}

@@ -7,9 +7,7 @@ import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { setFloatingGuest } from "./floating-video-overlay"
 import { floatingVideoGuest } from "./floating-video-guest"
-import plyrCss from "plyr/dist/plyr.css?raw"
-import plyrScript from "plyr/dist/plyr.min.js?raw"
-import plyrSprite from "plyr/dist/plyr.svg?raw"
+import { css as plyrCss, script as plyrScript, sprite as plyrSprite } from "virtual:vessel-plyr-assets"
 
 type Video = { id: number; duration: number | null; live: boolean; width: number; height: number; floating: boolean }
 

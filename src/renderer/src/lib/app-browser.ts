@@ -1,8 +1,15 @@
+import { revealResourceBrowser } from "@/features/resource-browser/state"
+
+/** Open the browser in the project that owns it when it has been embedded. */
+export function openBrowserActivity(push: (path: string) => unknown) {
+  return push(revealResourceBrowser() ? "/resources" : "/browser")
+}
+
 /** 在活动栏的内置浏览器中打开链接（新标签）。push 为路由跳转函数。 */
 export function openInAppBrowser(url: string, push: (path: string) => unknown) {
   sessionStorage.setItem("vessel-browser-pending-url", url)
   window.dispatchEvent(new Event("vessel-browser-open-url"))
-  void push("/browser")
+  void openBrowserActivity(push)
 }
 
 /** 判断输入是否像一个可访问的链接，返回规范化后的 URL。 */

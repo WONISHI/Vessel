@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { requestLinkedTags, releaseLinkedTags } from "@/components/core/canvas/variants/code/linked-tag-worker-client"
+import { requestLinkedTags, requestAutoClosingTag, requestEmmetCompletions, releaseLinkedTags } from "@/components/core/canvas/variants/code/linked-tag-worker-client"
 const state = vi.hoisted(() => ({ workers: [] as any[] }))
 vi.mock("@/components/core/canvas/variants/code/linked-tag.worker?worker", () => ({ default: class {
   postMessage = vi.fn(); terminate = vi.fn(); onmessage?: (event: any) => void; onerror?: () => void
@@ -27,4 +27,29 @@ it("coalesces queued model versions, serializes parsing and releases work on dis
     expect(await next).toEqual([])
     expect(worker.terminate).toHaveBeenCalled()
   } finally { releaseLinkedTags(owner); releaseLinkedTags(other) }
+})
+
+it("routes auto-closing requests and returns the worker's tag result", async () => {
+  const owner = Symbol()
+  try {
+    const result = requestAutoClosingTag(owner, 1, "<div>", 5)
+    const worker = state.workers[0]
+    const job = worker.postMessage.mock.lastCall![0]
+    expect(job).toMatchObject({ source: "<div>", offset: 5 })
+    worker.onmessage!({ data: { id: job.id, pairs: [], closingTag: "</div>" } })
+    expect(await result).toBe("</div>")
+  } finally { releaseLinkedTags(owner) }
+})
+
+it("shares the worker with Emmet completion requests and releases them with their owner", async () => {
+  const owner = Symbol()
+  try {
+    const result = requestEmmetCompletions(owner, 1, "html", 4, { indent: "  ", newline: "\n" })
+    const worker = state.workers[0]
+    const job = worker.postMessage.mock.lastCall![0]
+    expect(job).toMatchObject({ source: "html", offset: 4, emmet: { indent: "  ", newline: "\n" } })
+    const completions = [{ label: "html", text: "<html></html>", start: 0, end: 4 }]
+    worker.onmessage!({ data: { id: job.id, pairs: [], completions } })
+    expect(await result).toEqual(completions)
+  } finally { releaseLinkedTags(owner) }
 })

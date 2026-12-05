@@ -5,7 +5,7 @@ import type { ImageToolboxModel } from "@/components/image-toolbox/hooks/use-ima
 
 /** 中间预览区：预览工具条与画布 */
 export function ImagePreview({ m }: { m: ImageToolboxModel }) {
-  const { nav, setNav, image, history, tool, size, region, mattingProgress, busy, pan, setPan, panDrag, zoom, setZoom, settings, setSettings, setViewport, fileInput, root, shapes, draft, scale, selection, undo, annotating, move, down, up, cancel } = m
+  const { nav, setNav, image, history, tool, size, region, mattingProgress, busy, pan, setPan, panDrag: panDragRef, zoom, setZoom, settings, setSettings, setViewport, fileInput, root, shapes, draft, scale, selection, undo, annotating, move, down, up, cancel } = m
 
   return (
         <section className="image-preview-area">
@@ -69,17 +69,17 @@ export function ImagePreview({ m }: { m: ImageToolboxModel }) {
             onPointerDown={(event) => {
               if (!image || (event.target instanceof Element && event.target.closest(".image-picture") && (selection || annotating))) return
               event.currentTarget.setPointerCapture(event.pointerId)
-              panDrag.current = { x: event.clientX, y: event.clientY, origin: pan }
+              panDragRef.current = { x: event.clientX, y: event.clientY, origin: pan }
             }}
             onPointerMove={(event) => {
-              const drag = panDrag.current
+              const drag = panDragRef.current
               if (drag) setPan({ x: drag.origin.x + event.clientX - drag.x, y: drag.origin.y + event.clientY - drag.y })
             }}
             onPointerUp={() => {
-              panDrag.current = null
+              panDragRef.current = null
             }}
             onPointerCancel={() => {
-              panDrag.current = null
+              panDragRef.current = null
             }}
           >
             <div
@@ -136,7 +136,7 @@ export function ImagePreview({ m }: { m: ImageToolboxModel }) {
                 >
                   <ImageIcon />
                   <strong>导入图片开始编辑</strong>
-                  <span>PNG、JPEG、WebP · 本地处理</span>
+                  <span>PNG、JPEG、WebP、SVG · 本地处理</span>
                 </button>
               )}
             </div>

@@ -66,6 +66,7 @@ export function BrowserTabs({ b }: { b: BrowserPageModel }) {
                   className={`browser-tab ${item.id === tab.id ? "selected" : ""} ${pinned ? "pinned" : ""} ${item.videoPlaying ? "playing" : ""}`}
                 >
                   <button
+                    data-browser-tab-switch="true"
                     onClick={() => {
                       setActive(item.id)
                       setInput(null)

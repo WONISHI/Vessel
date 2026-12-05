@@ -22,9 +22,10 @@ const tools = {
 }
 
 /** Full-page utilities overlay the current route; closing unmounts only the utility. */
-export function FeaturePageOverlay({ feature, tool, onToolChange, onClose }: { feature: "todos" | "devtools" | null; tool: string; onToolChange: (id: string) => void; onClose: () => void }) {
+export function FeaturePageOverlay({ feature, tool, onToolChange, onClose, standaloneBrowser = false }: { feature: "todos" | "devtools" | null; tool: string; onToolChange: (id: string) => void; onClose: () => void; standaloneBrowser?: boolean }) {
   const Tool = tools[tool as keyof typeof tools] ?? tools.json
-  const statusBarHeight = useStatusBarVisible() ? 32 : 0
+  const statusVisible = useStatusBarVisible()
+  const statusBarHeight = !standaloneBrowser && statusVisible ? 32 : 0
   useEffect(() => {
     if (feature) return rememberPageContent(feature === "todos" ? "feature:todos" : `feature:devtools:${tool}`)
     return undefined

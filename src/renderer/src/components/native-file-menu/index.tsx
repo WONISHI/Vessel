@@ -8,6 +8,7 @@ import { useLocation } from "react-router-dom"
 import { useEffect } from "react"
 import { toast } from "sonner"
 import { getActivityDockState } from "@/features/activity-dock/state"
+import { focusedTransitEditor, saveFocusedTransitEditor } from "@/components/transit/save-command"
 
 type RecentEntry = FileMenuState["recent"][number]
 const recentKey = "native-file-menu-recent"
@@ -35,9 +36,7 @@ export function NativeFileMenu() {
     let recentWorkspaces: RecentEntry[] = []
     const current = () => {
       const context = workspace()
-      const state = getActivityDockState()
-      const dockedWorkspace = state.docks.some(dock => dock.id === state.focused && (dock.id === "files" || dock.id === "resources"))
-      const path = dockedWorkspace || /\/(editor|resources)\/file$/.test(location.pathname) ? context?.activePath || "" : ""
+      const path = /\/(editor|resources)\/file$/.test(location.pathname) ? context?.activePath || "" : ""
       const markdown = markdownDocuments.get(path)
       const code = codeEditors.get(path)
       return { context, path, markdown, code }
@@ -45,7 +44,7 @@ export function NativeFileMenu() {
     const update = () => {
       if (disposed) return
       const { context, path, markdown, code } = current()
-      window.electronAPI.updateFileMenu({ canCreate: Boolean(context), hasDocument: Boolean(path), canSave: Boolean(path && (markdown || code)), canExport: Boolean(markdown), recent: [...recentFiles, ...recentWorkspaces].slice(0, 12) })
+      window.electronAPI.updateFileMenu({ canCreate: Boolean(context), hasDocument: Boolean(path), canSave: Boolean(focusedTransitEditor() || (path && (markdown || code))), canExport: Boolean(markdown), recent: [...recentFiles, ...recentWorkspaces].slice(0, 12) })
     }
     const remember = async (entry: RecentEntry) => {
       recentFiles = [entry, ...recentFiles.filter((item) => item.path !== entry.path)].slice(0, 8)
@@ -79,6 +78,7 @@ export function NativeFileMenu() {
       await remember({ path: next.path, name: next.name, kind: "workspace" })
     }
     const execute = async (command: FileMenuCommand | "recent", recentPath?: string, kind?: "file" | "workspace") => {
+      if (command === "save" && saveFocusedTransitEditor()) return
       const { context, path, markdown, code } = current()
       if (command === "workspace") return openWorkspace()
       if (command === "recent" && recentPath) return kind === "workspace" ? openWorkspace(recentPath) : openFile(recentPath)

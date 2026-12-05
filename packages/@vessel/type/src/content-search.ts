@@ -7,6 +7,8 @@ export interface ContentSearchOptions {
   query: string
   /** Files and directories within root; empty means the entire root. */
   paths?: string[]
+  /** Open text tabs, including tabs whose editor was evicted from the UI cache. */
+  openFiles?: string[]
   caseSensitive?: boolean
   wholeWord?: boolean
   regex?: boolean

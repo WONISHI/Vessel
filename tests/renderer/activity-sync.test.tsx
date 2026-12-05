@@ -3,12 +3,13 @@ import { useState } from "react"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import LayoutActivityBar from "@/components/layout/activity-bar/index"
+import { attachResourceBrowser, detachResourceBrowser, setResourceContent } from "@/features/resource-browser/state"
 vi.mock("@vessel/react-router", () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock("react-router-dom", () => ({ useLocation: () => ({ pathname: "/editor", search: "" }) }))
 vi.mock("@/components/ui/sidebar", () => ({ useSidebar: () => ({ open: true }), SidebarTrigger: () => <button>侧栏</button> }))
 vi.mock("@/components/layout/activity-bar/update-bell", () => ({ UpdateBell: () => null }))
 vi.mock("@/pages/resources/library-state", () => ({ selectLastPinned: vi.fn() }))
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); detachResourceBrowser(); setResourceContent(null, null); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 it("runs whole-workspace sync from the home context menu without navigating", async () => {
   const runBackup = vi.fn(async () => ({ running: false }))
   Object.defineProperty(window, "electronAPI", {
@@ -39,7 +40,7 @@ it("moves crowded activities into More and restores them when the rail grows", a
   let height = 600
   let resize: (() => void) | undefined
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
-    return { height: this.getAttribute("aria-label") === "工作台活动栏" ? height : 38, width: 52, x: 0, y: 0, top: 0, left: 0, bottom: height, right: 52, toJSON() {} } as DOMRect
+    return { height: this.getAttribute("aria-label") === "工作台活动栏" ? height : 38, width: 52, x: 0, y: 0, top: 0, left: 0, bottom: height, right: 52, toJSON: vi.fn() } as DOMRect
   })
   vi.stubGlobal(
     "ResizeObserver",
@@ -51,8 +52,8 @@ it("moves crowded activities into More and restores them when the rail grows", a
       observe(element: Element) {
         if (element.getAttribute("aria-label") === "工作台活动栏") resize = this.callback
       }
-      disconnect() {}
-      unobserve() {}
+      disconnect = vi.fn()
+      unobserve = vi.fn()
     }
   )
   Object.defineProperty(window, "electronAPI", { configurable: true, value: { getSettings: vi.fn(async () => ({ backup: {} })), getBackupStatus: vi.fn(async () => ({})) } })
@@ -133,9 +134,9 @@ it("switches dark and light appearance from the activity bar without changing ot
 })
 
 it("does not restore the More tooltip when its hover popover closes", async () => {
-  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
   Object.defineProperty(window, "electronAPI", { configurable: true, value: { getSettings: vi.fn(async () => ({ backup: {} })), getBackupStatus: vi.fn(async () => ({})) } })
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ height: 300, width: 52, x: 0, y: 0, top: 0, left: 0, bottom: 300, right: 52, toJSON() {} } as DOMRect)
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ height: 300, width: 52, x: 0, y: 0, top: 0, left: 0, bottom: 300, right: 52, toJSON: vi.fn() } as DOMRect)
   render(<LayoutActivityBar activity="files" onActivityChange={() => {}} />)
   const trigger = screen.getByRole("button", { name: "更多活动" })
   fireEvent.mouseEnter(trigger.parentElement!)
@@ -144,4 +145,25 @@ it("does not restore the More tooltip when its hover popover closes", async () =
   fireEvent.mouseLeave(trigger.parentElement!)
   await waitFor(() => expect(screen.queryByRole("button", { name: "Git" })).toBeNull())
   expect(screen.queryByRole("tooltip", { name: "更多活动" })).toBeNull()
+})
+
+it.each([900, 260])("disables the embedded browser entry in the rail or overflow at height %s", async height => {
+  vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
+  Object.defineProperty(window, "electronAPI", { configurable: true, value: { getSettings: vi.fn(async () => ({ backup: {} })), getBackupStatus: vi.fn(async () => ({})) } })
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ height, width: 52, top: 0, left: 0, bottom: height, right: 52 } as DOMRect)
+  setResourceContent(document.createElement("div"), { left: 200, top: 40, width: 1000, height: 700 })
+  attachResourceBrowser()
+  const change = vi.fn()
+  render(<LayoutActivityBar activity="resources" onActivityChange={change} />)
+  await act(async () => {})
+  if (!screen.queryByRole("button", { name: "浏览器", exact: true })) fireEvent.click(screen.getByRole("button", { name: "更多活动" }))
+  const browser = await screen.findByRole("button", { name: "浏览器", exact: true })
+  expect(browser).toHaveProperty("disabled", true)
+  expect(browser.draggable).toBe(false)
+  fireEvent.click(browser)
+  expect(change).not.toHaveBeenCalled()
+  act(detachResourceBrowser)
+  expect(browser).toHaveProperty("disabled", false)
+  fireEvent.click(browser)
+  expect(change).toHaveBeenCalledWith("browser")
 })

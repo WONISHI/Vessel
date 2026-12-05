@@ -40,15 +40,20 @@ export function registerBrowserDevtools(host: WebContents) {
       if (panel && !panel.webContents.isDestroyed()) panel.setVisible(requestedVisible)
       return
     }
+    // Separate console windows keep their live content and native position.
+    if (detachedWindow) return
     if (token < latestTransitionToken) return
     latestTransitionToken = token
     transitionToken = token
     if (!panel || detachedWindow || !inspected) return
     const capturedPanel = panel
     const id = inspected.id
-    if (capturedPanel.getVisible()) {
+    const visible = capturedPanel.getVisible()
+    if (visible || !lastSnapshot || lastSnapshotBounds !== appliedBounds) {
       try {
-        const image = await capturedPanel.webContents.capturePage()
+        // A console first opened while its browser layer is behind the editor
+        // may not have a retained frame yet. Capture it without raising it.
+        const image = visible ? await capturedPanel.webContents.capturePage() : await capturedPanel.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })
         if (hasDevtoolsFrame(image) && panel === capturedPanel && transitionToken === token) { lastSnapshot = { id, image: image.toDataURL() }; lastSnapshotBounds = appliedBounds }
       } catch (error) { console.error("控制台转场快照失败", error) }
     }
@@ -255,7 +260,7 @@ export function registerBrowserDevtools(host: WebContents) {
     if (appearanceChanged) void applyAppearance().catch(console.error)
     if (languageChanged && existingFrontend && !existingFrontend.isLoading()) void applyBrowserDevtoolsLanguage(existingFrontend, language).catch(console.error)
     // Size the surface before capturing, including when a portal already covers a newly opened console.
-    if (!detachedWindow && (options?.hidden !== true || options?.occluded === true)) {
+    if (!detachedWindow && (options?.hidden !== true || options?.occluded === true || (!appliedBounds && bounds.width > 0 && bounds.height > 0))) {
       const size = window.getContentBounds()
       const x = Math.max(0, Math.round(bounds.x)), y = Math.max(0, Math.round(bounds.y))
       const next = { x, y, width: Math.max(0, Math.min(Math.round(bounds.width), size.width - x)), height: Math.max(0, Math.min(Math.round(bounds.height), size.height - y)) }

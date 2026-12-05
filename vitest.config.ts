@@ -1,10 +1,11 @@
 import { guestScriptPlugin } from "./src/shared/guest-script-plugin"
+import { plyrAssetsPlugin } from "./src/shared/plyr-assets-plugin"
 import { originalGitGraphPlugin } from "./src/shared/original-git-graph-plugin"
 import { resolve } from "node:path"
 import { defineConfig } from "vitest/config"
 
 export default defineConfig({
-  plugins: [originalGitGraphPlugin(resolve(".")), guestScriptPlugin(resolve("."))],
+  plugins: [originalGitGraphPlugin(resolve(".")), guestScriptPlugin(resolve(".")), plyrAssetsPlugin()],
   resolve: {
     dedupe: ["react", "react-dom"],
     alias: [

@@ -1,11 +1,10 @@
-import { pageTransitionSurfaces } from "./page-transition-surfaces"
+import { nextPageSurfaceToken, pageTransitionSurfaces } from "./page-transition-surfaces"
 import { flushSync } from "react-dom"
 import type { RouterController } from "@vessel/react-router"
 import "./page-transition.css"
 
 type ActivePageTransition = { transition?: ViewTransition; abort: AbortController; release: () => void }
 let active: ActivePageTransition | undefined
-let surfaceToken = 0
 const readyPages = new Set<string>()
 const cancelled = () => new DOMException("Superseded page transition", "AbortError")
 
@@ -60,7 +59,7 @@ export function transitionPage(change: () => unknown, destination: string, optio
   const surfaces = pageTransitionSurfaces()
   if (!animate && !surfaces.length) return Promise.resolve(change()).then(() => {})
   const abort = new AbortController()
-  const token = ++surfaceToken
+  const token = nextPageSurfaceToken()
   let released = false
   const release = () => {
     if (released) return

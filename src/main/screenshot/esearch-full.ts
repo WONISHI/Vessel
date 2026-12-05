@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
-type ESRuntime = { ready: Promise<void>; startCapture(image?: Buffer): Promise<void>; openSettings(): Promise<void>; togglePins(): void }
+import type { WebContentsView } from 'electron'
+type ESRuntime = { ready: Promise<void>; startCapture(image?: Buffer): Promise<void>; openSettings(): Promise<void>; createSettingsView(): Promise<WebContentsView>; togglePins(): void }
 let runtime: ESRuntime | undefined
 function getRuntime() {
   // Keep the upstream entry and native dependency resolution intact instead of
@@ -8,4 +9,5 @@ function getRuntime() {
 }
 export async function startFullESearchCapture(image?: Buffer) { await getRuntime().startCapture(image) }
 export async function openFullESearchSettings() { await getRuntime().openSettings() }
+export async function createFullESearchSettingsView() { return getRuntime().createSettingsView() }
 export function toggleFullESearchPins() { runtime?.togglePins() }

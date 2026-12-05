@@ -21,6 +21,7 @@ vi.mock("@/components/core/canvas/variants/code/monaco", () => {
     editor: { EditorOption: { readOnly: 1 }, getModel: (uri: { fsPath: string }) => mocks.models.get(uri.fsPath), registerCommand: (_id: string, provider: unknown) => register("command", provider) },
     languages: {
       InlayHintKind: { Type: 1, Parameter: 2 },
+      registerDocumentRangeSemanticTokensProvider: (_selector: unknown, provider: unknown) => register("semantic", provider),
       registerInlayHintsProvider: (_selector: unknown, provider: unknown) => register("inlayHints", provider),
       registerHoverProvider: (_selector: unknown, provider: unknown) => register("hover", provider),
       registerSignatureHelpProvider: (_selector: unknown, provider: unknown) => register("signature", provider),
@@ -41,7 +42,7 @@ const position = { lineNumber: 1, column: 7 }
 function makeEditor() {
   let version = 1
   const model = {
-    uri: { fsPath: path, scheme: "file" }, getLanguageId: () => "vessel-vue", getValue: () => source, getVersionId: () => version,
+    uri: { fsPath: path, scheme: "file" }, getLanguageId: () => "vessel-vue", getValue: () => source, getValueLength: () => source.length, getVersionId: () => version,
     bump: () => { version++ }, isDisposed: () => false, getOffsetAt: ({ column }: { column: number }) => column - 1,
     getPositionAt: (offset: number) => ({ lineNumber: 1, column: offset + 1 }), getEOL: () => "\n", getOptions: () => ({ tabSize: 2, insertSpaces: true }),
     pushStackElement: vi.fn(), pushEditOperations: vi.fn(), getFullModelRange: vi.fn()
@@ -110,4 +111,26 @@ it('maps viewport inlay hints to Monaco positions and ignores cancelled or stale
   model.bump(); finish({ inlayHints: [] })
   expect(await pending).toBeNull()
   registered.dispose()
+})
+
+
+it("encodes viewport semantics and rejects cancelled, stale and disposed responses", async () => {
+  const getProjectLanguage = vi.fn().mockResolvedValue({ semanticTokens: [6, 5, (8 << 8) | 9] })
+  vi.stubGlobal("electronAPI", { getProjectLanguage })
+  const { editor, model } = makeEditor()
+  const registered = registerProjectLanguage(editor as any, model as any, root, async () => [], vi.fn())
+  const provider = mocks.providers.get("semantic")
+  const range = { getStartPosition: () => ({ lineNumber: 1, column: 1 }), getEndPosition: () => ({ lineNumber: 1, column: source.length + 1 }) }
+  expect(provider.getLegend().tokenTypes[7]).toBe("variable")
+  const result = await provider.provideDocumentRangeSemanticTokens(model, range, token)
+  expect([...result.data]).toEqual([0, 6, 5, 7, 1])
+  expect(getProjectLanguage).toHaveBeenCalledWith(expect.objectContaining({ kind: "semanticTokens", start: 0, length: source.length }))
+  let finish!: (result: unknown) => void
+  getProjectLanguage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const pending = provider.provideDocumentRangeSemanticTokens(model, range, token)
+  model.bump(); finish({ semanticTokens: [6, 5, 2048] })
+  expect(await pending).toBeNull()
+  expect(await provider.provideDocumentRangeSemanticTokens(model, range, { isCancellationRequested: true })).toBeNull()
+  registered.dispose()
+  expect(await provider.provideDocumentRangeSemanticTokens(model, range, token)).toBeNull()
 })

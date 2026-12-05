@@ -20,6 +20,8 @@ import { filesAPI } from "@preload/apis/files.api"
 import { browserWindowAPI } from "@preload/apis/browser-window.api"
 import { gitAPI } from "@preload/apis/git.api"
 import { onPageFullscreenShortcut } from "./page-fullscreen-shortcut"
+import { onCommandPalette } from "./command-shortcuts"
+import { onBrowserTabShortcut } from "./browser-tab-shortcuts"
 
 const api = {}
 
@@ -40,6 +42,7 @@ const vesselAPI = {
   },
   listBrowserDownloads: () => ipcRenderer.invoke("browser:downloads:list"),
   previewBrowserDownload: (id: number): Promise<string> => ipcRenderer.invoke("browser:downloads:preview", id),
+  copyBrowserSavedFile: (url: string): Promise<void> => ipcRenderer.invoke("browser:downloads:copy", url),
   removeBrowserDownload: (id: number): Promise<void> => ipcRenderer.invoke("browser:downloads:remove", id),
   revealBrowserDownload: (id: number): Promise<void> => ipcRenderer.invoke("browser:downloads:reveal", id),
   onBrowserDownloadsUpdated: (callback: () => void) => {
@@ -248,12 +251,7 @@ const vesselAPI = {
   },
 
   /** Handles command palette events. */
-  onCommandPalette: (callback: (command?: string) => void) => {
-    /** Performs the listener operation. */
-    const listener = (_event: Electron.IpcRendererEvent, command?: string) => callback(command)
-    ipcRenderer.on("app:command", listener)
-    return () => ipcRenderer.removeListener("app:command", listener)
-  },
+  onCommandPalette,
 
   /** Handles browser toggle devtools events. */
   onBrowserToggleDevtools: (callback: (id: number) => void) => {
@@ -264,6 +262,7 @@ const vesselAPI = {
   },
 
   onPageFullscreenShortcut,
+  onBrowserTabShortcut,
 
   /** Handles browser find events. */
   setBrowserQuickControlsEnabled: (enabled: boolean): Promise<void> => ipcRenderer.invoke("browser:quick-controls-enabled", enabled),

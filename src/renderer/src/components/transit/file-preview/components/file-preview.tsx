@@ -1,26 +1,28 @@
 import { TransitImageViewer } from "./transit-image-viewer"
-import { useMonacoTheme } from "@/features/editor-appearance/use-monaco-theme"
-import { registerMonacoTheme } from "@/components/core/canvas/variants/code/theme"
-import { codeLanguage } from "@/components/core/canvas/variants/code/language"
 import MarkdownCanvas from "@/components/core/canvas/variants/markdown"
 import "@/components/core/canvas/variants/code/monaco"
 import { PdfDocument } from "@/components/core/canvas/variants/pdf"
 import { OfficePreview } from "@/components/transit/file-preview/components/office-preview"
 import type { TransitItem } from "@/components/transit/state"
-import Editor from "@monaco-editor/react"
+import { TransitTextFileEditor } from "./text-file-editor"
+import { documentSession, waitForDocumentWrites } from "@/components/core/canvas/session/document-session"
 import type { TransitFile } from "@vessel/type"
 import { useEffect, useState } from "react"
 
 /** Renders the file preview component. */
 export function FilePreview({ item, onLoaded, imageDetailsHidden, onImageDetailsHiddenChange }: { item: TransitItem; onLoaded?: (file: TransitFile) => void; imageDetailsHidden?: boolean; onImageDetailsHiddenChange?: (hidden: boolean) => void }) {
-  const editorTheme = useMonacoTheme()
   const [file, setFile] = useState<TransitFile>()
   const [error, setError] = useState("")
   useEffect(() => {
     let alive = true
-    void window.electronAPI.readTransitFile(item.root!, item.content).then(
+    void waitForDocumentWrites(item.content).catch(() => {}).then(() => window.electronAPI.readTransitFile(item.root!, item.content)).then(
       (data) => {
-        if (alive) setFile(data)
+        if (!alive) return
+        if (data.kind === "text") {
+          const content = documentSession(item.content).draft ?? data.content
+          if (content.includes("\0")) { setError("文件包含二进制内容，无法作为文本编辑"); return }
+          setFile({ ...data, content })
+        } else setFile(data)
       },
       (error) => {
         if (alive) setError(String(error))
@@ -62,17 +64,5 @@ export function FilePreview({ item, onLoaded, imageDetailsHidden, onImageDetails
       </div>
     )
   if (file.kind === "image") return <TransitImageViewer src={file.content} name={item.title} detailsHidden={imageDetailsHidden} onDetailsHiddenChange={onImageDetailsHiddenChange} />
-  return (
-    <div className="transit-file-canvas relative min-h-0 min-w-0 flex-1 overflow-hidden" style={{ flexBasis: 0 }}>
-      <Editor
-        wrapperProps={{ style: { position: "absolute", inset: 0, display: "flex", width: "100%", height: "100%" } }}
-        theme={editorTheme}
-        beforeMount={registerMonacoTheme}
-        height="100%"
-        language={codeLanguage(item.content) || "plaintext"}
-        value={file.content}
-        options={{ readOnly: true, domReadOnly: true, automaticLayout: true, minimap: { enabled: false }, fontSize: 12, scrollBeyondLastLine: false, wordWrap: "on" }}
-      />
-    </div>
-  )
+  return <TransitTextFileEditor key={item.content} path={item.content} root={item.root!} initialContent={file.content} onChange={content => onLoaded?.({ kind: "text", content })} />
 }

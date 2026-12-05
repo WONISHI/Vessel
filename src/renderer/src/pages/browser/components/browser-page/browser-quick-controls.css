@@ -1,3 +1,10 @@
+/* Catch clicks above embedded webviews, whose pointer events do not reach the host. */
+.browser-quick-controls-dismiss {
+  position: fixed;
+  inset: 0;
+  z-index: 509;
+  -webkit-app-region: no-drag;
+}
 .browser-quick-controls {
   position: fixed;
   left: 50%;
@@ -7,6 +14,7 @@
   transform: translateX(-50%);
   color: hsl(var(--popover-foreground));
   outline: none;
+  -webkit-app-region: no-drag;
 }
 .browser-quick-controls-bar {
   display: flex;
@@ -25,6 +33,20 @@
   box-shadow: 0 4px 14px #00000012;
 }
 .browser-quick-controls-actions { flex-shrink: 0; }
+.browser-quick-controls .browser-quick-controls-drag-handle {
+  cursor: grab;
+  touch-action: none;
+}
+.browser-quick-controls[data-dragging="true"] .browser-quick-controls-drag-handle {
+  background: var(--browser-site-color);
+  color: #fff;
+}
+body.browser-quick-controls-dragging,
+body.browser-quick-controls-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+body.browser-quick-controls-dragging :is(webview, iframe) { pointer-events: none !important; }
 .browser-quick-controls-address {
   flex: 1;
   min-width: 0;
@@ -47,7 +69,7 @@
   height: 13px;
   flex-shrink: 0;
 }
-.browser-quick-controls-address > svg { color: var(--browser-site-color); }
+.browser-quick-controls-site-icon { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex-shrink: 0; color: var(--browser-site-color); }
 .browser-quick-controls-address input {
   width: 0;
   min-width: 0;
@@ -81,6 +103,9 @@
 .browser-quick-controls-list [data-radix-scroll-area-viewport] { max-height: min(320px, 50vh); }
 .browser-quick-controls-list [data-radix-scroll-area-viewport] > div { display: block !important; }
 .browser-quick-controls-list [data-radix-scroll-area-viewport] > div { padding-right: 9px; }
+/* Window switching stays below the independently scrolling tab list. */
+.browser-quick-controls-footer { margin-top: 4px; padding-top: 4px; border-top: 1px solid hsl(var(--border)); }
+.browser-quick-controls-private-count { margin-left: auto; color: hsl(var(--muted-foreground)); font-size: 10px; white-space: nowrap; }
 .browser-quick-controls-tab {
   display: flex;
   align-items: center;
@@ -93,7 +118,8 @@
   text-align: left;
   outline: none;
 }
-.browser-quick-controls-tab[aria-current="page"] {
+.browser-quick-controls-tab[aria-current="page"],
+.browser-quick-controls-tab[aria-pressed="true"] {
   background: color-mix(in srgb, var(--browser-site-color) 12%, transparent);
   color: var(--browser-site-color);
 }

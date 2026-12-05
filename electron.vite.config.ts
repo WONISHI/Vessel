@@ -1,4 +1,5 @@
 import { guestScriptPlugin } from "./src/shared/guest-script-plugin"
+import { plyrAssetsPlugin } from "./src/shared/plyr-assets-plugin"
 import { originalGitGraphPlugin } from "./src/shared/original-git-graph-plugin"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "electron-vite"
@@ -323,8 +324,6 @@ export default defineConfig(({ command }) => ({
     resolve: {
       dedupe: ["react", "react-dom"],
       alias: [
-        // Resolve offline assets before the package export map, preserving ?raw.
-        { find: /^plyr\/dist\/(plyr\.min\.js|plyr\.svg)(?=\?|$)/, replacement: resolveFromRoot(createRequire(import.meta.url).resolve("plyr"), "../$1") },
         // IMG.LY runs on CPU and supplies its own wasm URLs; the WASM-only build avoids shipping an unused 23MB JSEP/WebGPU wasm.
         { find: /^onnxruntime-web(\/webgpu)?$/, replacement: "onnxruntime-web/wasm" },
         { find: /^@vessel\/obsidian\/callouts\/style\.css/, replacement: resolveFromRoot("packages/@vessel/obsidian/src/callouts/style.css") },
@@ -344,6 +343,6 @@ export default defineConfig(({ command }) => ({
         }).map(([find, replacement]) => ({ find, replacement }))
       ]
     },
-    plugins: [originalGitGraphPlugin(projectRoot), guestScriptPlugin(projectRoot), localMattingAssets(), localOcrAssets(), localVditorAssets(), localFileIconAssets(), patchScreenShotPlugin(), react(), svgr()]
+    plugins: [originalGitGraphPlugin(projectRoot), guestScriptPlugin(projectRoot), plyrAssetsPlugin(), localMattingAssets(), localOcrAssets(), localVditorAssets(), localFileIconAssets(), patchScreenShotPlugin(), react(), svgr()]
   }
 }))

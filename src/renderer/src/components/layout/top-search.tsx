@@ -167,7 +167,7 @@ export function TopSearch({ standaloneBrowser = false }: { standaloneBrowser?: b
       if (browser && browserFullscreen) window.dispatchEvent(new Event("vessel-browser-open-quick-controls"))
       else show()
     }
-    const stop = browser ? bindShiftSpace(window, activate, { allowButtons: open || browserFullscreen }) : bindDoubleSpace(window, activate, { allowButtons: open })
+    const stop = browser ? bindShiftSpace(window, activate, { allowButtons: true }) : bindDoubleSpace(window, activate, { allowButtons: open })
     const fromGuest = (event: Event) => {
       if (browser && tabs.some((tab) => tab.active && tab.id === (event as CustomEvent<string>).detail)) activate()
     }
@@ -179,8 +179,8 @@ export function TopSearch({ standaloneBrowser = false }: { standaloneBrowser?: b
     <header data-browser-standalone={standaloneBrowser ? "true" : undefined} data-git-search={git ? "true" : undefined} data-page-tools={showPageTools ? "true" : undefined} data-activity-menu={!standaloneBrowser && activityCollapsed && !pageFullscreen ? "true" : undefined} data-feature-view={layoutScope ? "true" : undefined} data-workspace={workspacePage ? "true" : undefined} data-titlebar-clock={titlebarClockVisible ? "true" : undefined} style={{ WebkitAppRegion: "drag" } as CSSProperties} className="vessel-main-titlebar fixed inset-x-0 top-0 z-40 flex h-9 shrink-0 items-center justify-center gap-2 border-b bg-white px-3 text-xs text-stone-500 dark:bg-[#22272e]">
       <span style={{ left: 100, transform: `translateX(${fullscreen ? -86 : 0}px)` }} className="vessel-titlebar-identity pointer-events-none absolute flex max-w-[180px] items-center gap-2 truncate font-semibold"><PageIcon aria-label={privateBrowser ? "无痕浏览图标" : undefined} style={privateBrowser ? { color: "#4792F1" } : undefined} className={`size-4 shrink-0 ${privateBrowser ? "" : apiPage ? "text-amber-500" : "text-emerald-600"}`} />{page.label}</span>
       {searchBarVisible && <div style={{ WebkitAppRegion: "no-drag" } as CSSProperties} className="vessel-titlebar-search flex min-w-0 items-center gap-2">
-      <button type="button" aria-label={git ? "上一个变更文件" : "上一个标签页"} data-title={git ? "上一个变更文件" : "上一个标签页"} disabled={browser && activeBrowserIndex <= 0} className="rounded p-1 hover:bg-stone-200 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-white/10" onClick={() => switchTab(-1)}><ArrowLeft className="size-3.5" /></button>
-      <button type="button" aria-label={git ? "下一个变更文件" : "下一个标签页"} data-title={git ? "下一个变更文件" : "下一个标签页"} disabled={browser && (activeBrowserIndex < 0 || activeBrowserIndex >= tabs.length - 1)} className="rounded p-1 hover:bg-stone-200 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-white/10" onClick={() => switchTab(1)}><ArrowRight className="size-3.5" /></button>
+      <button type="button" data-browser-tab-switch={browser ? "true" : undefined} aria-label={git ? "上一个变更文件" : "上一个标签页"} data-title={git ? "上一个变更文件" : "上一个标签页"} disabled={browser && activeBrowserIndex <= 0} className="rounded p-1 hover:bg-stone-200 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-white/10" onClick={() => switchTab(-1)}><ArrowLeft className="size-3.5" /></button>
+      <button type="button" data-browser-tab-switch={browser ? "true" : undefined} aria-label={git ? "下一个变更文件" : "下一个标签页"} data-title={git ? "下一个变更文件" : "下一个标签页"} disabled={browser && (activeBrowserIndex < 0 || activeBrowserIndex >= tabs.length - 1)} className="rounded p-1 hover:bg-stone-200 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-white/10" onClick={() => switchTab(1)}><ArrowRight className="size-3.5" /></button>
       <button ref={anchor} type="button" aria-label={browser ? "搜索浏览器标签" : git ? "搜索 Git 变更文件" : "搜索文件和已打开标签"} aria-keyshortcuts={browser ? "Shift+Space" : undefined} data-title={browser ? "搜索浏览器标签（Shift + 空格）" : undefined} onClick={show} className="flex h-6 min-w-0 flex-1 items-center justify-center gap-2 rounded-md border bg-white px-3 dark:bg-white/5">
         <Search className="size-3.5" /><span className="truncate">{browser ? "搜索标签名称或网址…" : git ? "搜索暂存和工作区文件…" : "搜索文件、路径和已打开标签…"}</span>
       </button>
@@ -195,25 +195,25 @@ export function TopSearch({ standaloneBrowser = false }: { standaloneBrowser?: b
         <button type="button" aria-label="待办" data-title="待办" aria-pressed={displayPath.startsWith("/todos")} className="flex size-6 items-center justify-center rounded text-stone-500 hover:bg-stone-200 dark:text-stone-400 dark:hover:bg-white/10" onClick={() => openFeature("/todos")}>
           <CalendarDays className="size-4" />
         </button>
+        </>}
         <TransitButton />
         <button type="button" aria-label="开发工具" data-title="开发工具" aria-pressed={displayPath.startsWith("/devtools")} className="flex size-6 items-center justify-center rounded text-stone-500 hover:bg-stone-200 dark:text-stone-400 dark:hover:bg-white/10" onClick={() => openFeature("/devtools")}>
           <i aria-hidden="true" className="codicon codicon-developer-tools !text-base" />
         </button>
-        {/^\/debug(\/|$)/.test(displayPath) && <button type="button" aria-label="回到首页" data-title="回到首页" className="flex size-6 items-center justify-center rounded text-stone-500 hover:bg-stone-200 dark:text-stone-400 dark:hover:bg-white/10" onClick={() => { void navigate("/") }}>
+        {!standaloneBrowser && /^\/debug(\/|$)/.test(displayPath) && <button type="button" aria-label="回到首页" data-title="回到首页" className="flex size-6 items-center justify-center rounded text-stone-500 hover:bg-stone-200 dark:text-stone-400 dark:hover:bg-white/10" onClick={() => { void navigate("/") }}>
           <House className="size-4" />
         </button>}
-        </>}
         {standaloneBrowser && <BrowserWindowPin />}
         {showPageTools && <PageToolsMenu browser={browser} standaloneBrowser={standaloneBrowser} />}
         {!standaloneBrowser && <>
         {activityCollapsed && !pageFullscreen && <ActivityMenu />}
         {showLayoutControls && !pageFullscreen && <LayoutVisibilityControls />}
-        {layoutScope && <button type="button" aria-label={`关闭${featureName}`} data-title="关闭" className="flex size-6 items-center justify-center rounded text-stone-500 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:bg-red-50 focus-visible:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400" onClick={closeFeature}><X className="size-4" /></button>}
         </>}
+        {layoutScope && <button type="button" aria-label={`关闭${featureName}`} data-title="关闭" className="flex size-6 items-center justify-center rounded text-stone-500 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:bg-red-50 focus-visible:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400" onClick={closeFeature}><X className="size-4" /></button>}
         </>}
       </div>
     </header>
-    <FeaturePageOverlay feature={overlayKind} tool={overlayTool} onToolChange={setOverlayTool} onClose={closeOverlay} />
+    <FeaturePageOverlay feature={overlayKind} tool={overlayTool} onToolChange={setOverlayTool} onClose={closeOverlay} standaloneBrowser={standaloneBrowser} />
     {git && searchable && <GitFilePicker key={pickerSession} open={open} data={gitFiles} popupStyle={popupStyle} onClose={() => setOpen(false)} />}
     {!browser && !git && <WorkspaceFilePicker key={pickerSession} open={open} workspace={workspace} popupStyle={popupStyle} onClose={() => setOpen(false)} />}
     <Dialog modal={false} open={open && browser} onOpenChange={setOpen}>

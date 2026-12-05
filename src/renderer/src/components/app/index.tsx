@@ -6,6 +6,7 @@ import { TopSearch } from "@/components/layout/top-search"
 import type { WorkspaceData } from "@vessel/type"
 import { CommandPalette } from "@/components/command-palette"
 import { TransitPanel } from "@/components/transit/panel"
+import { useDismissTransitOnNavigation } from "@/components/transit/route-dismiss"
 import { addTransitFile } from "@/components/transit/state"
 import { Toaster, toast } from "@/components/ui/sonner"
 import { BrowserKeepAlive } from "@/pages/browser/components/keep-alive"
@@ -55,6 +56,7 @@ function App() {
   useEffect(() => window.electronAPI.databaseSync?.onSourceChanged?.(reloadDataDomainRenderer), [])
   useEffect(() => window.electronAPI.onOpenSettings?.(() => void router.push("/settings")), [router])
   const location = useLocation()
+  useDismissTransitOnNavigation()
   const loginEntry = location.pathname.startsWith("/login")
   useEffect(() => rememberPageContent(pageTransitionKey(location.pathname)), [location.pathname])
   useEffect(() => {

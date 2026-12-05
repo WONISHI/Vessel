@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 const DOCK_KEY = "browser-devtools-dock"
-const validDock = (value: unknown): value is string => typeof value === "string" && ["bottom", "left", "right", "detached"].includes(value)
+const validDock = (value: unknown): value is string => typeof value === "string" && ["top", "bottom", "left", "right", "detached"].includes(value)
 
 /** Restore the device-local dock preference without overwriting changes made during startup. */
 export function useDevtoolsDock() {

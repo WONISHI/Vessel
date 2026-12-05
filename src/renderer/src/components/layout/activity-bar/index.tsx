@@ -1,4 +1,5 @@
 import { UpdateBell } from "./update-bell"
+import { getResourceBrowser, resourceBrowserDragProps, useResourceBrowser } from "@/features/resource-browser/state"
 import { useActivityBarCollapsed } from "@/features/activity-bar/collapse"
 import { useDarkAppearance } from "@/hooks/use-dark-appearance"
 import { applyAppearance } from "@/pages/settings/appearance"
@@ -20,17 +21,21 @@ import { Ellipsis, RefreshCcw, Settings, Sun, Moon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useLocation } from "react-router-dom"
 import { toast } from "sonner"
-import { activityDragProps } from "@/features/activity-dock/drag"
-import { focusDockedActivity, getActivityDockState } from "@/features/activity-dock/state"
 
 /** 左侧窄活动栏：应用入口、活动切换和外观标识。 */
 export default function LayoutActivityBar({ activity, onActivityChange, onResourceEnter, onResourceLeave }: LayoutActivityBarProps) {
   const dark = useDarkAppearance()
   const collapsed = useActivityBarCollapsed()
+  const { attached: browserAttached } = useResourceBrowser()
   const location = useLocation()
   const [moreToolsOpen, setMoreToolsOpen] = useState(false)
   const [moreToolsTooltipOpen, setMoreToolsTooltipOpen] = useState(false)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    const attached = () => setMoreToolsOpen(false)
+    window.addEventListener("vessel:resource-browser-attached", attached)
+    return () => window.removeEventListener("vessel:resource-browser-attached", attached)
+  }, [])
 
   useEffect(() => {
     if (location.pathname === "/editor" || location.pathname.startsWith("/editor/")) sessionStorage.setItem("vessel-last-editor-route", location.pathname + location.search)
@@ -125,8 +130,8 @@ export default function LayoutActivityBar({ activity, onActivityChange, onResour
 
   /** Opens an activity through the same navigation path in the rail and overflow menu. */
   const openActivity = (id: (typeof visibleItems)[number]["id"]) => {
+    if (id === "browser" && browserAttached) return
     setMoreToolsOpen(false)
-    if (focusDockedActivity(id)) return
     if (id === "git" || id === "postman") {
       onActivityChange(id)
       void router.push(id === "git" ? "/git" : "/api-client")
@@ -210,8 +215,9 @@ export default function LayoutActivityBar({ activity, onActivityChange, onResour
                   <Button
                     variant="ghost"
                     size="icon"
+                    {...resourceBrowserDragProps(id === "browser" && !browserAttached && activity === "resources")}
+                    disabled={id === "browser" && browserAttached}
                     data-activity-button
-                    {...activityDragProps(id)}
                     aria-label={label}
                     aria-pressed={activity === id}
                     onClick={() => openActivity(id)}
@@ -273,7 +279,7 @@ export default function LayoutActivityBar({ activity, onActivityChange, onResour
             }}
             onMouseLeave={() => {
               closeTimer.current = setTimeout(() => {
-                if (!getActivityDockState().dragging) setMoreToolsOpen(false)
+                setMoreToolsOpen(false)
               }, 250)
             }}
           >
@@ -325,7 +331,7 @@ export default function LayoutActivityBar({ activity, onActivityChange, onResour
                 }}
                 onMouseLeave={() => {
                   closeTimer.current = setTimeout(() => {
-                    if (!getActivityDockState().dragging) setMoreToolsOpen(false)
+                    if (!getResourceBrowser().dragging) setMoreToolsOpen(false)
                   }, 200)
                 }}
               >
@@ -337,13 +343,14 @@ export default function LayoutActivityBar({ activity, onActivityChange, onResour
                         {overflowItems.map(({ id, label, icon: Icon }) => (
                           <button
                             key={id}
-                            {...activityDragProps(id, () => setMoreToolsOpen(false))}
+                            {...resourceBrowserDragProps(id === "browser" && !browserAttached && activity === "resources")}
+                            disabled={id === "browser" && browserAttached}
                             type="button"
                             aria-pressed={activity === id}
                             onClick={() => openActivity(id)}
                             onMouseEnter={id === "resources" && activity === "resources" ? onResourceEnter : undefined}
                             onMouseLeave={id === "resources" ? onResourceLeave : undefined}
-                            className={cn("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-white/[.06]", activity === id && "bg-emerald-50 text-green-700 dark:bg-green-500/15 dark:text-green-400")}
+                            className={cn("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-stone-100 disabled:pointer-events-none disabled:opacity-50 dark:text-stone-300 dark:hover:bg-white/[.06]", activity === id && "bg-emerald-50 text-green-700 dark:bg-green-500/15 dark:text-green-400")}
                           >
                             <Icon className="size-4" />
                             {label}
@@ -404,10 +411,8 @@ export default function LayoutActivityBar({ activity, onActivityChange, onResour
                 size="icon"
                 data-activity-button
                 aria-label="设置"
-                {...activityDragProps("settings")}
                 className="size-[38px] rounded-[10px] text-[#a8a29e] hover:!bg-[#f0efed] hover:!text-[#a8a29e]"
                 onClick={() => {
-                  if (focusDockedActivity("settings")) return
                   const from = location.pathname.startsWith("/resources") ? "/resources" : location.hash.slice(1) || location.pathname || "/"
                   sessionStorage.setItem("vessel-settings-from", from)
                   void router.push("/settings")

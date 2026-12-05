@@ -63,3 +63,35 @@ html.dark .git-log-demo {
 .git-log-demo [id^="tag-label-"] {
   flex-shrink: 0;
 }
+
+/* Checkout identity is independent of the library's selected/previewed row. */
+.git-log-demo [data-vessel-head-location] {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: #f3f4f6;
+  color: #57606a;
+  font: 500 10px/18px system-ui;
+  white-space: nowrap;
+}
+.git-log-demo [data-vessel-head-commit="true"] {
+  outline: 1.5px solid var(--history-head-color, #64748b);
+  outline-offset: 3px;
+}
+html.dark .git-log-demo [data-vessel-head-location] {
+  background: #2d333b;
+  color: #adbac7;
+}
+.git-log-demo [data-vessel-head-location]::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--history-head-color, #64748b);
+}

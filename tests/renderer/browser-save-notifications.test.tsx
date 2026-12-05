@@ -1,8 +1,8 @@
-import { act, cleanup, render } from "@testing-library/react"
+import { act, cleanup, render, waitFor } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import type { BrowserSavedFile } from "@vessel/type"
-const mocks = vi.hoisted(() => ({ success: vi.fn(), router: { push: vi.fn() } }))
-vi.mock("@/components/ui/sonner", () => ({ toast: { success: mocks.success } }))
+const mocks = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), router: { push: vi.fn() } }))
+vi.mock("@/components/ui/sonner", () => ({ toast: { success: mocks.success, error: mocks.error } }))
 vi.mock("@vessel/react-router", () => ({ useRouter: () => mocks.router }))
 import { BrowserSaveNotifications } from "@/pages/browser/components/browser-save-notifications"
 
@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); sessionStorage.clear() })
 function fixture() {
   let notify: (file: BrowserSavedFile) => void
   const off = vi.fn()
-  window.electronAPI = { onBrowserFileSaved: (callback: typeof notify) => { notify = callback; return off } } as any
+  window.electronAPI = { copyBrowserSavedFile: vi.fn().mockResolvedValue(undefined), onBrowserFileSaved: (callback: typeof notify) => { notify = callback; return off } } as any
   const result = render(<BrowserSaveNotifications />)
   return { notify: (file: BrowserSavedFile) => act(() => notify(file)), off, result }
 }
@@ -42,5 +42,19 @@ it("checks native media support and uses the save-success message for saved file
   expect(play).toHaveBeenCalledWith("video/quicktime")
   play.mockReturnValue("probably")
   notify({ name: "video.webm", url: "file:///tmp/video.webm", source: "save" })
-  expect(mocks.success).toHaveBeenCalledWith("文件保存成功", expect.objectContaining({ action: expect.objectContaining({ label: "预览" }), cancel: expect.objectContaining({ label: "暂不" }) }))
+  expect(mocks.success).toHaveBeenCalledWith("文件保存成功", expect.objectContaining({ action: expect.objectContaining({ label: "预览" }), cancel: expect.objectContaining({ label: "复制" }) }))
+})
+
+it("copies the saved file only when chosen and reports copy failures", async () => {
+  const { notify } = fixture()
+  const file = { name: "预览.png", url: "file:///tmp/%E9%A2%84%E8%A7%88.png", source: "download" as const }
+  notify(file)
+  expect(window.electronAPI.copyBrowserSavedFile).not.toHaveBeenCalled()
+  const copy = mocks.success.mock.calls[0][1].cancel
+  expect(copy.label).toBe("复制")
+  copy.onClick()
+  expect(window.electronAPI.copyBrowserSavedFile).toHaveBeenCalledExactlyOnceWith(file.url)
+  vi.mocked(window.electronAPI.copyBrowserSavedFile).mockRejectedValueOnce(new Error("missing"))
+  copy.onClick()
+  await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("复制文件失败，请确认文件仍然存在"))
 })

@@ -4,6 +4,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Highlight } from "@/pages/search/components/highlight"
 import { initialRoot } from "@/pages/search/components/index-shared"
 import { useLiveSearchResults } from "@/pages/search/use-live-search-results"
+import { useOpenSearchFiles } from "@/pages/search/use-open-search-files"
 import { createSearchResultGrouper } from "@/pages/search/group-search-results"
 import { createSearchRows } from "@/pages/search/search-result-rows"
 import { clearEditorSearchHighlights, setEditorSearchHighlights } from "@/pages/search/editor-search-highlights"
@@ -35,6 +36,7 @@ export function SearchPanel({
 }) {
   const [internalRoot, setInternalRoot] = useState(initialRoot)
   const root = propRoot !== undefined ? propRoot : internalRoot
+  const openFiles = useOpenSearchFiles(root)
 
   /** Sets root. */
   const setRoot = (next: string) => {
@@ -62,7 +64,7 @@ export function SearchPanel({
   const [maxResults, setMaxResults] = useState(CONTENT_SEARCH_DEFAULT_LIMIT)
   const [searchResult, setResult] = useState<ContentSearchResult>({ matches: [], truncated: false })
   const liveResult = useLiveSearchResults(searchResult, { root, query, paths: scope.split(/[,，\n]/).map(path => path.trim()).filter(Boolean), include, exclude, caseSensitive, wholeWord, regex, includeIgnored, maxResults })
-  const searchKey = JSON.stringify([root, query, scope, include, exclude, caseSensitive, wholeWord, regex, includeIgnored, maxResults])
+  const searchKey = JSON.stringify([root, query, scope, include, exclude, caseSensitive, wholeWord, regex, includeIgnored, maxResults, openFiles])
   const [dismissed, setDismissed] = useState<{ base: string; paths: Set<string> }>()
   const result = useMemo(() => cleared === searchResult ? cleared : dismissed?.base === searchKey
     ? { ...liveResult, matches: liveResult.matches.filter(match => !dismissed.paths.has(match.path)) }
@@ -105,7 +107,7 @@ export function SearchPanel({
     }) : undefined
     const timer = setTimeout(() => {
       void window.electronAPI
-        .searchContent({ requestId: off ? requestId : undefined, root, query, paths: scope.split(/[,，\n]/).map((path) => path.trim()).filter(Boolean), include, exclude, caseSensitive, wholeWord, regex, includeIgnored, maxResults })
+        .searchContent({ requestId: off ? requestId : undefined, root, query, paths: scope.split(/[,，\n]/).map((path) => path.trim()).filter(Boolean), openFiles, include, exclude, caseSensitive, wholeWord, regex, includeIgnored, maxResults })
         .then(
           (value) => {
             if (sequence.current === request) {
@@ -137,7 +139,7 @@ export function SearchPanel({
       dispose()
       if (cancelSearch.current === dispose) cancelSearch.current = undefined
     }
-  }, [root, query, scope, include, exclude, caseSensitive, wholeWord, regex, includeIgnored, maxResults, refresh, searchKey])
+  }, [root, query, scope, include, exclude, caseSensitive, wholeWord, regex, includeIgnored, maxResults, openFiles, refresh, searchKey])
 
   const [groupResults] = useState(createSearchResultGrouper)
   const groups = useMemo(() => groupResults(result.matches), [result.matches, groupResults])
@@ -294,10 +296,12 @@ export function SearchPanel({
             aria-label="包含被忽略文件"
             disabled={replacing}
             checked={includeIgnored}
+            data-title="勾选后与 VS Code“已禁用排除设置和忽略文件”一致"
             onCheckedChange={(checked) => setIncludeIgnored(checked === true)}
           />
           包含被忽略文件
         </label>
+        <p className="text-[11px] text-stone-400">{includeIgnored ? "已禁用排除设置和忽略文件" : "已启用排除设置和忽略文件"}</p>
       </div>
       {replacementMessage && <p role="status" className="px-3 pb-2 text-[11px] text-green-600">{replacementMessage}</p>}
       <div

@@ -7,6 +7,9 @@ export const codeEditorFeatures: editor.IStandaloneEditorConstructionOptions = {
   bracketPairColorization: { enabled: true },
   inlayHints: { enabled: "off" },
   linkedEditing: true,
+  snippetSuggestions: "top",
+  quickSuggestions: { other: true, comments: false, strings: false },
+  suggestOnTriggerCharacters: true,
   smoothScrolling: true,
   cursorSmoothCaretAnimation: "on"
 }

@@ -1,3 +1,4 @@
+import { setActivityBarCollapsed } from "@/features/activity-bar/collapse"
 import { StatusBar } from "@/components/ui/status-bar"
 import { setStatusBarVisible, useStatusBarVisible } from "@/features/status-bar/visibility"
 import { useToolboxImageImport } from "@/components/image-toolbox/import-state"
@@ -267,4 +268,16 @@ it.each([false, true])("keeps the edge handle absolutely positioned regardless o
     fireEvent.click(screen.getByRole("button", { name: "展开" }))
     expect(getComputedStyle(handle).display).toBe("none")
   } finally { style.remove() }
+})
+
+
+it("uses the full detached browser width without the main activity bar gutter", () => {
+  setActivityBarCollapsed(false)
+  try {
+    render(<TransitPanel standalone />)
+    const container = document.querySelector<HTMLElement>("[data-transit-container]")!
+    expect(container.style.left).toBe("0px")
+    expect(container.style.width).toBe("100vw")
+    expect(screen.getByText("示例文本")).toBeTruthy()
+  } finally { cleanup(); setActivityBarCollapsed(false) }
 })

@@ -99,3 +99,16 @@ it('releases the background compiler heap after fifteen idle seconds', async () 
   expect(worker.terminate).toHaveBeenCalledOnce()
   expect(getCodeDiagnosticsState().running).toBe(false)
 })
+
+
+it('accepts bounded semantic token requests on the interactive language worker', async () => {
+ const common = { root: '/project', path: '/project/App.vue', documents: [] }
+ await expect(getProjectLanguage({ ...common, kind: 'semanticTokens', start: -1, length: 20 })).rejects.toThrow('范围无效')
+ await expect(getProjectLanguage({ ...common, kind: 'semanticTokens', start: 0, length: 5_000_001 })).rejects.toThrow('范围无效')
+ const request = getProjectLanguage({ ...common, kind: 'semanticTokens', start: 10, length: 100 })
+ const worker = mocks.instances[0]
+ const message = worker.postMessage.mock.calls[0][0]
+ expect(message).toMatchObject({ kind: 'language', language: { ...common, kind: 'semanticTokens', start: 10, length: 100 } })
+ worker.emit('message', { id: message.id, language: { semanticTokens: [20, 3, 2817] } })
+ expect(await request).toEqual({ semanticTokens: [20, 3, 2817] })
+})

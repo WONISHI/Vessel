@@ -19,7 +19,9 @@ export function BrowserSaveNotifications() {
       position: "bottom-right",
       duration: 8000,
       action: { label: "预览", onClick: () => openInAppBrowser(file.url, (path) => router.push(path)) },
-      cancel: { label: "暂不", onClick: () => undefined }
+      cancel: { label: "复制", onClick: () => {
+        void window.electronAPI.copyBrowserSavedFile(file.url).catch(() => toast.error("复制文件失败，请确认文件仍然存在"))
+      } }
     })
   }), [router])
   return null
